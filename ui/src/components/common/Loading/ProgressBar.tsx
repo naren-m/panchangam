@@ -11,7 +11,7 @@ interface ProgressBarProps {
 
 const sizeClasses = {
   sm: 'h-2',
-  md: 'h-3', 
+  md: 'h-3',
   lg: 'h-4',
 };
 
@@ -39,7 +39,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
 }) => {
   // Clamp progress between 0 and 100
   const clampedProgress = Math.max(0, Math.min(100, progress));
-  
+
   return (
     <div className="w-full">
       {/* Label and percentage */}
@@ -57,9 +57,9 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
           )}
         </div>
       )}
-      
+
       {/* Progress bar */}
-      <div 
+      <div
         className={`
           w-full rounded-full overflow-hidden
           ${sizeClasses[size]} ${backgroundColorClasses[color]}

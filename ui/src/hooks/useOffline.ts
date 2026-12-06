@@ -31,7 +31,7 @@ export const useOffline = (options: UseOfflineOptions = {}): OfflineState => {
         wasOffline: prev.isOffline,
         lastOnlineTime: now,
       }));
-      
+
       if (onOnline) {
         onOnline();
       }
@@ -45,7 +45,7 @@ export const useOffline = (options: UseOfflineOptions = {}): OfflineState => {
         wasOffline: false, // Reset wasOffline when going offline
         lastOfflineTime: now,
       }));
-      
+
       if (onOffline) {
         onOffline();
       }

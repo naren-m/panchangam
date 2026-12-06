@@ -78,7 +78,7 @@ export const RetryButton: React.FC<RetryButtonProps> = ({
       onClick={handleClick}
       disabled={isDisabled}
       className={`
-        inline-flex items-center justify-center space-x-2 rounded-lg font-medium 
+        inline-flex items-center justify-center space-x-2 rounded-lg font-medium
         transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:ring-offset-2
         disabled:cursor-not-allowed disabled:opacity-50
         ${variantClasses[variant]} ${sizeClasses[size]} ${className}
