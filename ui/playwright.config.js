@@ -5,6 +5,7 @@ export default defineConfig({
   testMatch: '**/*.spec.ts',
   timeout: 30000,
   use: {
+    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://localhost:4173',
     headless: true,
     screenshot: 'only-on-failure'
   },
