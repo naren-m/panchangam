@@ -29,6 +29,7 @@ func (j *JPLProvider) updateHealthStatus(ctx context.Context) {
 	responseTime := time.Since(start)
 	now := time.Now()
 
+	j.healthMu.Lock()
 	j.healthStatus = &HealthStatus{
 		Available:    available,
 		LastCheck:    now,
@@ -40,6 +41,7 @@ func (j *JPLProvider) updateHealthStatus(ctx context.Context) {
 		Source:       j.name,
 	}
 	j.lastHealthCheck = now
+	j.healthMu.Unlock()
 
 	span.SetAttributes(
 		attribute.Bool("available", available),
@@ -47,4 +49,13 @@ func (j *JPLProvider) updateHealthStatus(ctx context.Context) {
 		attribute.String("error_message", errorMessage),
 	)
 	span.AddEvent("Health status updated")
+}
+
+// currentHealthStatus returns the latest health status snapshot.
+// updateHealthStatus replaces the pointer rather than mutating the struct,
+// so the returned value is safe to read without holding the lock.
+func (j *JPLProvider) currentHealthStatus() *HealthStatus {
+	j.healthMu.RLock()
+	defer j.healthMu.RUnlock()
+	return j.healthStatus
 }

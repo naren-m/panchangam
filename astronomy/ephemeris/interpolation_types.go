@@ -29,14 +29,6 @@ type Interpolator struct {
 	manager  *Manager
 	config   InterpolationConfig
 	observer observability.ObserverInterface
-	cache    map[string]*interpolationCache
-}
-
-// interpolationCache stores data points for interpolation.
-type interpolationCache struct {
-	jdPoints       []float64
-	positionPoints []Position
-	maxSize        int
 }
 
 // dataPoint holds a single data point for interpolation.
