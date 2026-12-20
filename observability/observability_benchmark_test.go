@@ -17,7 +17,7 @@ func BenchmarkObserver(b *testing.B) {
 			wg.Add(1)
 			go func(i int) {
 				defer wg.Done()
-				ctx := context.WithValue(context.Background(), "key", fmt.Sprintf("value%d", i))
+				ctx := context.WithValue(context.Background(), testCtxKey("key"), fmt.Sprintf("value%d", i))
 
 				ctx, span := observer.Tracer("test").Start(ctx, "test")
 				defer span.End()

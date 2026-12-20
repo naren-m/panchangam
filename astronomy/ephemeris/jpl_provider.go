@@ -3,6 +3,7 @@ package ephemeris
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/naren-m/panchangam/observability"
@@ -18,6 +19,9 @@ type JPLProvider struct {
 	observer        observability.ObserverInterface
 	healthStatus    *HealthStatus
 	lastHealthCheck time.Time
+	// healthMu guards healthStatus and lastHealthCheck, which the
+	// health checker reads and refreshes from several goroutines.
+	healthMu sync.RWMutex
 }
 
 // NewJPLProvider creates a new JPL DE440 ephemeris provider
@@ -154,14 +158,18 @@ func (j *JPLProvider) IsAvailable(ctx context.Context) bool {
 	defer span.End()
 
 	// Update health status if it's been more than 30 seconds
-	if time.Since(j.lastHealthCheck) > 30*time.Second {
+	j.healthMu.RLock()
+	stale := time.Since(j.lastHealthCheck) > 30*time.Second
+	j.healthMu.RUnlock()
+	if stale {
 		j.updateHealthStatus(ctx)
 	}
 
-	available := j.healthStatus.Available
+	status := j.currentHealthStatus()
+	available := status.Available
 	span.SetAttributes(
 		attribute.Bool("available", available),
-		attribute.String("last_check", j.healthStatus.LastCheck.Format(time.RFC3339)),
+		attribute.String("last_check", status.LastCheck.Format(time.RFC3339)),
 	)
 
 	return available
@@ -179,14 +187,15 @@ func (j *JPLProvider) GetHealthStatus(ctx context.Context) (*HealthStatus, error
 
 	// Update health status
 	j.updateHealthStatus(ctx)
+	status := j.currentHealthStatus()
 
 	span.SetAttributes(
-		attribute.Bool("available", j.healthStatus.Available),
-		attribute.Int64("response_time_ms", j.healthStatus.ResponseTime.Milliseconds()),
-		attribute.String("version", j.healthStatus.Version),
+		attribute.Bool("available", status.Available),
+		attribute.Int64("response_time_ms", status.ResponseTime.Milliseconds()),
+		attribute.String("version", status.Version),
 	)
 
-	return j.healthStatus, nil
+	return status, nil
 }
 
 // GetProviderName returns the name of the provider

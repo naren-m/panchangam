@@ -13,7 +13,7 @@ func TestCreateSpanWithGrpcContext(t *testing.T) {
 	observer := newLocalObserverForTest(t)
 
 	ctx := context.Background()
-	ctx = context.WithValue(ctx, "grpc.method", "/test.Service/TestMethod")
+	ctx = context.WithValue(ctx, testCtxKey("grpc.method"), "/test.Service/TestMethod")
 
 	ctx, span := observer.CreateSpan(ctx, "test_span")
 	assert.NotNil(t, ctx)

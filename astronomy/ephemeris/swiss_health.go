@@ -29,6 +29,7 @@ func (s *SwissProvider) updateHealthStatus(ctx context.Context) {
 	responseTime := time.Since(start)
 	now := time.Now()
 
+	s.healthMu.Lock()
 	s.healthStatus = &HealthStatus{
 		Available:    available,
 		LastCheck:    now,
@@ -40,6 +41,7 @@ func (s *SwissProvider) updateHealthStatus(ctx context.Context) {
 		Source:       s.name,
 	}
 	s.lastHealthCheck = now
+	s.healthMu.Unlock()
 
 	span.SetAttributes(
 		attribute.Bool("available", available),
@@ -47,4 +49,13 @@ func (s *SwissProvider) updateHealthStatus(ctx context.Context) {
 		attribute.String("error_message", errorMessage),
 	)
 	span.AddEvent("Health status updated")
+}
+
+// currentHealthStatus returns the latest health status snapshot.
+// updateHealthStatus replaces the pointer rather than mutating the struct,
+// so the returned value is safe to read without holding the lock.
+func (s *SwissProvider) currentHealthStatus() *HealthStatus {
+	s.healthMu.RLock()
+	defer s.healthMu.RUnlock()
+	return s.healthStatus
 }

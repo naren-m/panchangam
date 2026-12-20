@@ -116,6 +116,7 @@ func TestErrorRecorder_RecordErrorWithNilContext(t *testing.T) {
 	recorder := NewErrorRecorder()
 
 	assert.NotPanics(t, func() {
+		//lint:ignore SA1012 this test checks that a nil context is handled
 		enhancedErr := recorder.RecordError(nil, errors.New("nil context error"), ErrorContext{
 			Severity:  SeverityHigh,
 			Category:  CategoryInternal,
@@ -130,6 +131,7 @@ func TestErrorRecorder_RecordEventWithNilContext(t *testing.T) {
 	recorder := NewErrorRecorder()
 
 	assert.NotPanics(t, func() {
+		//lint:ignore SA1012 this test checks that a nil context is handled
 		recorder.RecordEvent(nil, "nil_context_event", map[string]interface{}{
 			"source": "test",
 		})

@@ -119,7 +119,7 @@ func TestTamilNaduRegionalPlugin(t *testing.T) {
 
 	// Test regional names
 	names := plugin.GetRegionalNames("ta")
-	if names == nil || len(names) == 0 {
+	if len(names) == 0 {
 		t.Error("Expected regional names, got none")
 	}
 

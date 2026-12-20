@@ -3,6 +3,7 @@ package ephemeris
 import (
 	"context"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/naren-m/panchangam/observability"
@@ -18,6 +19,9 @@ type SwissProvider struct {
 	observer        observability.ObserverInterface
 	healthStatus    *HealthStatus
 	lastHealthCheck time.Time
+	// healthMu guards healthStatus and lastHealthCheck, which the
+	// health checker reads and refreshes from several goroutines.
+	healthMu sync.RWMutex
 }
 
 // NewSwissProvider creates a new Swiss Ephemeris provider
@@ -154,14 +158,18 @@ func (s *SwissProvider) IsAvailable(ctx context.Context) bool {
 	defer span.End()
 
 	// Update health status if it's been more than 30 seconds
-	if time.Since(s.lastHealthCheck) > 30*time.Second {
+	s.healthMu.RLock()
+	stale := time.Since(s.lastHealthCheck) > 30*time.Second
+	s.healthMu.RUnlock()
+	if stale {
 		s.updateHealthStatus(ctx)
 	}
 
-	available := s.healthStatus.Available
+	status := s.currentHealthStatus()
+	available := status.Available
 	span.SetAttributes(
 		attribute.Bool("available", available),
-		attribute.String("last_check", s.healthStatus.LastCheck.Format(time.RFC3339)),
+		attribute.String("last_check", status.LastCheck.Format(time.RFC3339)),
 	)
 
 	return available
@@ -179,14 +187,15 @@ func (s *SwissProvider) GetHealthStatus(ctx context.Context) (*HealthStatus, err
 
 	// Update health status
 	s.updateHealthStatus(ctx)
+	status := s.currentHealthStatus()
 
 	span.SetAttributes(
-		attribute.Bool("available", s.healthStatus.Available),
-		attribute.Int64("response_time_ms", s.healthStatus.ResponseTime.Milliseconds()),
-		attribute.String("version", s.healthStatus.Version),
+		attribute.Bool("available", status.Available),
+		attribute.Int64("response_time_ms", status.ResponseTime.Milliseconds()),
+		attribute.String("version", status.Version),
 	)
 
-	return s.healthStatus, nil
+	return status, nil
 }
 
 // GetProviderName returns the name of the provider

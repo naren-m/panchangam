@@ -13,7 +13,9 @@ import (
 )
 
 func runTithiCommand(date string, lat, lon float64, tz, location string, detailed bool) error {
-	lat, lon, tz, err := resolveLocalCommandLocation(lat, lon, tz, location, "Asia/Kolkata")
+	// Tithi depends only on the date in the resolved time zone, so the
+	// resolved coordinates are not needed here.
+	_, _, tz, err := resolveLocalCommandLocation(lat, lon, tz, location, "Asia/Kolkata")
 	if err != nil {
 		return err
 	}

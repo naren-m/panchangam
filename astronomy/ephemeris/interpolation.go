@@ -14,7 +14,6 @@ func NewInterpolator(manager *Manager, config InterpolationConfig) *Interpolator
 		manager:  manager,
 		config:   config,
 		observer: observability.Observer(),
-		cache:    make(map[string]*interpolationCache),
 	}
 }
 
