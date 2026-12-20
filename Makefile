@@ -1,7 +1,7 @@
 # Panchangam Project Makefile
 
 # Variables
-GO_VERSION := 1.23
+GO_VERSION := 1.26
 NODE_VERSION := 18
 DOCKER_REGISTRY := ghcr.io
 PROJECT_NAME := panchangam
