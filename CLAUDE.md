@@ -1,33 +1,16 @@
-# Development Workflow Guidelines
+# CLAUDE.md
 
-## Branching Strategy
-- **Always branch out** for every task/feature
-- Include detailed issue information in branch names and descriptions
-- Follow established naming conventions for branches
-- **please keep the issue number in the branch name and pr description**
+## Workflow
 
-## Code Integration Process
-- **Regularly pull from master/main** to stay current with latest changes
-- Sync frequently to minimize merge conflicts
-- Rebase when appropriate to maintain clean history
+- One issue per branch and PR. Put the issue number in the branch name and the PR description, so each change
+  traces back to its issue.
 
-## Pull Request Requirements
-- **Create clean, focused pull requests**
-- Each PR should address a single feature/issue
-- Include comprehensive description of changes
-- Link to relevant issues/tickets
+## Tests and coverage
 
-## Code Coverage Standards
-- **Maintain 90% minimum code coverage** for all pull requests
-- Include both unit and integration tests
-- Ensure new features have corresponding test coverage
-- Review coverage reports before submitting PR
-
-## Best Practices Checklist
-- [ ] Branch created from latest master/main
-- [ ] Issue details clearly documented
-- [ ] Code follows project style guidelines
-- [ ] Tests written and passing
-- [ ] 90%+ code coverage achieved
-- [ ] PR description is comprehensive
-- [ ] No merge conflicts present
+- Backend: `make test` (`go test ./...`). Integration tests sit behind a build tag: `make test-integration`.
+- Frontend: `cd ui && npm run test`. E2E: `make test-e2e` (Playwright).
+- Target 90% coverage on new code, with unit and integration tests. CI enforces less: `ci-cd.yml` fails the backend
+  below 55% total, and the frontend `test:coverage:check` script has no threshold yet. Don't read a green
+  coverage job as meeting the target.
+- `make check` runs fmt, lint and test. Lint uses `golangci-lint` only when it is installed, so a local pass can
+  miss what it would flag.
