@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NAKSHATRA_EXPLANATIONS, TITHI_EXPLANATIONS, TITHI_KEYS, VARA_EXPLANATIONS,
+  NAKSHATRA_EXPLANATIONS, SOURCE_MW, TITHI_EXPLANATIONS, TITHI_KEYS, VARA_EXPLANATIONS,
   type NameExplanation,
 } from './nameExplanations';
 import { lookupNakshatra, lookupTithi, lookupVara } from '../utils/nameLookup';
@@ -21,6 +21,11 @@ const everyEntry = (): [string, NameExplanation][] => [
   ...Object.entries(VARA_EXPLANATIONS),
   ...NAKSHATRA_EXPLANATIONS.map((e): [string, NameExplanation] => [e.name, e]),
 ];
+
+// The only meanings checked against a dictionary page.
+const CHECKED_PAGES: Record<string, number> = {
+  Ashwini: 116, Rohini: 890, Mrigashira: 828, Ardra: 152, Punarvasu: 634, Pushya: 640, Ashlesha: 159,
+};
 
 describe('name explanations data', () => {
   it('has 15 tithi names, 27 nakshatras and 7 weekdays', () => {
@@ -57,11 +62,15 @@ describe('name explanations data', () => {
     expect(Array.isArray(entry.sources)).toBe(true);
     expect(entry.reviewed).toBe(false);
     if (entry.sources.length === 0) expect(entry.meaning).toMatch(/not certain/);
+    const page = CHECKED_PAGES[entry.name];
+    if (page) expect(entry.sources).toEqual([`${SOURCE_MW}, p. ${page}`]);
+    else expect(entry.sources.join()).not.toContain('p. ');
   });
 
   it('gives every nakshatra stars, symbol and deity', () => {
     for (const n of NAKSHATRA_EXPLANATIONS) {
       expect(n.stars && n.symbol && n.deity).toBeTruthy();
     }
+    expect(NAKSHATRA_EXPLANATIONS[1].symbol).toBe('Womb (yoni)');
   });
 });

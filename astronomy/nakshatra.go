@@ -53,7 +53,7 @@ var NakshatraData = map[int]struct {
 	Symbol        string
 }{
 	1:  {"Ashwini", "Ashwini Kumaras", "Ketu", "Horse's Head"},
-	2:  {"Bharani", "Yama", "Venus", "Yoni (Vagina)"},
+	2:  {"Bharani", "Yama", "Venus", "Womb (yoni)"},
 	3:  {"Krittika", "Agni", "Sun", "Razor/Knife"},
 	4:  {"Rohini", "Brahma", "Moon", "Cart/Chariot"},
 	5:  {"Mrigashira", "Soma", "Mars", "Deer's Head"},
