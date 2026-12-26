@@ -59,6 +59,24 @@ message PanchangamData {
 
     // The main festivals of the day, with what each is and how its day is found
     repeated FestivalInfo festivals = 14;
+
+    // The lunar month at the same moment as the tithi (sunrise unless a clock time was sent)
+    LunarMonth lunar_month = 15;
+}
+
+// The lunar month, counted both ways
+message LunarMonth {
+    // Name when the month ends at the new moon (Amanta), with "Adhika " in an adhika month
+    string amanta = 1;
+
+    // North India name, when the month ends at the full moon (Purnimanta)
+    string purnimanta = 2;
+
+    // Nakshatra (1-27) of the Moon at the full moon of the Amanta month
+    int32 amanta_full_moon_nakshatra = 3;
+
+    // Nakshatra (1-27) of the Moon at the full moon of the North India month
+    int32 purnimanta_full_moon_nakshatra = 4;
 }
 
 // What one main festival is and how its day is found

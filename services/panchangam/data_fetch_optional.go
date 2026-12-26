@@ -13,9 +13,10 @@ type optionalPanchangamData struct {
 	lunarPhase         *astronomy.LunarPhase
 	traditionalPeriods *astronomy.TraditionalPeriods
 	festivals          []string
+	lunarMonth         *astronomy.MonthNames
 }
 
-func calculateOptionalPanchangamData(ctx context.Context, manager *ephemeris.Manager, date, sunrise, nextSunrise time.Time, location astronomy.Location, tithiNumber int) optionalPanchangamData {
+func calculateOptionalPanchangamData(ctx context.Context, manager *ephemeris.Manager, date, sunrise, nextSunrise time.Time, location astronomy.Location, tithiNumber int, monthAt time.Time) optionalPanchangamData {
 	logger.DebugContext(ctx, "Calculating lunar times")
 	lunarTimes, err := astronomy.CalculateLunarTimesWithContext(ctx, location, date)
 	if err != nil {
@@ -40,10 +41,16 @@ func calculateOptionalPanchangamData(ctx context.Context, manager *ephemeris.Man
 		festivals = []string{}
 	}
 
+	lunarMonth, err := astronomy.NewLunarMonthCalculator(manager).MonthNamesAt(ctx, monthAt)
+	if err != nil {
+		logger.WarnContext(ctx, "Failed to calculate lunar month", "error", err)
+	}
+
 	return optionalPanchangamData{
 		lunarTimes:         lunarTimes,
 		lunarPhase:         lunarPhase,
 		traditionalPeriods: traditionalPeriods,
 		festivals:          festivals,
+		lunarMonth:         lunarMonth,
 	}
 }

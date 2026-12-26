@@ -1,4 +1,4 @@
-// "Why is it called that?" content for tithis, nakshatras and weekdays.
+// "Why is it called that?" content for tithis, nakshatras, weekdays, lunar months, yogas and karanas.
 //
 // Word meaning, sky and story are separate fields on purpose: the page shows them under separate headings.
 // Every entry starts with `reviewed: false`. Only a person who knows Sanskrit should change that.
@@ -17,6 +17,9 @@ export interface NameExplanation {
   sources: string[];
   /** Set to true by a person, after a check by someone who knows Sanskrit. */
   reviewed: boolean;
+  /** A verse quoted from the committed text, with its meaning in our words. */
+  verse?: { ref: string; sanskrit: string; gloss: string };
+  fact?: string;
 }
 
 export interface NakshatraExplanation extends NameExplanation {
@@ -214,4 +217,103 @@ export const NAKSHATRA_EXPLANATIONS: NakshatraExplanation[] = [
     `Usually Algenib and Alpheratz, two more stars of the Great Square of Pegasus. ${UNSURE}`, 'Back Legs of Funeral Cot', 'Ahir Budhnya', MW),
   nak(27, 'Revati', 'The origin of this word is not certain. It is often read as "wealthy".',
     `Usually Zeta Piscium, a faint star in Pisces. ${UNSURE}`, 'Fish/Pair of Fish', 'Pushan', []),
+];
+
+// ---------- Lunar months ----------
+
+export interface MonthExplanation extends NameExplanation {
+  /** Nakshatra numbers (1-27) the month is named after. */
+  namedAfter: number[];
+}
+
+const MONTH_VERSE = {
+  ref: 'Surya Siddhanta 14.15, second half',
+  sanskrit: 'नक्षत्रनाम्ना मासास्तु ज्ञेयाः पर्वान्तयोगतः',
+  gloss: 'Know the months by the name of the nakshatra they meet at the end of the fortnight.',
+};
+
+const andList = (items: string[]) => `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+/** `fullMoons`: share of full moons from 2000 to 2049 by nakshatra, in percent (PyEphem, Lahiri; issue #226). */
+const month = (name: string, namedAfter: number[], after: string, fullMoons: [string, number][]): MonthExplanation => {
+  const [[first, share], ...rest] = fullMoons;
+  return {
+    name,
+    namedAfter,
+    meaning: `Named after ${after}, the ${namedAfter.length > 1 ? 'nakshatras' : 'nakshatra'} near the Moon at this month's full moon.`,
+    sky: 'The Moon is full once in each lunar month, and the month is named for where among the 27 nakshatras that happens.',
+    verse: MONTH_VERSE,
+    fact: `In the 50 years from 2000 to 2049, the full moon of ${name} was in ${andList(
+      [`${first} ${share}% of the time`, ...rest.map(([n, p]) => `${n} ${p}%`)])} (PyEphem, Lahiri).`,
+    sources: [`${SOURCE_SS}, 14.15`],
+    reviewed: false,
+  };
+};
+
+// Spellings follow astronomy/lunar_month.go (amantaMonthNames).
+export const MONTH_EXPLANATIONS: MonthExplanation[] = [
+  month('Chaitra', [14], 'Chitra', [['Chitra', 52], ['Swati', 26], ['Hasta', 22]]),
+  month('Vaishakha', [16], 'Vishakha', [['Vishakha', 48], ['Anuradha', 38], ['Swati', 14]]),
+  month('Jyeshtha', [18], 'Jyeshtha', [['Mula', 48], ['Jyeshtha', 46], ['Purva Ashadha', 6]]),
+  month('Ashadha', [20, 21], 'Purva and Uttara Ashadha', [['Uttara Ashadha', 50], ['Purva Ashadha', 36], ['Shravana', 14]]),
+  month('Shravana', [22], 'Shravana', [['Dhanishta', 48], ['Shravana', 26], ['Shatabhisha', 26]]),
+  month('Bhadrapada', [25, 26], 'Purva and Uttara Bhadrapada',
+    [['Purva Bhadrapada', 48], ['Uttara Bhadrapada', 36], ['Shatabhisha', 16]]),
+  month('Ashwin', [1], 'Ashwini', [['Revati', 46], ['Ashwini', 46], ['Bharani', 6], ['Uttara Bhadrapada', 2]]),
+  month('Kartik', [3], 'Krittika', [['Krittika', 46], ['Bharani', 38], ['Rohini', 16]]),
+  month('Margashirsha', [5], 'Mrigashira', [['Mrigashira', 44], ['Ardra', 28], ['Rohini', 28]]),
+  month('Pausha', [8], 'Pushya', [['Punarvasu', 43], ['Pushya', 41], ['Ardra', 16]]),
+  month('Magha', [10], 'Magha', [['Ashlesha', 44], ['Magha', 42], ['Purva Phalguni', 8], ['Pushya', 6]]),
+  month('Phalguna', [11, 12], 'Purva and Uttara Phalguni', [['Uttara Phalguni', 48], ['Purva Phalguni', 36], ['Hasta', 16]]),
+];
+
+// ---------- Yogas ----------
+
+export interface NumberedExplanation extends NameExplanation {
+  number: number;
+}
+
+const means = (words: string) => `It means "${words}".`;
+
+// Spellings follow astronomy/yoga.go. No dictionary page was opened for these, so there are no sources.
+export const YOGA_EXPLANATIONS: NumberedExplanation[] = ([
+  ['Vishkambha', means('a prop or support')], ['Priti', means('affection')], ['Ayushman', means('long-lived')],
+  ['Saubhagya', means('good fortune')], ['Shobhana', means('splendid')], ['Atiganda', means('a great knot')],
+  ['Sukarma', means('good deeds')], ['Dhriti', means('steadiness')], ['Shula', means('a spear')],
+  ['Ganda', means('a knot')], ['Vriddhi', means('growth')], ['Dhruva', means('fixed, steady')],
+  ['Vyaghata', means('a blow')], ['Harshana', means('thrilling')], ['Vajra', means('thunderbolt or diamond')],
+  ['Siddhi', means('success')], ['Vyatipata', means('a great fall')], ['Variyana', means('excellent')],
+  ['Parigha', means('an iron bar')], ['Shiva', means('kind')], ['Siddha', means('accomplished')],
+  ['Sadhya', means('can be done')], ['Shubha', means('bright and good')], ['Shukla', means('white')],
+  ['Brahma', 'It is named after Brahma.'], ['Indra', 'It is named after Indra.'], ['Vaidhriti', means('holding apart')],
+] as const).map(([name, meaning], i) => ({
+  number: i + 1,
+  name,
+  meaning,
+  sky: 'A yoga is the longitudes of the Sun and the Moon added together, counted in steps of 13°20′. ' +
+    `There are 27 (Surya Siddhanta 2.65). ${name} is number ${i + 1}.`,
+  sources: [],
+  reviewed: false,
+}));
+
+// ---------- Karanas ----------
+
+const NOT_CERTAIN_MEANING = 'What this name means: origin not certain.';
+const KARANA_SKY = 'A karana is half a tithi: the time the Moon takes to pull 6° further ahead of the Sun ' +
+  '(Surya Siddhanta 2.69). Seven karanas repeat through the month, and four come once a month.';
+
+const karana = (name: string, repeats: boolean, meaning = NOT_CERTAIN_MEANING): NameExplanation => ({
+  name,
+  meaning,
+  sky: `${KARANA_SKY} ${name} is one of the ${repeats ? 'seven that repeat' : 'four that come once a month'}.`,
+  sources: [],
+  reviewed: false,
+});
+
+// Spellings follow astronomy/karana.go: the seven that repeat, then the four that come once.
+export const KARANA_EXPLANATIONS: NameExplanation[] = [
+  karana('Bava', true), karana('Balava', true), karana('Kaulava', true), karana('Taitila', true),
+  karana('Gara', true), karana('Vanija', true, means('a merchant')), karana('Vishti', true),
+  karana('Shakuni', false, means('a bird')), karana('Chatushpada', false, means('four-footed')),
+  karana('Naga', false, means('a snake')), karana('Kintughna', false),
 ];

@@ -57,7 +57,9 @@ type PanchangamData struct {
 	// The 30 muhurtas: 15 from sunrise to sunset, then 15 from sunset to the next sunrise
 	Muhurtas []*Muhurta `protobuf:"bytes,13,rep,name=muhurtas,proto3" json:"muhurtas,omitempty"`
 	// The main festivals of the day, with what each is and how its day is found
-	Festivals     []*FestivalInfo `protobuf:"bytes,14,rep,name=festivals,proto3" json:"festivals,omitempty"`
+	Festivals []*FestivalInfo `protobuf:"bytes,14,rep,name=festivals,proto3" json:"festivals,omitempty"`
+	// The lunar month at the same moment as the tithi (sunrise unless a clock time was sent)
+	LunarMonth    *LunarMonth `protobuf:"bytes,15,opt,name=lunar_month,json=lunarMonth,proto3" json:"lunar_month,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -190,6 +192,86 @@ func (x *PanchangamData) GetFestivals() []*FestivalInfo {
 	return nil
 }
 
+func (x *PanchangamData) GetLunarMonth() *LunarMonth {
+	if x != nil {
+		return x.LunarMonth
+	}
+	return nil
+}
+
+// The lunar month, counted both ways
+type LunarMonth struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Name when the month ends at the new moon (Amanta), with "Adhika " in an adhika month
+	Amanta string `protobuf:"bytes,1,opt,name=amanta,proto3" json:"amanta,omitempty"`
+	// North India name, when the month ends at the full moon (Purnimanta)
+	Purnimanta string `protobuf:"bytes,2,opt,name=purnimanta,proto3" json:"purnimanta,omitempty"`
+	// Nakshatra (1-27) of the Moon at the full moon of the Amanta month
+	AmantaFullMoonNakshatra int32 `protobuf:"varint,3,opt,name=amanta_full_moon_nakshatra,json=amantaFullMoonNakshatra,proto3" json:"amanta_full_moon_nakshatra,omitempty"`
+	// Nakshatra (1-27) of the Moon at the full moon of the North India month
+	PurnimantaFullMoonNakshatra int32 `protobuf:"varint,4,opt,name=purnimanta_full_moon_nakshatra,json=purnimantaFullMoonNakshatra,proto3" json:"purnimanta_full_moon_nakshatra,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
+}
+
+func (x *LunarMonth) Reset() {
+	*x = LunarMonth{}
+	mi := &file_proto_panchangam_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *LunarMonth) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*LunarMonth) ProtoMessage() {}
+
+func (x *LunarMonth) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_panchangam_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use LunarMonth.ProtoReflect.Descriptor instead.
+func (*LunarMonth) Descriptor() ([]byte, []int) {
+	return file_proto_panchangam_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *LunarMonth) GetAmanta() string {
+	if x != nil {
+		return x.Amanta
+	}
+	return ""
+}
+
+func (x *LunarMonth) GetPurnimanta() string {
+	if x != nil {
+		return x.Purnimanta
+	}
+	return ""
+}
+
+func (x *LunarMonth) GetAmantaFullMoonNakshatra() int32 {
+	if x != nil {
+		return x.AmantaFullMoonNakshatra
+	}
+	return 0
+}
+
+func (x *LunarMonth) GetPurnimantaFullMoonNakshatra() int32 {
+	if x != nil {
+		return x.PurnimantaFullMoonNakshatra
+	}
+	return 0
+}
+
 // What one main festival is and how its day is found
 type FestivalInfo struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
@@ -205,7 +287,7 @@ type FestivalInfo struct {
 
 func (x *FestivalInfo) Reset() {
 	*x = FestivalInfo{}
-	mi := &file_proto_panchangam_proto_msgTypes[1]
+	mi := &file_proto_panchangam_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -217,7 +299,7 @@ func (x *FestivalInfo) String() string {
 func (*FestivalInfo) ProtoMessage() {}
 
 func (x *FestivalInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_panchangam_proto_msgTypes[1]
+	mi := &file_proto_panchangam_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -230,7 +312,7 @@ func (x *FestivalInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use FestivalInfo.ProtoReflect.Descriptor instead.
 func (*FestivalInfo) Descriptor() ([]byte, []int) {
-	return file_proto_panchangam_proto_rawDescGZIP(), []int{1}
+	return file_proto_panchangam_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *FestivalInfo) GetName() string {
@@ -273,7 +355,7 @@ type Muhurta struct {
 
 func (x *Muhurta) Reset() {
 	*x = Muhurta{}
-	mi := &file_proto_panchangam_proto_msgTypes[2]
+	mi := &file_proto_panchangam_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -285,7 +367,7 @@ func (x *Muhurta) String() string {
 func (*Muhurta) ProtoMessage() {}
 
 func (x *Muhurta) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_panchangam_proto_msgTypes[2]
+	mi := &file_proto_panchangam_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -298,7 +380,7 @@ func (x *Muhurta) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Muhurta.ProtoReflect.Descriptor instead.
 func (*Muhurta) Descriptor() ([]byte, []int) {
-	return file_proto_panchangam_proto_rawDescGZIP(), []int{2}
+	return file_proto_panchangam_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *Muhurta) GetNumber() int32 {
@@ -355,7 +437,7 @@ type LimbInterval struct {
 
 func (x *LimbInterval) Reset() {
 	*x = LimbInterval{}
-	mi := &file_proto_panchangam_proto_msgTypes[3]
+	mi := &file_proto_panchangam_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -367,7 +449,7 @@ func (x *LimbInterval) String() string {
 func (*LimbInterval) ProtoMessage() {}
 
 func (x *LimbInterval) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_panchangam_proto_msgTypes[3]
+	mi := &file_proto_panchangam_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -380,7 +462,7 @@ func (x *LimbInterval) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LimbInterval.ProtoReflect.Descriptor instead.
 func (*LimbInterval) Descriptor() ([]byte, []int) {
-	return file_proto_panchangam_proto_rawDescGZIP(), []int{3}
+	return file_proto_panchangam_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *LimbInterval) GetKind() string {
@@ -433,7 +515,7 @@ type PanchangamEvent struct {
 
 func (x *PanchangamEvent) Reset() {
 	*x = PanchangamEvent{}
-	mi := &file_proto_panchangam_proto_msgTypes[4]
+	mi := &file_proto_panchangam_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -445,7 +527,7 @@ func (x *PanchangamEvent) String() string {
 func (*PanchangamEvent) ProtoMessage() {}
 
 func (x *PanchangamEvent) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_panchangam_proto_msgTypes[4]
+	mi := &file_proto_panchangam_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -458,7 +540,7 @@ func (x *PanchangamEvent) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PanchangamEvent.ProtoReflect.Descriptor instead.
 func (*PanchangamEvent) Descriptor() ([]byte, []int) {
-	return file_proto_panchangam_proto_rawDescGZIP(), []int{4}
+	return file_proto_panchangam_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *PanchangamEvent) GetName() string {
@@ -505,7 +587,7 @@ type GetPanchangamRequest struct {
 
 func (x *GetPanchangamRequest) Reset() {
 	*x = GetPanchangamRequest{}
-	mi := &file_proto_panchangam_proto_msgTypes[5]
+	mi := &file_proto_panchangam_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -517,7 +599,7 @@ func (x *GetPanchangamRequest) String() string {
 func (*GetPanchangamRequest) ProtoMessage() {}
 
 func (x *GetPanchangamRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_panchangam_proto_msgTypes[5]
+	mi := &file_proto_panchangam_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -530,7 +612,7 @@ func (x *GetPanchangamRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPanchangamRequest.ProtoReflect.Descriptor instead.
 func (*GetPanchangamRequest) Descriptor() ([]byte, []int) {
-	return file_proto_panchangam_proto_rawDescGZIP(), []int{5}
+	return file_proto_panchangam_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *GetPanchangamRequest) GetDate() string {
@@ -593,7 +675,7 @@ type GetPanchangamResponse struct {
 
 func (x *GetPanchangamResponse) Reset() {
 	*x = GetPanchangamResponse{}
-	mi := &file_proto_panchangam_proto_msgTypes[6]
+	mi := &file_proto_panchangam_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -605,7 +687,7 @@ func (x *GetPanchangamResponse) String() string {
 func (*GetPanchangamResponse) ProtoMessage() {}
 
 func (x *GetPanchangamResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_panchangam_proto_msgTypes[6]
+	mi := &file_proto_panchangam_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -618,7 +700,7 @@ func (x *GetPanchangamResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetPanchangamResponse.ProtoReflect.Descriptor instead.
 func (*GetPanchangamResponse) Descriptor() ([]byte, []int) {
-	return file_proto_panchangam_proto_rawDescGZIP(), []int{6}
+	return file_proto_panchangam_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetPanchangamResponse) GetPanchangamData() *PanchangamData {
@@ -633,7 +715,7 @@ var File_proto_panchangam_proto protoreflect.FileDescriptor
 const file_proto_panchangam_proto_rawDesc = "" +
 	"\n" +
 	"\x16proto/panchangam.proto\x12\n" +
-	"panchangam\"\x83\x04\n" +
+	"panchangam\"\xbc\x04\n" +
 	"\x0ePanchangamData\x12\x12\n" +
 	"\x04date\x18\x01 \x01(\tR\x04date\x12\x14\n" +
 	"\x05tithi\x18\x02 \x01(\tR\x05tithi\x12\x1c\n" +
@@ -650,7 +732,17 @@ const file_proto_panchangam_proto_rawDesc = "" +
 	"\x06is_dst\x18\v \x01(\bR\x05isDst\x12?\n" +
 	"\x0elimb_intervals\x18\f \x03(\v2\x18.panchangam.LimbIntervalR\rlimbIntervals\x12/\n" +
 	"\bmuhurtas\x18\r \x03(\v2\x13.panchangam.MuhurtaR\bmuhurtas\x126\n" +
-	"\tfestivals\x18\x0e \x03(\v2\x18.panchangam.FestivalInfoR\tfestivals\"H\n" +
+	"\tfestivals\x18\x0e \x03(\v2\x18.panchangam.FestivalInfoR\tfestivals\x127\n" +
+	"\vlunar_month\x18\x0f \x01(\v2\x16.panchangam.LunarMonthR\n" +
+	"lunarMonth\"\xc6\x01\n" +
+	"\n" +
+	"LunarMonth\x12\x16\n" +
+	"\x06amanta\x18\x01 \x01(\tR\x06amanta\x12\x1e\n" +
+	"\n" +
+	"purnimanta\x18\x02 \x01(\tR\n" +
+	"purnimanta\x12;\n" +
+	"\x1aamanta_full_moon_nakshatra\x18\x03 \x01(\x05R\x17amantaFullMoonNakshatra\x12C\n" +
+	"\x1epurnimanta_full_moon_nakshatra\x18\x04 \x01(\x05R\x1bpurnimantaFullMoonNakshatra\"H\n" +
 	"\fFestivalInfo\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04what\x18\x02 \x01(\tR\x04what\x12\x10\n" +
@@ -698,29 +790,31 @@ func file_proto_panchangam_proto_rawDescGZIP() []byte {
 	return file_proto_panchangam_proto_rawDescData
 }
 
-var file_proto_panchangam_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_proto_panchangam_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
 var file_proto_panchangam_proto_goTypes = []any{
 	(*PanchangamData)(nil),        // 0: panchangam.PanchangamData
-	(*FestivalInfo)(nil),          // 1: panchangam.FestivalInfo
-	(*Muhurta)(nil),               // 2: panchangam.Muhurta
-	(*LimbInterval)(nil),          // 3: panchangam.LimbInterval
-	(*PanchangamEvent)(nil),       // 4: panchangam.PanchangamEvent
-	(*GetPanchangamRequest)(nil),  // 5: panchangam.GetPanchangamRequest
-	(*GetPanchangamResponse)(nil), // 6: panchangam.GetPanchangamResponse
+	(*LunarMonth)(nil),            // 1: panchangam.LunarMonth
+	(*FestivalInfo)(nil),          // 2: panchangam.FestivalInfo
+	(*Muhurta)(nil),               // 3: panchangam.Muhurta
+	(*LimbInterval)(nil),          // 4: panchangam.LimbInterval
+	(*PanchangamEvent)(nil),       // 5: panchangam.PanchangamEvent
+	(*GetPanchangamRequest)(nil),  // 6: panchangam.GetPanchangamRequest
+	(*GetPanchangamResponse)(nil), // 7: panchangam.GetPanchangamResponse
 }
 var file_proto_panchangam_proto_depIdxs = []int32{
-	4, // 0: panchangam.PanchangamData.events:type_name -> panchangam.PanchangamEvent
-	3, // 1: panchangam.PanchangamData.limb_intervals:type_name -> panchangam.LimbInterval
-	2, // 2: panchangam.PanchangamData.muhurtas:type_name -> panchangam.Muhurta
-	1, // 3: panchangam.PanchangamData.festivals:type_name -> panchangam.FestivalInfo
-	0, // 4: panchangam.GetPanchangamResponse.panchangam_data:type_name -> panchangam.PanchangamData
-	5, // 5: panchangam.Panchangam.Get:input_type -> panchangam.GetPanchangamRequest
-	6, // 6: panchangam.Panchangam.Get:output_type -> panchangam.GetPanchangamResponse
-	6, // [6:7] is the sub-list for method output_type
-	5, // [5:6] is the sub-list for method input_type
-	5, // [5:5] is the sub-list for extension type_name
-	5, // [5:5] is the sub-list for extension extendee
-	0, // [0:5] is the sub-list for field type_name
+	5, // 0: panchangam.PanchangamData.events:type_name -> panchangam.PanchangamEvent
+	4, // 1: panchangam.PanchangamData.limb_intervals:type_name -> panchangam.LimbInterval
+	3, // 2: panchangam.PanchangamData.muhurtas:type_name -> panchangam.Muhurta
+	2, // 3: panchangam.PanchangamData.festivals:type_name -> panchangam.FestivalInfo
+	1, // 4: panchangam.PanchangamData.lunar_month:type_name -> panchangam.LunarMonth
+	0, // 5: panchangam.GetPanchangamResponse.panchangam_data:type_name -> panchangam.PanchangamData
+	6, // 6: panchangam.Panchangam.Get:input_type -> panchangam.GetPanchangamRequest
+	7, // 7: panchangam.Panchangam.Get:output_type -> panchangam.GetPanchangamResponse
+	7, // [7:8] is the sub-list for method output_type
+	6, // [6:7] is the sub-list for method input_type
+	6, // [6:6] is the sub-list for extension type_name
+	6, // [6:6] is the sub-list for extension extendee
+	0, // [0:6] is the sub-list for field type_name
 }
 
 func init() { file_proto_panchangam_proto_init() }
@@ -734,7 +828,7 @@ func file_proto_panchangam_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_panchangam_proto_rawDesc), len(file_proto_panchangam_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   8,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

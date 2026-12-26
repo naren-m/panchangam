@@ -5,6 +5,7 @@ import { FiveAngas } from '../FiveAngas';
 import { DayBar } from '../DayBar';
 import { MuhurtaTimeline } from '../MuhurtaTimeline';
 import { DayDetailModal } from '../DayDetailModal';
+import { LunarMonthLine } from '../LunarMonthLine';
 import type { LimbInterval, Muhurta, PanchangamData, Settings } from '../../../types/panchangam';
 
 const settings: Settings = {
@@ -134,6 +135,21 @@ describe('FiveAngas change times', () => {
       'click', 'Why is it called Shatabhisha?', 'The Moon is'],
     ['a "changes to" name under the bar', bar, () => screen.getByRole('button', { name: 'Purva Bhadrapada' }),
       ' ', 'Why is it called Purva Bhadrapada?', 'starts at 3:12 AM tomorrow'],
+    ['the yoga on the card', card, () => list('Yoga changes').getByRole('button', { name: 'Vyatipata' }),
+      'Enter', 'Why is it called Vyatipata?', 'longitudes of the Sun and Moon add to'],
+    ['a later yoga on the bar', bar, () => screen.getByRole('button', { name: /^Yoga Variyan, / }),
+      ' ', 'Why is it called Variyana?', 'starts at 8:00 PM, when the longitudes of the Sun and Moon add to 226°40′'],
+    ['the karana on the bar', bar, () => screen.getByRole('button', { name: /^Karana Bava, / }),
+      'click', 'Why is it called Bava?', 'in half-tithi number 1 of 60'],
+    ['the current yoga on the bar', bar, () => screen.getByRole('button', { name: /^Yoga Siddhi, .*, current$/ }),
+      'click', 'Why is it called Siddhi?', 'so it is Siddhi, yoga number 16 of 27'],
+    ['a karana on another day', <DayBar data={base} settings={settings} now={NOT_TODAY} />,
+      () => screen.getByRole('button', { name: /^Karana Bava, / }), 'click', 'Why is it called Bava?',
+      'started at 6:30 AM, when the Moon was 0° ahead of the Sun'],
+    ['the North India month', <LunarMonthLine month={{ amanta: 'Margashirsha', purnimanta: 'Pausha', amanta_full_moon_nakshatra: 6, purnimanta_full_moon_nakshatra: 8 }} />,
+      () => screen.getByRole('button', { name: 'Pausha' }), 'Enter', 'Why is it called Pausha?', 'falls in Pushya, the nakshatra the month is named after'],
+    ['the month', <LunarMonthLine month={{ amanta: 'Margashirsha', purnimanta: 'Pausha', amanta_full_moon_nakshatra: 6 }} />,
+      () => screen.getByRole('button', { name: 'Margashirsha' }), ' ', 'Why is it called Margashirsha?', 'नक्षत्रनाम्ना मासास्तु'],
   ] as const)('opens the explanation from %s and gives focus back', async (_n, view, find, via, title, why) => {
     const user = userEvent.setup();
     render(view);
@@ -167,9 +183,8 @@ describe('DayBar', () => {
     expect(screen.getByRole('img', { name: 'Rahu Kalam, 8:00 AM to 9:26 AM' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Abhijit, 11:45 AM to 12:31 PM' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Yamagandam, 10:00 AM to 11:00 AM' })).toBeInTheDocument();
-    expect(screen.getByText('Yoga changes to Vyatipata at 11:00 AM')).toBeInTheDocument();
-    // Yoga has no explanation yet, so its segment is not a button.
-    expect(screen.getByRole('img', { name: /^Yoga Vyatipata, / })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Vyatipata' }).closest('li')).toHaveTextContent('Yoga changes to Vyatipata at 11:00 AM');
+    expect(screen.getByRole('button', { name: /^Yoga Vyatipata, / })).toBeInTheDocument();
   });
 
   it('uses the 8th day muhurta for Abhijit when the API sends muhurtas', () => {
@@ -254,7 +269,9 @@ describe('DayDetailModal with events as the API sends them', () => {
       ...apiEvents,
       ...festivals.map(f => ({ name: `Festival: ${f}`, time: '00:00:00', event_type: 'FESTIVAL' as const, quality: 'auspicious' as const })),
     ];
-    const { container } = modal({ ...data, events: sent, festivals, festival_info });
+    const { container } = modal({ ...data, events: sent, festivals, festival_info,
+      lunar_month: { amanta: 'Pausha', purnimanta: 'Magha' } });
+    expect(screen.getByRole('region', { name: 'Lunar month' })).toHaveTextContent('Pausha. In North India: Magha.');
     // Each festival is shown once, above the five angas, and not as a timed event.
     const angas = screen.getByText('Vara');
     for (const name of festivals) {

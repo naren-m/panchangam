@@ -172,6 +172,37 @@ func TestHyderabadMoonEventsInResponse(t *testing.T) {
 		require.Equal(t, "It is the day after the evening when the Moon of Phalguna is full.", festivals[0].How)
 	})
 
+	t.Run("lunar month", func(t *testing.T) {
+		// Month names are the acceptance table of issue #226. Kartik keeps the app's spelling.
+		for _, c := range []struct {
+			place, date, month, north string
+		}{
+			{"Milpitas", "2026-12-26", "Margashirsha", "Pausha"},
+			{"Milpitas", "2026-12-08", "Kartik", "Margashirsha"},
+			{"Milpitas", "2026-12-09", "Margashirsha", "Margashirsha"},
+			{"Hyderabad", "2026-03-19", "Phalguna", "Chaitra"},
+			{"Hyderabad", "2026-03-20", "Chaitra", "Chaitra"},
+			{"Hyderabad", "2026-05-27", "Adhika Jyeshtha", "Adhika Jyeshtha"},
+			{"Hyderabad", "2026-08-28", "Shravana", "Shravana"},
+		} {
+			req := &ppb.GetPanchangamRequest{Date: c.date, Latitude: 17.385, Longitude: 78.4867, Timezone: "Asia/Kolkata"}
+			if c.place == "Milpitas" {
+				req = &ppb.GetPanchangamRequest{Date: c.date, Latitude: 37.4323, Longitude: -121.8996, Timezone: "America/Los_Angeles"}
+			}
+			resp, err := server.Get(context.Background(), req)
+			require.NoError(t, err)
+			month := resp.PanchangamData.GetLunarMonth()
+			require.Equal(t, c.month, month.GetAmanta(), "%s %s", c.place, c.date)
+			require.Equal(t, c.north, month.GetPurnimanta(), "%s %s", c.place, c.date)
+			if c.date == "2026-12-26" {
+				// Margashirsha's full moon (2026-12-23) was in Mrigashira (5) or next door;
+				// Pausha's (2027-01-22) is in Pushya (8) or next door.
+				require.InDelta(t, 5, month.GetAmantaFullMoonNakshatra(), 1)
+				require.InDelta(t, 8, month.GetPurnimantaFullMoonNakshatra(), 1)
+			}
+		}
+	})
+
 	t.Run("day without moonrise", func(t *testing.T) {
 		// 2026-01-10 at Hyderabad has a moonset but no moonrise (found by scanning in
 		// TestLunarTimesDayWithoutMoonrise).

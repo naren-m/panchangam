@@ -1,10 +1,12 @@
+import { NAKSHATRA_EXPLANATIONS, type MonthExplanation } from '../data/nameExplanations';
 import type { PanchangamData } from '../types/panchangam';
 import { intervalsFor, type LimbKind } from './limbs';
-import { lookupNakshatra, lookupTithi, lookupVara, type TithiMatch } from './nameLookup';
+import { lookupKarana, lookupNakshatra, lookupTithi, lookupVara, lookupYoga, type TithiMatch } from './nameLookup';
 import { buildClock, describeTime, minutesFromClockText, minutesFromNow } from './placeTime';
 
 export const TITHI_SPAN = 12;
 export const NAKSHATRA_SPAN = 360 / 27;
+export const KARANA_SPAN = 6;
 
 const ORDINALS = [
   '', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth',
@@ -122,6 +124,51 @@ export function whyVaraNow(data: PanchangamData, now: Date = new Date()): WhyNow
   return { text: `${isToday ? 'Today' : 'This day'} is ${match.entry.name} (${day}).`, angle: null };
 }
 
+export function whyYogaNow(data: PanchangamData, now: Date = new Date(), overrideName?: string): WhyNow | null {
+  const entry = lookupYoga(overrideName ?? data.yoga);
+  if (!entry) return null;
+  const lo = (entry.number - 1) * NAKSHATRA_SPAN;
+  const hi = entry.number * NAKSHATRA_SPAN;
+  const clock = buildClock(data);
+  const candidates = intervalsFor(data, 'yoga', clock).filter(i => lookupYoga(i.name)?.number === entry.number);
+  const { interval, minute, live } = pickMoment(data, now, candidates);
+  const angle = interval ? interpolateAngle(lo, hi, interval, minute) : null;
+  const sum = angle === null ? `between ${degMin(lo)} and ${degMin(hi)}` : `about ${deg(angle)}`;
+  const when = live ? 'The longitudes of the Sun and Moon add to' : 'At sunrise the longitudes of the Sun and Moon added to';
+  return { text: `${when} ${sum}, so it ${live ? 'is' : 'was'} ${entry.name}, yoga number ${entry.number} of 27.`, angle };
+}
+
+/** Null without a half-tithi interval: a karana name alone does not say where the Moon is. */
+export function whyKaranaNow(data: PanchangamData, now: Date = new Date(), overrideName?: string): WhyNow | null {
+  const entry = lookupKarana(overrideName ?? data.karana);
+  if (!entry) return null;
+  const clock = buildClock(data);
+  const candidates = intervalsFor(data, 'karana', clock).filter(i => lookupKarana(i.name) === entry);
+  const { interval, minute, live } = pickMoment(data, now, candidates);
+  if (!interval?.number) return null;
+  const angle = interpolateAngle((interval.number - 1) * KARANA_SPAN, interval.number * KARANA_SPAN, interval, minute);
+  const moon = live ? 'The Moon is' : 'At sunrise the Moon was';
+  return {
+    text: `${moon} about ${deg(angle)} ahead of the Sun, in half-tithi number ${interval.number} of 60, ${live ? 'so it is' : 'so it was'} ${entry.name}.`,
+    angle,
+  };
+}
+
+/** Where the full moon of a month falls, compared with the nakshatra the month is named after. */
+export function whyMonth(month: MonthExplanation, fullMoonNakshatra: number | undefined, adhika: boolean): string | null {
+  const actual = NAKSHATRA_EXPLANATIONS.find(n => n.number === fullMoonNakshatra);
+  if (!actual) return null;
+  const places = (n: number) => Math.min((actual.number - n + 27) % 27, (n - actual.number + 27) % 27);
+  const nearest = [...month.namedAfter].sort((a, b) => places(a) - places(b))[0];
+  const gap = places(nearest);
+  const named = NAKSHATRA_EXPLANATIONS[nearest - 1].name;
+  const relation = gap === 0
+    ? 'the nakshatra the month is named after'
+    : gap === 1 ? `next door to ${named}` : `${gap} places away from ${named}`;
+  const extra = adhika ? ' "Adhika" means this is an extra month, with the same name as the month after it.' : '';
+  return `The full moon of this ${month.name} month falls in ${actual.name}, ${relation}.${extra}`;
+}
+
 /** An angle in degrees and arc minutes: 48°, 53°20′. */
 const degMin = (angle: number) => {
   const total = Math.round(angle * 60);
@@ -137,7 +184,7 @@ interface NamedInterval {
 /**
  * The explanation for one interval's name, as used in the change lines and on the day bar.
  * Part 3 for the current interval is the "now" sentence; for any other it says when the interval starts.
- * Null for yoga, karana and names it does not know.
+ * Null for names it does not know.
  */
 export function limbContent(
   data: PanchangamData, kind: LimbKind, interval: NamedInterval, isNow: boolean, now: Date, format: '12' | '24',
@@ -169,5 +216,18 @@ export function limbContent(
       : time ? starts(entry.name, (entry.number - 1) * NAKSHATRA_SPAN, 'along the 360° circle of the sky') : null;
     return { entry, why: why ?? null };
   }
-  return null;
+  if (kind === 'yoga') {
+    const entry = lookupYoga(name);
+    if (!entry) return null;
+    const why = isNow
+      ? whyYogaNow(data, now, name)?.text
+      : time ? `${entry.name} ${started ? 'started' : 'starts'} at ${time}, when the longitudes of the Sun and Moon ${started ? 'added' : 'add'} to ${degMin((entry.number - 1) * NAKSHATRA_SPAN)}.` : null;
+    return { entry, why: why ?? null };
+  }
+  const entry = lookupKarana(name);
+  if (!entry) return null;
+  const why = isNow
+    ? whyKaranaNow(data, now, name)?.text
+    : time && number ? starts(entry.name, (number - 1) * KARANA_SPAN, 'ahead of the Sun') : null;
+  return { entry, why: why ?? null };
 }

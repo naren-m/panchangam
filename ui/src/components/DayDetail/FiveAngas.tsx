@@ -3,8 +3,8 @@ import { PanchangamData, Settings } from '../../types/panchangam';
 import { Moon, Star, Sun, Zap, Calendar } from 'lucide-react';
 import { buildClock, describeTime, minutesFromNow } from '../../utils/placeTime';
 import { currentIndex, intervalsFor, LimbKind, type TimedInterval } from '../../utils/limbs';
-import { lookupNakshatra, lookupTithi, lookupVara } from '../../utils/nameLookup';
-import { limbContent, whyNakshatraNow, whyTithiNow, whyVaraNow } from '../../utils/whyThisOne';
+import { lookupKarana, lookupNakshatra, lookupTithi, lookupVara, lookupYoga } from '../../utils/nameLookup';
+import { limbContent, whyKaranaNow, whyNakshatraNow, whyTithiNow, whyVaraNow, whyYogaNow } from '../../utils/whyThisOne';
 import { ExplainableName, type ExplanationContent } from './NameExplanationDialog';
 
 /** A change line; `named` is the interval whose name it shows, between `before` and `after`. */
@@ -58,7 +58,6 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
     ? `${data.vara} (${data.planetary_ruler})`
     : data.vara || varaEvent?.name?.replace('Vara: ', '') || 'Not available';
 
-  // Tithi, nakshatra and vara names open an explanation. Yoga and karana do not yet.
   const when = now ?? new Date();
   const explanationFor = (name: string): ExplanationContent | null => {
     if (name === 'Tithi') {
@@ -68,6 +67,14 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
     if (name === 'Nakshatra') {
       const entry = lookupNakshatra(data.nakshatra);
       return entry ? { entry, why: whyNakshatraNow(data, when)?.text ?? null } : null;
+    }
+    if (name === 'Yoga') {
+      const entry = lookupYoga(data.yoga);
+      return entry ? { entry, why: whyYogaNow(data, when)?.text ?? null } : null;
+    }
+    if (name === 'Karana') {
+      const entry = lookupKarana(data.karana);
+      return entry ? { entry, why: whyKaranaNow(data, when)?.text ?? null } : null;
     }
     if (name === 'Vara') {
       const match = lookupVara(data.vara);
