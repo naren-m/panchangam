@@ -27,6 +27,10 @@ const fixture = {
     { kind: 'nakshatra', number: 23, name: 'Dhanishta', start: '2026-12-26T18:00:00-08:00', end: '2026-12-27T17:00:00-08:00' },
     { kind: 'yoga', number: 17, name: 'Vaidhriti', start: '2026-12-25T14:45:00-08:00', end: '2026-12-26T10:51:00-08:00' },
   ],
+  lunar_month: {
+    amanta: 'Margashirsha', purnimanta: 'Pausha',
+    amanta_full_moon_nakshatra: 6, purnimanta_full_moon_nakshatra: 8,
+  },
   muhurtas: Array.from({ length: 30 }, (_, i) => ({
     number: i + 1,
     name: `Muhurta ${i + 1}`,
@@ -81,9 +85,11 @@ for (const [name, size] of [
       // Touch targets: every name on the day bar, and the "Now:" names on the card.
       const barNames = page.getByRole('region', { name: 'Day bar' }).getByRole('button');
       const nowNames = page.getByText(/^Now:/).getByRole('button');
-      await expect(barNames).toHaveCount(6); // 4 segments and 2 "changes to" names
+      await expect(barNames).toHaveCount(7); // 5 segments (yoga too) and 2 "changes to" names
       await expect(nowNames).toHaveCount(2);
-      for (const button of [...(await barNames.all()), ...(await nowNames.all())]) {
+      const monthNames = page.getByRole('region', { name: 'Lunar month' }).getByRole('button');
+      await expect(monthNames).toHaveCount(2);
+      for (const button of [...(await barNames.all()), ...(await nowNames.all()), ...(await monthNames.all())]) {
         expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(24);
       }
       await page.getByRole('button', { name: 'Show the 30 muhurtas' }).click();
