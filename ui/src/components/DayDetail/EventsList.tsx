@@ -6,9 +6,15 @@ import { Clock, AlertTriangle, CheckCircle, Info, Moon, Star, Sunrise, Sunset, C
 interface EventsListProps {
   events: Event[];
   settings: Settings;
+  /** When true, the limbs and day bar show tithi, nakshatra, yoga and karana, so the list leaves them out. */
+  hasLimbIntervals?: boolean;
 }
 
-export const EventsList: React.FC<EventsListProps> = ({ events, settings }) => {
+const LIMB_EVENT_TYPES = new Set(['TITHI', 'TITHI_START', 'TITHI_END', 'NAKSHATRA', 'YOGA', 'KARANA']);
+const UNTIMED_EVENT_TYPES = new Set(['RAASI', 'MOON_PHASE']);
+
+export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLimbIntervals = false }) => {
+  const shown = hasLimbIntervals ? events.filter(e => !LIMB_EVENT_TYPES.has(e.event_type)) : events;
   const getEventIcon = (eventType: string, quality: string) => {
     // Specific icons for different event types
     switch (eventType) {
@@ -87,17 +93,19 @@ export const EventsList: React.FC<EventsListProps> = ({ events, settings }) => {
         Daily Events & Timings
       </h3>
       <div className="space-y-4">
-        {events.map((event, index) => (
+        {shown.map((event, index) => (
           <div key={index} className="flex items-start space-x-3 p-3 rounded-lg bg-gray-50 hover:bg-gray-100 transition-colors">
             <div className="flex-shrink-0 mt-1">
               {getEventIcon(event.event_type, event.quality)}
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex items-center justify-between mb-1">
-                <h4 className="font-semibold text-gray-800 truncate">{event.name}</h4>
-                <span className="text-sm text-gray-600 ml-2">
-                  {formatTimeRange(event.time, settings.time_format)}
-                </span>
+                <h4 className="font-semibold text-gray-800 break-words min-w-0">{event.name}</h4>
+                {!UNTIMED_EVENT_TYPES.has(event.event_type) && (
+                  <span className="text-sm text-gray-600 ml-2 shrink-0">
+                    {formatTimeRange(event.time, settings.time_format)}
+                  </span>
+                )}
               </div>
               <p className="text-sm text-gray-600 leading-relaxed">
                 {getEventDescription(event.event_type)}

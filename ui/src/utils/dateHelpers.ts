@@ -1,4 +1,5 @@
-export const formatTime = (timeString: string, format: '12' | '24' = '12'): string => {
+export const formatTime = (timeString: string | undefined, format: '12' | '24' = '12'): string => {
+  if (!timeString) return '';
   const [hours, minutes] = timeString.split(':');
   const hour = parseInt(hours);
   const min = minutes || '00';
@@ -12,8 +13,10 @@ export const formatTime = (timeString: string, format: '12' | '24' = '12'): stri
   return `${displayHour}:${min} ${ampm}`;
 };
 
-export const formatTimeRange = (timeRange: string, format: '12' | '24' = '12'): string => {
+export const formatTimeRange = (timeRange: string | undefined, format: '12' | '24' = '12'): string => {
+  if (!timeRange) return '';
   const [start, end] = timeRange.split('-');
+  if (!end) return formatTime(start, format);
   return `${formatTime(start, format)} - ${formatTime(end, format)}`;
 };
 
