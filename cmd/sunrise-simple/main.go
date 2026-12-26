@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"strings"
 	"time"
@@ -47,7 +48,7 @@ func main() {
 		fmt.Printf("Using %s coordinates\n", presetName)
 	}
 
-	dateTime, err := parseSunriseSimpleDate(*date)
+	dateTime, err := parseSunriseSimpleDate(*date, resolvedLon)
 	if err != nil {
 		exitSunriseSimple(fmt.Errorf("invalid date format: %w", err))
 	}
@@ -69,21 +70,23 @@ func main() {
 	fmt.Printf("Location: lat %.4f, lon %.4f\n", resolvedLat, resolvedLon)
 	fmt.Printf("----------------------------------\n")
 
-	fmt.Printf("\nResults (UTC):\n")
-	fmt.Printf("  Sunrise: %s\n", sunTimes.Sunrise.Format("15:04:05"))
-	fmt.Printf("  Sunset:  %s\n", sunTimes.Sunset.Format("15:04:05"))
+	zone := dateTime.Location()
+	sunrise, sunset := sunTimes.Sunrise.In(zone), sunTimes.Sunset.In(zone)
+	fmt.Printf("\nResults (UTC%+d):\n", int(math.Round(resolvedLon/15)))
+	fmt.Printf("  Sunrise: %s\n", sunrise.Format("15:04:05"))
+	fmt.Printf("  Sunset:  %s\n", sunset.Format("15:04:05"))
 
 	// Calculate day length
-	dayLength := sunTimes.Sunset.Sub(sunTimes.Sunrise)
+	dayLength := sunset.Sub(sunrise)
 	fmt.Printf("Day Length: %v\n", dayLength)
 
 	// Show full timestamps
 	fmt.Printf("\nFull Timestamps:\n")
-	fmt.Printf("  Sunrise: %s\n", sunTimes.Sunrise.Format(time.RFC3339))
-	fmt.Printf("  Sunset:  %s\n", sunTimes.Sunset.Format(time.RFC3339))
+	fmt.Printf("  Sunrise: %s\n", sunrise.Format(time.RFC3339))
+	fmt.Printf("  Sunset:  %s\n", sunset.Format(time.RFC3339))
 
 	fmt.Printf("\nCalculation completed successfully.\n")
-	fmt.Printf("Note: All times are in UTC. Convert to local timezone as needed.\n")
+	fmt.Printf("Note: Times are in the zone of the longitude (UTC%+d), not the civil time zone.\n", int(math.Round(resolvedLon/15)))
 }
 
 func resolveSunriseSimpleLocation(location string, latitude, longitude float64) (string, float64, float64, error) {
@@ -99,8 +102,11 @@ func resolveSunriseSimpleLocation(location string, latitude, longitude float64) 
 	return preset.name, preset.latitude, preset.longitude, nil
 }
 
-func parseSunriseSimpleDate(value string) (time.Time, error) {
-	return time.Parse("2006-01-02", strings.TrimSpace(value))
+// parseSunriseSimpleDate parses the date as midnight in a zone matching the longitude,
+// so sunrise and sunset fall on the same local date.
+func parseSunriseSimpleDate(value string, longitude float64) (time.Time, error) {
+	zone := time.FixedZone("", int(math.Round(longitude/15))*3600)
+	return time.ParseInLocation("2006-01-02", strings.TrimSpace(value), zone)
 }
 
 func exitSunriseSimple(err error) {
