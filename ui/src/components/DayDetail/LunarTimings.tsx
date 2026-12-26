@@ -1,6 +1,7 @@
 import React from 'react';
 import { PanchangamData, Settings } from '../../types/panchangam';
 import { formatTime } from '../../utils/dateHelpers';
+import { getMoonPhase } from '../../utils/moonPhase';
 import { Moon, Star, Sunrise } from 'lucide-react';
 
 interface LunarTimingsProps {
@@ -9,30 +10,7 @@ interface LunarTimingsProps {
 }
 
 export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings }) => {
-  // Extract lunar phase information from events
-  const moonPhaseEvent = data.events.find(event => event.event_type === 'MOON_PHASE');
-  
-  // Parse moon phase details from the event name if available
-  const getMoonPhaseDetails = () => {
-    if (!moonPhaseEvent) return null;
-    
-    // Extract phase name and illumination from event name
-    // Format: "Moon Phase: Full Moon (95.3% illuminated)"
-    const phaseMatch = moonPhaseEvent.name.match(/Moon Phase: (.+?) \((.+?)% illuminated\)/);
-    if (phaseMatch) {
-      return {
-        phaseName: phaseMatch[1],
-        illumination: parseFloat(phaseMatch[2])
-      };
-    }
-    
-    return {
-      phaseName: moonPhaseEvent.name.replace('Moon Phase: ', ''),
-      illumination: null
-    };
-  };
-
-  const moonPhaseDetails = getMoonPhaseDetails();
+  const moonPhaseDetails = getMoonPhase(data);
 
   return (
     <div className="bg-gradient-to-br from-indigo-50 to-purple-50 rounded-lg p-4 border border-indigo-200">
@@ -50,13 +28,13 @@ export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings }) =>
           </h4>
           
           <div className="space-y-2">
-            <div className="flex justify-between items-center text-sm">
+            <div className="flex flex-wrap justify-between items-center gap-x-2 text-sm">
               <span className="text-gray-600">Sunrise</span>
               <span className="font-mono text-gray-800">
                 {formatTime(data.sunrise_time, settings.time_format)}
               </span>
             </div>
-            <div className="flex justify-between items-center text-sm">
+            <div className="flex flex-wrap justify-between items-center gap-x-2 text-sm">
               <span className="text-gray-600">Sunset</span>
               <span className="font-mono text-gray-800">
                 {formatTime(data.sunset_time, settings.time_format)}
@@ -74,7 +52,7 @@ export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings }) =>
           
           <div className="space-y-2">
             {data.moonrise_time && (
-              <div className="flex justify-between items-center text-sm">
+              <div className="flex flex-wrap justify-between items-center gap-x-2 text-sm">
                 <span className="text-gray-600">Moonrise</span>
                 <span className="font-mono text-gray-800">
                   {formatTime(data.moonrise_time, settings.time_format)}
@@ -82,7 +60,7 @@ export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings }) =>
               </div>
             )}
             {data.moonset_time && (
-              <div className="flex justify-between items-center text-sm">
+              <div className="flex flex-wrap justify-between items-center gap-x-2 text-sm">
                 <span className="text-gray-600">Moonset</span>
                 <span className="font-mono text-gray-800">
                   {formatTime(data.moonset_time, settings.time_format)}

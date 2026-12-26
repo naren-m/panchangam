@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, within } from '@testing-library/react';
 import { CalendarGrid } from '../Calendar/CalendarGrid';
 import { PanchangamData, Settings } from '../../types/panchangam';
 
@@ -124,5 +124,62 @@ describe('CalendarGrid Component', () => {
     for (const other of festivals.filter(f => f !== shown)) {
       expect(screen.queryByText(other)).not.toBeInTheDocument();
     }
+  });
+
+  // Each row is one day: what the cell says to a screen reader and which marks a phone shows.
+  const moonEvent = (name: string) => ({
+    name: `Moon Phase: ${name}`, time: '00:00:00', event_type: 'MOON_PHASE' as const, quality: 'neutral' as const,
+  });
+  const right = 'M 10 1 A 9 9 0 0 1 10 19';
+  it.each([
+    {
+      day: 'a plain day with no Moon event', changes: {}, birthdays: undefined,
+      label: 'Chaturthi', path: null, mirrored: false,
+    },
+    {
+      day: 'a festival and a birthday under a waxing crescent',
+      changes: {
+        tithi: 'Shukla Saptami - Shukla Paksha Day 7 (purnimanta)',
+        festivals: ['Republic Day', 'Ratha Saptami'],
+        events: [moonEvent('Waxing Crescent (25.0% illuminated)')],
+      },
+      birthdays: ['Lakshmi', 'Ravi'],
+      label: 'Shukla Saptami, festival: Republic Day, Ratha Saptami, Indian birthday: Lakshmi, Ravi',
+      path: `${right} A 4.5 9 0 0 0 10 1 Z`, mirrored: false,
+    },
+    {
+      day: 'a waning gibbous Moon', changes: { events: [moonEvent('Waning Gibbous (75.0% illuminated)')] },
+      birthdays: undefined, label: 'Chaturthi', path: `${right} A 4.5 9 0 0 1 10 1 Z`, mirrored: true,
+    },
+    {
+      day: 'the last quarter', changes: { events: [moonEvent('Last Quarter (50.0% illuminated)')] },
+      birthdays: undefined, label: 'Chaturthi', path: `${right} A 0 9 0 0 0 10 1 Z`, mirrored: true,
+    },
+  ])('labels and marks $day', ({ changes, birthdays, label, path, mirrored }) => {
+    const data = { ...mockPanchangamData['2024-01-15'], ...changes };
+    render(
+      <CalendarGrid
+        {...defaultProps}
+        panchangamData={{ '2024-01-15': data }}
+        birthdayNames={birthdays && { '2024-01-15': birthdays }}
+      />,
+    );
+    const cell = screen.getByRole('button', { name: /15 January.* 2024/ });
+
+    expect(cell.getAttribute('aria-label')).toMatch(/^Monday,? 15 January,? 2024, /);
+    expect(cell.getAttribute('aria-label')!.split(/2024, /)[1]).toBe(label);
+    expect(cell).toHaveAttribute('tabindex', '0');
+
+    const moon = within(cell).queryByTestId('moon-shape');
+    expect(moon?.querySelector('path')?.getAttribute('d') ?? null).toBe(path);
+    expect(moon?.querySelector('path')?.hasAttribute('transform') ?? false).toBe(mirrored);
+    expect(within(cell).queryByTestId('birthday-mark') !== null).toBe(birthdays !== undefined);
+    expect(cell.querySelector('.bg-red-500') !== null).toBe(data.festivals!.length > 0);
+
+    mockOnDateClick.mockClear();
+    fireEvent.keyDown(cell, { key: 'Enter' });
+    fireEvent.keyDown(cell, { key: ' ' });
+    fireEvent.keyDown(cell, { key: 'a' });
+    expect(mockOnDateClick).toHaveBeenCalledTimes(2);
   });
 });

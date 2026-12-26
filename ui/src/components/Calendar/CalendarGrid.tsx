@@ -29,7 +29,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       {/* Weekday headers */}
       <div className="grid grid-cols-7 bg-gradient-to-r from-orange-400 to-orange-500">
         {weekdays.map((day, index) => (
-          <div key={index} className="p-3 text-center">
+          <div key={index} className="px-1 py-3 md:p-3 text-center">
             <span className="text-white font-semibold text-sm md:text-base">
               {day}
             </span>

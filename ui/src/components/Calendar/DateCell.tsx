@@ -1,7 +1,9 @@
 import React from 'react';
 import { PanchangamData, Settings } from '../../types/panchangam';
 import { formatTime, isToday } from '../../utils/dateHelpers';
-import { Sunrise, Sunset, Star, Moon } from 'lucide-react';
+import { getMoonPhase } from '../../utils/moonPhase';
+import { MoonShape } from './MoonShape';
+import { Sunrise, Sunset, Star, Moon, Cake } from 'lucide-react';
 
 interface DateCellProps {
   date: Date;
@@ -29,10 +31,36 @@ export const DateCell: React.FC<DateCellProps> = ({
   // The cell has room for one name: a named festival beats a plain lunar day.
   const headline = data?.festivals?.find(f => !PLAIN_LUNAR_DAY.test(f)) ?? data?.festivals?.[0];
 
+  const moonPhase = data && isCurrentMonth ? getMoonPhase(data) : null;
+
+  // Phones show only marks, so the label carries the names.
+  const tithiName = data?.tithi?.split(' - ')[0].replace(/ \(\d+\)$/, '');
+  const label = [
+    date.toLocaleDateString(settings.locale === 'hi' ? 'hi-IN' : 'en-IN', {
+      weekday: 'long',
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric'
+    }),
+    tithiName,
+    hasFestival && `festival: ${data.festivals!.join(', ')}`,
+    birthdayNames && `Indian birthday: ${birthdayNames.join(', ')}`
+  ].filter(Boolean).join(', ');
+
+  const handleKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    onClick();
+  };
+
   return (
     <div
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      onKeyDown={handleKeyDown}
       className={`
-        relative min-h-[120px] md:min-h-[140px] p-2 border-r border-b border-orange-100 cursor-pointer
+        relative min-h-[120px] md:min-h-[140px] p-1 md:p-2 border-r border-b border-orange-100 cursor-pointer
         transition-all duration-200 hover:bg-orange-50 hover:shadow-md
         ${!isCurrentMonth ? 'bg-gray-50 text-gray-400' : 'bg-cream-50'}
         ${today ? 'bg-gradient-to-br from-orange-100 to-yellow-100 border-2 border-orange-400' : ''}
@@ -52,9 +80,17 @@ export const DateCell: React.FC<DateCellProps> = ({
         )}
       </div>
 
+      {/* Phone marks: the names and times are in the day view. */}
+      <div className="flex flex-col items-center gap-1 md:hidden">
+        {moonPhase && <MoonShape {...moonPhase} />}
+        {birthdayNames && (
+          <Cake className="w-4 h-4 text-pink-600" data-testid="birthday-mark" />
+        )}
+      </div>
+
       {birthdayNames && (
         <div
-          className="mb-1 truncate rounded bg-pink-100 px-1 text-[10px] font-medium text-pink-800"
+          className="hidden md:block mb-1 truncate rounded bg-pink-100 px-1 text-[10px] font-medium text-pink-800"
           title={`Indian birthday: ${birthdayNames.join(', ')}`}
           aria-label={`Indian birthday: ${birthdayNames.join(', ')}`}
         >
@@ -64,7 +100,7 @@ export const DateCell: React.FC<DateCellProps> = ({
 
       {/* Panchangam data */}
       {data && isCurrentMonth && (
-        <div className="space-y-1 text-xs">
+        <div className="hidden md:block space-y-1 text-xs">
           {/* Tithi */}
           <div className="flex items-center space-x-1">
             <Moon className="w-3 h-3 text-blue-600" />
