@@ -26,8 +26,9 @@ const base: PanchangamData = {
   sunrise_time: '06:30:00',
   sunset_time: '18:00:00',
   events: [
-    { name: 'Rahu Kalam', time: '08:00:00-09:30:00', event_type: 'RAHU_KALAM', quality: 'inauspicious' },
-    { name: 'Abhijit', time: '11:45:00-12:30:00', event_type: 'ABHIJIT_MUHURTA', quality: 'auspicious' },
+    { name: 'Rahu Kalam', time: '08:00:00', event_type: 'RAHU_KALAM', quality: 'inauspicious' },
+    { name: 'Yamagandam', time: '10:00:00-11:00:00', event_type: 'YAMAGANDAM', quality: 'inauspicious' },
+    { name: 'Abhijit', time: '11:45:00', event_type: 'ABHIJIT_MUHURTA', quality: 'auspicious' },
   ],
   vara: 'Monday',
   planetary_ruler: 'Moon',
@@ -116,9 +117,19 @@ describe('DayBar', () => {
   it('gives every mark and period an accessible name', () => {
     render(<DayBar data={base} settings={settings} now={NOT_TODAY} />);
     expect(screen.getByRole('img', { name: /Tithi Krishna Pratipada, 9:48 AM to 6:30 AM/ })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Rahu Kalam, 8:00 AM to 9:30 AM' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'Abhijit, 11:45 AM to 12:30 PM' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Rahu Kalam, 8:00 AM to 9:26 AM' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Abhijit, 11:45 AM to 12:31 PM' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Yamagandam, 10:00 AM to 11:00 AM' })).toBeInTheDocument();
     expect(screen.getByText('Yoga changes to Vyatipata at 11:00 AM')).toBeInTheDocument();
+  });
+
+  it('uses the 8th day muhurta for Abhijit when the API sends muhurtas', () => {
+    const withMuhurtas: PanchangamData = {
+      ...base,
+      muhurtas: [{ number: 8, name: 'Abhijit', is_night: false, start: `2025-01-13T11:40:00${IST}`, end: `2025-01-13T12:28:00${IST}` }],
+    };
+    render(<DayBar data={withMuhurtas} settings={settings} now={NOT_TODAY} />);
+    expect(screen.getByRole('img', { name: 'Abhijit, 11:40 AM to 12:28 PM' })).toBeInTheDocument();
   });
 
   it('marks the current time and current interval, with text', () => {
@@ -130,7 +141,7 @@ describe('DayBar', () => {
   it('drops limb rows but keeps periods when intervals are missing', () => {
     const { container } = render(<DayBar data={noIntervals} settings={settings} now={NOT_TODAY} />);
     expect(screen.queryByText('Tithi')).toBeNull();
-    expect(screen.getByRole('img', { name: 'Rahu Kalam, 8:00 AM to 9:30 AM' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Rahu Kalam, 8:00 AM to 9:26 AM' })).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/00:00:00|Invalid Date/);
   });
 });

@@ -1,7 +1,7 @@
 import React from 'react';
-import { PanchangamData, Settings } from '../../types/panchangam';
+import { Muhurta, PanchangamData, Settings } from '../../types/panchangam';
 import {
-  buildClock, formatDayMinutes, minutesFromClockText, minutesFromNow, PlaceClock,
+  buildClock, formatDayMinutes, minutesFromClockText, minutesFromIso, minutesFromNow, PlaceClock,
 } from '../../utils/placeTime';
 import { currentIndex, intervalsFor, LIMB_KINDS } from '../../utils/limbs';
 
@@ -25,17 +25,48 @@ const PERIODS = [
   { type: 'ABHIJIT_MUHURTA', label: 'Abhijit', border: 'border-solid border-green-700 bg-green-100' },
 ];
 
-function periodMinutes(time: string, clock: PlaceClock, sunrise: number): [number, number] | null {
+/** Place a wall-clock time on the bar's day, which starts at sunrise. */
+function onBarDay(minutes: number, sunrise: number): number {
+  let m = minutes;
+  while (m < sunrise) m += 1440;
+  return m;
+}
+
+/**
+ * The API sends only a start ("10:30:00") for these four periods. A "start-end" range is also read,
+ * in case the API sends one later. With only a start, the end is worked out: Rahu Kalam, Yamagandam
+ * and Gulika Kalam last 1/8 of sunrise to sunset; Abhijit is the 8th day muhurta when the API sends
+ * the muhurtas, otherwise 1/15 of the daytime.
+ */
+function periodMinutes(
+  type: string,
+  time: string,
+  clock: PlaceClock,
+  sunrise: number,
+  sunset: number | null,
+  muhurtas: Muhurta[] | undefined,
+): [number, number] | null {
   const parts = time.split('-');
-  if (parts.length !== 2) return null;
-  const a = minutesFromClockText(parts[0], clock);
-  let b = minutesFromClockText(parts[1], clock);
-  if (a === null || b === null) return null;
-  let start = a;
-  // Wall-clock periods carry no date: place them on the bar's day starting at sunrise.
-  while (start < sunrise) start += 1440;
-  if (b < a) b += 1440;
-  return [start, start + (b - a)];
+  if (parts.length === 2) {
+    const a = minutesFromClockText(parts[0], clock);
+    const b = minutesFromClockText(parts[1], clock);
+    if (a === null || b === null) return null;
+    const start = onBarDay(a, sunrise);
+    return [start, start + (b >= a ? b - a : b + 1440 - a)];
+  }
+  const a = minutesFromClockText(time, clock);
+  if (a === null) return null;
+  const start = onBarDay(a, sunrise);
+  if (type === 'ABHIJIT_MUHURTA') {
+    const m = muhurtas?.find(x => x.number === 8 && !x.is_night);
+    const ms = m ? minutesFromIso(m.start, clock) : null;
+    const me = m ? minutesFromIso(m.end, clock) : null;
+    if (ms !== null && me !== null && me > ms) return [ms, me];
+  }
+  if (sunset === null) return null;
+  let day = sunset - sunrise;
+  if (day <= 0) day += 1440;
+  return [start, start + day / (type === 'ABHIJIT_MUHURTA' ? 15 : 8)];
 }
 
 export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
@@ -43,6 +74,7 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
   const format = settings?.time_format ?? '12';
   const sunrise = minutesFromClockText(data.sunrise_time ?? '', clock);
   if (sunrise === null) return null;
+  const sunset = minutesFromClockText(data.sunset_time ?? '', clock);
   const barEnd = sunrise + 1440;
   const pct = (m: number) => Math.min(100, Math.max(0, ((m - sunrise) / 1440) * 100));
   const fmt = (m: number) => formatDayMinutes(m, format);
@@ -62,7 +94,7 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
 
   const periodRows = PERIODS.flatMap(p => {
     const ev = data.events?.find(e => e.event_type === p.type);
-    const range = ev ? periodMinutes(ev.time, clock, sunrise) : null;
+    const range = ev ? periodMinutes(p.type, ev.time, clock, sunrise, sunset, data.muhurtas) : null;
     return range ? [{ ...p, range }] : [];
   });
 
