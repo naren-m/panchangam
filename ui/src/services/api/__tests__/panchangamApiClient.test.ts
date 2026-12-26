@@ -67,7 +67,8 @@ describe('PanchangamApiClient', () => {
             time: '00:00:00',
             event_type: 'FESTIVAL'
           }
-        ]
+        ],
+        festivals: [{ name: 'Ugadi', what: 'What it is.', how: 'How it is found.' }]
       },
       status: 200,
       statusText: 'OK',
@@ -121,6 +122,7 @@ describe('PanchangamApiClient', () => {
           }
         ],
         festivals: ['Ugadi'],
+        festival_info: [{ name: 'Ugadi', what: 'What it is.', how: 'How it is found.' }],
         moonrise_time: '20:30:00',
         moonset_time: undefined
       });

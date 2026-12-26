@@ -51,6 +51,7 @@ type festivalRule struct {
 	at          decidingMoment
 	dayAfter    bool // the festival is the day after the day that the rule picks
 	description string
+	what, how   string // plain-language lines for the day view; how restates this rule
 }
 
 // festivalTable lists the named festivals. Diwali is not here: see diwaliForDate.
@@ -60,29 +61,87 @@ type festivalRule struct {
 // some; the sunrise rule below gives 20 April at Hyderabad.
 var festivalTable = []festivalRule{
 	{name: "Vasant Panchami", month: "Magha", tithi: 5, at: daylight(1.0 / 6),
-		description: "Spring festival of Saraswati: the day Magha Shukla 5 is in force in the middle of the first third of daylight."},
+		description: "Spring festival of Saraswati: the day Magha Shukla 5 is in force in the middle of the first third of daylight.",
+		what:        "By custom, a spring festival that honors Saraswati, goddess of learning.",
+		how:         "It is the day when the 5th day of the waxing Moon of Magha is in force in the morning."},
 	{name: "Maha Shivaratri", month: "Magha", tithi: 29, at: night(0.5),
-		description: "The great night of Shiva: the day Magha Krishna 14 is in force in the middle of the night."},
+		description: "The great night of Shiva: the day Magha Krishna 14 is in force in the middle of the night.",
+		what:        "By custom, the great night of Shiva, when many people stay awake.",
+		how:         "It is the day when the 14th day of the waning Moon of Magha is in force in the middle of the night. Here a month runs from new Moon to new Moon."},
 	{name: "Holi", month: "Phalguna", tithi: 15, at: night(0.1), dayAfter: true,
-		description: "Festival of colours: the day after Phalguna Purnima is in force in the middle of the first fifth of the night."},
+		description: "Festival of colours: the day after Phalguna Purnima is in force in the middle of the first fifth of the night.",
+		what:        "The spring festival of colors.",
+		how:         "It is the day after the evening when the Moon of Phalguna is full."},
 	{name: "Ugadi", month: "Chaitra", tithi: 1, at: atSunrise,
-		description: "Lunar new year: the day Chaitra Shukla 1 is in force at sunrise."},
+		description: "Lunar new year: the day Chaitra Shukla 1 is in force at sunrise.",
+		what:        "By custom, the first day of the new lunar year in several parts of India.",
+		how:         "It is the day when the 1st day of the waxing Moon of Chaitra is in force at sunrise."},
 	{name: "Rama Navami", month: "Chaitra", tithi: 9, at: daylight(0.5),
-		description: "Birth of Rama: the day Chaitra Shukla 9 is in force in the middle of daylight."},
+		description: "Birth of Rama: the day Chaitra Shukla 9 is in force in the middle of daylight.",
+		what:        "By custom, the day that celebrates the birth of Rama.",
+		how:         "It is the day when the 9th day of the waxing Moon of Chaitra is in force at midday."},
 	{name: "Akshaya Tritiya", month: "Vaishakha", tithi: 3, at: atSunrise,
-		description: "A day of lasting good fortune: the day Vaishakha Shukla 3 is in force at sunrise."},
+		description: "A day of lasting good fortune: the day Vaishakha Shukla 3 is in force at sunrise.",
+		what:        "By custom, a day to start things and give gifts, in the hope that the good lasts.",
+		how:         "It is the day when the 3rd day of the waxing Moon of Vaishakha is in force at sunrise."},
 	{name: "Guru Purnima", month: "Ashadha", tithi: 15, at: atSunrise,
-		description: "Day in honour of teachers: the day Ashadha Purnima is in force at sunrise."},
+		description: "Day in honour of teachers: the day Ashadha Purnima is in force at sunrise.",
+		what:        "By custom, a day to honor teachers.",
+		how:         "It is the day when the Moon of Ashadha is full at sunrise."},
 	{name: "Raksha Bandhan", month: "Shravana", tithi: 15, at: atSunrise,
-		description: "Festival of the bond between brothers and sisters: the day Shravana Purnima is in force at sunrise."},
+		description: "Festival of the bond between brothers and sisters: the day Shravana Purnima is in force at sunrise.",
+		what:        "By custom, sisters tie a thread on the wrists of their brothers.",
+		how:         "It is the day when the Moon of Shravana is full at sunrise."},
 	{name: "Krishna Janmashtami", month: "Shravana", tithi: 23, at: atSunrise,
-		description: "Birth of Krishna: the day Shravana Krishna 8 is in force at sunrise."},
+		description: "Birth of Krishna: the day Shravana Krishna 8 is in force at sunrise.",
+		what:        "By custom, the day that celebrates the birth of Krishna.",
+		how:         "It is the day when the 8th day of the waning Moon of Shravana is in force at sunrise. Here a month runs from new Moon to new Moon."},
 	{name: "Ganesh Chaturthi", month: "Bhadrapada", tithi: 4, at: daylight(0.5),
-		description: "Birth of Ganesha: the day Bhadrapada Shukla 4 is in force in the middle of daylight."},
+		description: "Birth of Ganesha: the day Bhadrapada Shukla 4 is in force in the middle of daylight.",
+		what:        "By custom, the day that celebrates the birth of Ganesha.",
+		how:         "It is the day when the 4th day of the waxing Moon of Bhadrapada is in force at midday."},
 	{name: "Navaratri begins", month: "Ashwin", tithi: 1, at: atSunrise,
-		description: "First of the nine nights of the Goddess: the day Ashwin Shukla 1 is in force at sunrise."},
+		description: "First of the nine nights of the Goddess: the day Ashwin Shukla 1 is in force at sunrise.",
+		what:        "By custom, the first of nine nights that honor the Goddess.",
+		how:         "It is the day when the 1st day of the waxing Moon of Ashwin is in force at sunrise."},
 	{name: "Dussehra", month: "Ashwin", tithi: 10, at: daylight(0.7),
-		description: "Victory of Rama and of Durga: the day Ashwin Shukla 10 is in force in the middle of the fourth fifth of daylight."},
+		description: "Victory of Rama and of Durga: the day Ashwin Shukla 10 is in force in the middle of the fourth fifth of daylight.",
+		what:        "By custom, a day that celebrates the victory of Rama and of Durga.",
+		how:         "It is the day when the 10th day of the waxing Moon of Ashwin is in force in the afternoon."},
+}
+
+// FestivalInfo says what a main festival is and how its day is found.
+type FestivalInfo struct {
+	Name, What, How string
+}
+
+// untabledFestivalInfo covers the main festivals that have no festivalTable row.
+// See diwaliForDate and isMakaraSankranti.
+var untabledFestivalInfo = []FestivalInfo{
+	{Name: "Diwali",
+		What: "By custom, the festival of lights, with lamps and the worship of Lakshmi.",
+		How:  "It is the evening when the new Moon day of Ashwin is in force at sunset. If that day falls between two sunsets, it is the day on which it ends. Here a month runs from new Moon to new Moon."},
+	{Name: "Makara Sankranti",
+		What: "By custom, a harvest festival that marks the move of the Sun into Makara.",
+		How:  "It is the day of the first sunset after the Sun enters the sign Makara, as measured against the stars."},
+}
+
+// GetFestivalInfo returns the two lines for each main festival in names, in the
+// order of names. Other observances have no lines and are left out.
+func GetFestivalInfo(names []string) []FestivalInfo {
+	known := append([]FestivalInfo(nil), untabledFestivalInfo...)
+	for _, rule := range festivalTable {
+		known = append(known, FestivalInfo{Name: rule.name, What: rule.what, How: rule.how})
+	}
+	var out []FestivalInfo
+	for _, name := range names {
+		for _, info := range known {
+			if info.Name == name {
+				out = append(out, info)
+			}
+		}
+	}
+	return out
 }
 
 // festivalDays answers which panchangam day a rule picks, for days near date.

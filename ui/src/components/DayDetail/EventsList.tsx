@@ -1,7 +1,7 @@
 import React from 'react';
 import { Event, Settings } from '../../types/panchangam';
 import { formatTimeRange } from '../../utils/dateHelpers';
-import { Clock, AlertTriangle, CheckCircle, Info, Moon, Star, Sunrise, Sunset, Calendar } from 'lucide-react';
+import { Clock, AlertTriangle, CheckCircle, Info, Moon, Star, Sunrise, Sunset } from 'lucide-react';
 
 interface EventsListProps {
   events: Event[];
@@ -33,8 +33,6 @@ export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLim
         return <Star className="w-4 h-4 text-purple-400" />;
       case 'BRAHMA_MUHURTA':
         return <CheckCircle className="w-4 h-4 text-green-600" />;
-      case 'FESTIVAL':
-        return <Calendar className="w-4 h-4 text-purple-600" />;
       default:
         // Fall back to quality-based icons
         switch (quality) {
@@ -70,10 +68,7 @@ export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLim
       
       // General
       MUHURTA: 'A named part of the day or night.',
-      GODHULI: 'A named period at twilight.',
-      
-      // Festivals
-      FESTIVAL: 'A festival or observance day.'
+      GODHULI: 'A named period at twilight.'
     };
     return descriptions[eventType as keyof typeof descriptions] || 'A time marked in the panchangam.';
   };

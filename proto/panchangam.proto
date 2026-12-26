@@ -56,6 +56,21 @@ message PanchangamData {
 
     // The 30 muhurtas: 15 from sunrise to sunset, then 15 from sunset to the next sunrise
     repeated Muhurta muhurtas = 13;
+
+    // The main festivals of the day, with what each is and how its day is found
+    repeated FestivalInfo festivals = 14;
+}
+
+// What one main festival is and how its day is found
+message FestivalInfo {
+    // Name of the festival, as in the "Festival: <name>" event
+    string name = 1;
+
+    // One line on what the festival is
+    string what = 2;
+
+    // One line on how the day is found
+    string how = 3;
 }
 
 // One of the 30 muhurtas of the day
