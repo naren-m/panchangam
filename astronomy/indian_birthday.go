@@ -85,7 +85,6 @@ type BirthdayResult struct {
 type BirthdayCalculator struct {
 	manager    *ephemeris.Manager
 	months     *LunarMonthCalculator
-	tithis     *TithiCalculator
 	nakshatras *NakshatraCalculator
 }
 
@@ -94,7 +93,6 @@ func NewBirthdayCalculator(manager *ephemeris.Manager) *BirthdayCalculator {
 	return &BirthdayCalculator{
 		manager:    manager,
 		months:     NewLunarMonthCalculator(manager),
-		tithis:     NewTithiCalculator(manager),
 		nakshatras: NewNakshatraCalculator(manager),
 	}
 }
@@ -135,7 +133,7 @@ func (b *BirthdayCalculator) FindIndianBirthdays(ctx context.Context, req Birthd
 		res.Warnings = append(res.Warnings, BirthdayWarningTimeUnknown)
 	}
 
-	tithi, err := b.tithis.tithiNumberAt(ctx, birth)
+	tithi, err := b.tithiNumberAt(ctx, birth)
 	if err != nil {
 		return nil, errors.New("tithi calculation failed")
 	}
@@ -228,7 +226,7 @@ func (b *BirthdayCalculator) birthdayInYear(ctx context.Context, estimate time.T
 		if sunrise.Before(target.NewMoon) || !sunrise.Before(target.NextNewMoon) {
 			continue
 		}
-		n, err := b.tithis.tithiNumberAt(ctx, sunrise)
+		n, err := b.tithiNumberAt(ctx, sunrise)
 		if err != nil {
 			return nil, err
 		}
@@ -250,7 +248,7 @@ func (b *BirthdayCalculator) birthdayInYear(ctx context.Context, estimate time.T
 		var inside time.Time
 		start := target.NewMoon.Add(time.Duration(float64(center-3) * 24 * float64(time.Hour)))
 		for t := start; t.Before(target.NextNewMoon); t = t.Add(30 * time.Minute) {
-			n, err := b.tithis.tithiNumberAt(ctx, t)
+			n, err := b.tithiNumberAt(ctx, t)
 			if err != nil {
 				return nil, err
 			}
@@ -293,4 +291,13 @@ func sunriseAt(ctx context.Context, loc Location, tz *time.Location, year int, m
 		s = s.Add(24 * time.Hour)
 	}
 	return s, nil
+}
+
+// tithiNumberAt returns the tithi (1-30) at an exact instant.
+func (b *BirthdayCalculator) tithiNumberAt(ctx context.Context, t time.Time) (int, error) {
+	positions, err := b.manager.GetPlanetaryPositions(ctx, ephemeris.TimeToJulianDay(t))
+	if err != nil {
+		return 0, fmt.Errorf("failed to get planetary positions: %w", err)
+	}
+	return tithiNumberFromLongitudes(positions.Sun.Longitude, positions.Moon.Longitude), nil
 }
