@@ -138,6 +138,11 @@ describe('Read the book page', () => {
     expect(within(page).getByRole('article', { name: 'Verse 3.09' }))
       .toHaveTextContent('drifts steadily one way, by about 50.3″ a year');
 
+    const day = within(page).getByRole('article', { name: 'Verse 12.57' });
+    expect(day).toHaveTextContent('Describes: can be checked against the sky');
+    expect(day).toHaveTextContent('Not sure: सदा वृद्धिः');
+    expect(within(day).getByRole('link', { name: '12.56' })).toHaveAttribute('href', '#book-12-56');
+
     const puzzle = within(page).getByRole('region', { name: 'Number code puzzle' });
     const words = within(within(puzzle).getByRole('list', { name: 'Number words' })).getAllByRole('listitem');
     expect(words).toHaveLength(8);
@@ -173,7 +178,8 @@ describe('Read the book page', () => {
     render(<BookChapters />);
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } });
     expect(await screen.findByText(`Verses found: ${ids.length}`)).toBeInTheDocument();
-    expect(within(screen.getByRole('list')).getAllByRole('link').map(link => link.textContent)).toEqual(ids);
+    expect(within(screen.getByRole('list')).getAllByRole('listitem').map(item => item.id))
+      .toEqual(ids.map(id => `book-${id.split('.').map(Number).join('-')}`));
   });
 
   it.each(['on load', 'from another view', 'on the book'])('opens a link to verse 12.53 %s', async when => {
@@ -195,14 +201,24 @@ describe('Read the book page', () => {
     expect(chapter).toHaveAttribute('aria-expanded', 'true');
     await vi.waitFor(() => expect(scrolled).toEqual(['book-12-53']));
     const verses = within(screen.getByRole('region', { name: 'All chapters' }));
-    expect(verses.getAllByRole('link')).toHaveLength(90);
+    const rows = (chapter: number) => document.querySelectorAll(`li[id^="book-${chapter}-"]`);
+    expect(rows(12)).toHaveLength(90);
     expect(document.getElementById('book-12-53')).toHaveTextContent('क्वोर्धवं');
     expect(document.getElementById('book-12-53')).toHaveTextContent('people think their own place is on top');
-    expect(document.getElementById('book-12-52')).toHaveTextContent('No meaning yet');
+    expect(document.getElementById('book-12-52')).toHaveTextContent('Describes: can be checked against the sky');
+    expect(document.getElementById('book-12-64')).toHaveTextContent('Not sure: ');
+    // A related link opens its verse, the same as a verse number does.
+    // Wait for the browser's own hashchange, so that it does not arrive during the next case.
+    const followed = new Promise(resolve => window.addEventListener('hashchange', resolve, { once: true }));
+    fireEvent.click(within(document.getElementById('book-12-53')!).getByRole('link', { name: '12.54' }));
+    await act(async () => { await followed; });
+    expect(window.location.hash).toBe('#book-12-54');
+    expect(scrolled).toContain('book-12-54');
     expect(document.getElementById('book-12-32')).toHaveTextContent('centre of everything is the old view');
 
     fireEvent.click(verses.getByRole('button', { name: '13. Building the model' }));
-    expect(verses.getAllByRole('link')).toHaveLength(25);
+    expect(rows(13)).toHaveLength(25);
+    expect(document.getElementById('book-13-1')).toHaveTextContent('No meaning yet');
     window.history.replaceState(null, '', '/');
   });
 });

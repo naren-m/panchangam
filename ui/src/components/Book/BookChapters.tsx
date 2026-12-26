@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { NotCheckedNote } from '../common/NotCheckedNote';
 import { VERSES } from '../../data/suryaSiddhanta';
+import { VerseNotes } from './VerseNotes';
 import type { BookVerse } from '../../../scripts/surya-siddhanta-parser';
 
 const CHAPTERS = [
@@ -55,6 +56,7 @@ const VerseList: React.FC<{ verses: BookVerse[]; onPick: (target: Target) => voi
           {numberingNote && <p className="text-xs text-gray-600">{numberingNote}</p>}
           <p className="text-sm">{known ? known.meaning : 'No meaning yet'}</p>
           {known?.modernNote && <p className="text-sm text-gray-600">Note: {known.modernNote}</p>}
+          {known && <VerseNotes verse={known} onPick={onPick} />}
           {known && !known.reviewed && <NotCheckedNote />}
         </li>
       );

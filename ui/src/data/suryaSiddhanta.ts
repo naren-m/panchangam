@@ -5,6 +5,7 @@
 // Every entry starts with `reviewed: false`. Only a person who knows Sanskrit should change that.
 
 import { decodeNumberWords, type NumberWord } from '../utils/numberCode';
+import { CHAPTER_12 } from './suryaSiddhantaChapter12';
 
 export interface Correction {
   /** Text in the Wikisource copy. */
@@ -35,9 +36,21 @@ export interface Verse {
   numberingNote?: string;
   /** Words that spell a number, in verse order. */
   numberWords?: NumberWord[];
+  /** What the verse is doing. Filled for chapter 12. */
+  kind?: VerseKind;
+  /** Ids of verses that belong with this one. */
+  related?: string[];
+  /** Which word or reading is unclear, and why. */
+  notSure?: string;
   /** Set to true by a person, after a check by someone who knows Sanskrit. */
   reviewed: boolean;
 }
+
+/** describes: can be checked against the sky. computes: gives a number or rule. belief: neither. */
+export type VerseKind = 'describes' | 'computes' | 'belief';
+
+/** A chapter's entry, before its file, source and review mark are filled in. */
+export type VerseEntry = Omit<Verse, 'chapterFile' | 'source' | 'reviewed'>;
 
 export const WIKISOURCE_URL = 'https://sa.wikisource.org/wiki/सूर्यसिद्धान्तः';
 export const LICENCE_URL = 'https://creativecommons.org/licenses/by-sa/4.0/';
@@ -65,8 +78,6 @@ const avagraha = (from: string, to: string): Correction => ({
 const num = (word: string, value: number, why: string): NumberWord => ({ word, value, why });
 
 const DRIFT_NOTE = 'The book has the sky swing back and forth, up to 27°, by 54″ a year. Today we know that it drifts steadily one way, by about 50.3″ a year.';
-
-const CITIES_NOTE = 'The four cities are an ideal picture on the equator, a quarter turn apart. Meru is the north pole of this picture.';
 
 const MOON_WORDS: NumberWord[] = [
   num('रस', 6, 'Rasa is a taste. The old books count six tastes: sweet, sour, salty, bitter, sharp and astringent.'),
@@ -280,164 +291,7 @@ export const VERSES: Verse[] = [
     meaning: 'In the dark half, add six signs to the Sun, take that from the Moon, and work out the dark part in the same way. There, lay the base out the other way, and use the western side of the Moon\'s disc.',
     computes: 'The size and side of the Moon\'s dark part after the full moon.',
   }),
-  verse({
-    id: '12.32',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'The globe',
-    sanskrit: ['मध्ये समन्तादण्डस्य भूगोलो व्योम्नि तिष्ठति ।', 'बिभ्रानः परमां शक्तिं ब्रह्मणो धारणात्मकाम् ।।'],
-    words: [
-      ['मध्ये', 'in the middle'], ['समन्तात्', 'from every side'], ['अण्डस्य', 'of the egg of the universe'],
-      ['भू-गोलः', 'the globe of the Earth'], ['व्योम्नि', 'in space'], ['तिष्ठति', 'stands'], ['बिभ्रानः', 'bearing'],
-      ['परमाम् शक्तिम्', 'the supreme power'], ['ब्रह्मणः', 'of Brahman'],
-      ['धारण-आत्मकाम्', 'whose nature is to hold up'],
-    ],
-    meaning: 'In the very middle of the egg of the universe, the globe of the Earth stands in space, bearing the supreme power of Brahman, the power that holds things up.',
-    computes: 'Nothing to work out: it says where the Earth is, and that nothing solid holds it.',
-    modernNote: 'The Earth unsupported in space is right. The Earth at the centre of everything is the old view.',
-  }),
-  verse({
-    id: '12.38',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'Four cities',
-    sanskrit: ['भूवृत्तपादे पूर्वस्यां यमकोटीति विश्रुता ।', 'भद्राश्ववर्षे नगरी स्वर्णप्राकारतोरणा ।।'],
-    words: [
-      ['भू-वृत्त-पादे', 'at a quarter of the Earth\'s circle'], ['पूर्वस्याम्', 'to the east'],
-      ['यमकोटी इति', 'by the name Yamakoti'], ['विश्रुता', 'famous'], ['भद्राश्व-वर्षे', 'in the land of Bhadrashva'],
-      ['नगरी', 'a city'], ['स्वर्ण-प्राकार-तोरणा', 'with walls and gates of gold'],
-    ],
-    meaning: 'A quarter of the Earth\'s circle to the east, in the land of Bhadrashva, is the famous city Yamakoti, with walls and gates of gold.',
-    computes: 'Where the eastern of the four cities is.',
-    modernNote: CITIES_NOTE,
-  }),
-  verse({
-    id: '12.39',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'Four cities',
-    sanskrit: ['याम्यायां भारते वर्षे लङ्का तद्वन्महापुरी ।', 'पश्चिमे केतुमालाख्ये रोमकाख्या प्रकीर्तिता ।।'],
-    words: [
-      ['याम्यायाम्', 'to the south'], ['भारते वर्षे', 'in the land of Bharata'], ['लङ्का', 'Lanka'],
-      ['तद्वत्', 'likewise'], ['महा-पुरी', 'the great city'], ['पश्चिमे', 'to the west'],
-      ['केतुमाल-आख्ये', 'in the land called Ketumala'], ['रोमक-आख्या', 'the city named Romaka'],
-      ['प्रकीर्तिता', 'is told of'],
-    ],
-    meaning: 'To the south, in the land of Bharata, is the great city Lanka. To the west, in the land called Ketumala, is the city named Romaka.',
-    computes: 'Where the southern and western cities are.',
-    modernNote: CITIES_NOTE,
-  }),
-  verse({
-    id: '12.40',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'Four cities',
-    sanskrit: ['उदक्सिद्धपुरी नाम कुरुवर्षे प्रकीर्तिता ।', 'तस्यां सिद्धा महात्मानो निवसन्ति गतव्यथाः ।।'],
-    words: [
-      ['उदक्', 'to the north'], ['सिद्धपुरी नाम', 'the city named Siddhapuri'], ['कुरु-वर्षे', 'in the land of Kuru'],
-      ['प्रकीर्तिता', 'is told of'], ['तस्याम्', 'in it'], ['सिद्धाः', 'perfected ones'],
-      ['महा-आत्मानः', 'great souls'], ['निवसन्ति', 'live'], ['गत-व्यथाः', 'free of pain'],
-    ],
-    meaning: 'To the north, in the land of Kuru, is the city named Siddhapuri, where great perfected souls live free of pain.',
-    computes: 'Where the northern city is.',
-    modernNote: CITIES_NOTE,
-  }),
-  verse({
-    id: '12.41',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'Four cities',
-    sanskrit: ['भूवृत्तपादविवरास्ताश्चान्योन्यं प्रतिष्ठिताः ।', 'ताभ्यश्चोत्तरगो मेरुस्तावानेव सुराश्रयः ।।'],
-    words: [
-      ['भू-वृत्त-पाद-विवराः', 'a quarter of the Earth\'s circle apart'], ['ताः', 'those cities'], ['च', 'and'],
-      ['अन्योन्यम्', 'from one another'], ['प्रतिष्ठिताः', 'stand'], ['ताभ्यः च', 'and from them'],
-      ['उत्तर-गः', 'lying to the north'], ['मेरुः', 'is Meru'], ['तावान् एव', 'just as far'],
-      ['सुर-आश्रयः', 'the home of the gods'],
-    ],
-    meaning: 'These cities stand a quarter of the Earth\'s circle from one another. Meru, home of the gods, is as far again to the north of them.',
-    computes: 'The spacing of the four cities and Meru: a quarter of a circle, or 90°.',
-    modernNote: CITIES_NOTE,
-  }),
-  verse({
-    id: '12.53',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'No up or down',
-    sanskrit: ['सर्वत्रैव महीगोले स्वस्थानं उपरि स्थितम् ।', 'मन्यन्ते खे यतो गोलस्तस्य क्वोर्ध्वं क्व वाधः ।।'],
-    words: [
-      ['सर्वत्र एव', 'everywhere'], ['मही-गोले', 'on the globe of the Earth'], ['स्व-स्थानम्', 'their own place'],
-      ['उपरि स्थितम्', 'to be on top'], ['मन्यन्ते', 'people think'], ['खे', 'in space'], ['यतः', 'since'],
-      ['गोलः', 'the globe is'], ['तस्य', 'for it'], ['क्व ऊर्ध्वम्', 'where is up'], ['क्व वा अधः', 'and where is down'],
-    ],
-    meaning: 'Everywhere on the round Earth, people think their own place is on top. But the globe is in space, so where is its up, and where is its down?',
-    computes: 'Nothing to work out: it says the Earth is a ball in space, with no special up or down.',
-    corrections: [{ from: 'क्वोर्धवं', to: 'क्वोर्ध्वं', note: 'A typing error in the copy.' }],
-  }),
-  verse({
-    id: '12.54',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'Why the Earth looks flat',
-    sanskrit: ['अल्पकायतया लोकाः स्वस्थानात्सर्वतो मुखम् ।', 'पश्यन्ति वृत्तां अप्येतां चक्राकारां वसुन्धराम् ।।'],
-    words: [
-      ['अल्प-कायतया', 'because their bodies are small'], ['लोकाः', 'people'],
-      ['स्व-स्थानात्', 'from their own place'], ['सर्वतः मुखम्', 'facing every way'], ['पश्यन्ति', 'see'],
-      ['वृत्ताम् अपि', 'although it is round'], ['एताम्', 'this'], ['चक्र-आकाराम्', 'as shaped like a wheel'],
-      ['वसुन्धराम्', 'Earth'],
-    ],
-    meaning: 'People are so small that, looking every way from where they stand, they see this Earth as a flat wheel, although it is round.',
-    computes: 'Nothing to work out: it says why a round Earth looks flat.',
-  }),
-  verse({
-    id: '12.55',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'The sky turns',
-    sanskrit: ['सव्यं भ्रमति देवानां अपसव्यं सुरद्विषाम् ।', 'उपरिष्टाद्भगोलोऽयं व्यक्षे पश्चान्मुखः सदा ।।'],
-    words: [
-      ['सव्यम्', 'one way, here to the right'], ['भ्रमति', 'turns'], ['देवानाम्', 'for the gods'],
-      ['अपसव्यम्', 'the other way, to the left'], ['सुर-द्विषाम्', 'for the enemies of the gods, the demons'],
-      ['उपरिष्टात्', 'overhead'], ['भ-गोलः', 'sphere of the stars'], ['अयम्', 'this'],
-      ['व्यक्षे', 'where there is no latitude: the equator'], ['पश्चात्-मुखः', 'moving toward the west'],
-      ['सदा', 'always'],
-    ],
-    meaning: 'The sphere of the stars turns to the right for the gods and to the left for the demons. At the equator it passes overhead, always toward the west.',
-    computes: 'Which way the sky is seen to turn from the two poles and from the equator.',
-    corrections: [avagraha('भगोलो +अयं', 'भगोलोऽयं')],
-  }),
-  verse({
-    id: '12.70',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'Noon here, sunrise there',
-    sanskrit: ['भद्राश्वोपरिगः कुर्याद्भारते तूदयं रविः ।', 'रात्र्यर्धं केतुमाले तु कुरावस्तमयं तदा ।।'],
-    words: [
-      ['भद्राश्व-उपरि-गः', 'being over Bhadrashva'], ['कुर्यात्', 'makes'], ['भारते', 'in Bharata'], ['तु', 'and'],
-      ['उदयम्', 'sunrise'], ['रविः', 'the Sun'], ['रात्रि-अर्धम्', 'midnight'], ['केतुमाले तु', 'and in Ketumala'],
-      ['कुरौ', 'in Kuru'], ['अस्तमयम्', 'sunset'], ['तदा', 'at that time'],
-    ],
-    meaning: 'When the Sun is overhead in Bhadrashva, it is rising in Bharata. It is then midnight in Ketumala and sunset in Kuru.',
-    computes: 'The time of day at places a quarter turn apart.',
-  }),
-  verse({
-    id: '12.71',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'Noon here, sunrise there',
-    sanskrit: ['भारतादिषु वर्षेषु तद्वदेव परिभ्रमन् ।', 'मध्योदयार्धरात्र्यस्तकालान्कुर्यात्प्रदक्षिणम् ।।'],
-    words: [
-      ['भारत-आदिषु वर्षेषु', 'in Bharata and the other lands'], ['तद्वत् एव', 'in just the same way'],
-      ['परिभ्रमन्', 'going around'],
-      ['मध्य-उदय-अर्धरात्रि-अस्त-कालान्', 'the times of noon, sunrise, midnight and sunset'],
-      ['कुर्यात्', 'it makes'], ['प्रदक्षिणम्', 'in turn, keeping to the right'],
-    ],
-    meaning: 'In the same way, as it goes around, the Sun makes noon, sunrise, midnight and sunset in turn in Bharata and the other lands, keeping to the right.',
-    computes: 'How the times of day pass from land to land.',
-  }),
-  verse({
-    id: '12.72',
-    chapterFile: 'chapter-12.wiki',
-    topic: 'The pole star climbs',
-    sanskrit: ['ध्रुवोन्नतिर्भचक्रस्य नतिर्मेरुं प्रयास्यतः ।', 'निरक्षाभिमुखं यातुर्विपरीते नतोन्नते ।।'],
-    words: [
-      ['ध्रुव-उन्नतिः', 'the pole star rises'], ['भ-चक्रस्य नतिः', 'and the circle of the stars sinks'],
-      ['मेरुम् प्रयास्यतः', 'for one going toward Meru'], ['निरक्ष-अभिमुखम्', 'toward the equator'],
-      ['यातुः', 'for one who goes'], ['विपरीते', 'are the other way around'],
-      ['नत-उन्नते', 'the sinking and the rising'],
-    ],
-    meaning: 'For someone walking toward Meru, the pole star climbs and the circle of the stars sinks. For someone walking toward the equator, it is the other way around.',
-    computes: 'How the height of the pole star changes with latitude.',
-  }),
+  ...CHAPTER_12.map(entry => verse({ ...entry, chapterFile: 'chapter-12.wiki' })),
   verse({
     id: '13.03',
     chapterFile: 'chapter-13.wiki',
