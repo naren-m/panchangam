@@ -28,24 +28,9 @@ func calculateRahuKalam(ctx context.Context, sunrise, sunset time.Time, date tim
 		attribute.Float64("part_duration_minutes", partDuration.Minutes()),
 	)
 
-	// Rahu Kalam timing based on day of the week (traditional calculation)
-	var rahuPart int
-	switch dayOfWeek {
-	case time.Sunday:
-		rahuPart = 7 // 7th part (4:30 PM - 6:00 PM traditionally)
-	case time.Monday:
-		rahuPart = 1 // 1st part (7:30 AM - 9:00 AM traditionally)
-	case time.Tuesday:
-		rahuPart = 6 // 6th part (3:00 PM - 4:30 PM traditionally)
-	case time.Wednesday:
-		rahuPart = 4 // 4th part (12:00 PM - 1:30 PM traditionally)
-	case time.Thursday:
-		rahuPart = 3 // 3rd part (10:30 AM - 12:00 PM traditionally)
-	case time.Friday:
-		rahuPart = 2 // 2nd part (9:00 AM - 10:30 AM traditionally)
-	case time.Saturday:
-		rahuPart = 5 // 5th part (1:30 PM - 3:00 PM traditionally)
-	}
+	// Part (1-8) from the shared traditional weekday table. For a 6:00 sunrise and
+	// 18:00 sunset each part is 90 minutes, so part N starts at 6:00 + (N-1)*1:30.
+	rahuPart := InauspiciousPart(RahuKalamKind, dayOfWeek)
 
 	// Calculate start and end times
 	start := sunrise.Add(time.Duration(rahuPart-1) * partDuration)
@@ -87,24 +72,9 @@ func calculateYamagandam(ctx context.Context, sunrise, sunset time.Time, date ti
 	dayLength := sunset.Sub(sunrise)
 	partDuration := dayLength / 8
 
-	// Yamagandam timing based on day of the week
-	var yamaPart int
-	switch dayOfWeek {
-	case time.Sunday:
-		yamaPart = 4 // 4th part
-	case time.Monday:
-		yamaPart = 7 // 7th part
-	case time.Tuesday:
-		yamaPart = 2 // 2nd part
-	case time.Wednesday:
-		yamaPart = 5 // 5th part
-	case time.Thursday:
-		yamaPart = 8 // 8th part
-	case time.Friday:
-		yamaPart = 6 // 6th part
-	case time.Saturday:
-		yamaPart = 3 // 3rd part
-	}
+	// Part (1-8) from the shared traditional weekday table. For a 6:00 sunrise and
+	// 18:00 sunset each part is 90 minutes, so part N starts at 6:00 + (N-1)*1:30.
+	yamaPart := InauspiciousPart(YamagandamKind, dayOfWeek)
 
 	// Calculate start and end times
 	start := sunrise.Add(time.Duration(yamaPart-1) * partDuration)
@@ -146,24 +116,9 @@ func calculateGulikaKalam(ctx context.Context, sunrise, sunset time.Time, date t
 	dayLength := sunset.Sub(sunrise)
 	partDuration := dayLength / 8
 
-	// Gulika Kalam timing based on day of the week
-	var gulikaPart int
-	switch dayOfWeek {
-	case time.Sunday:
-		gulikaPart = 6 // 6th part
-	case time.Monday:
-		gulikaPart = 8 // 8th part
-	case time.Tuesday:
-		gulikaPart = 4 // 4th part
-	case time.Wednesday:
-		gulikaPart = 7 // 7th part
-	case time.Thursday:
-		gulikaPart = 2 // 2nd part
-	case time.Friday:
-		gulikaPart = 5 // 5th part
-	case time.Saturday:
-		gulikaPart = 1 // 1st part
-	}
+	// Part (1-8) from the shared traditional weekday table. For a 6:00 sunrise and
+	// 18:00 sunset each part is 90 minutes, so part N starts at 6:00 + (N-1)*1:30.
+	gulikaPart := InauspiciousPart(GulikaKalamKind, dayOfWeek)
 
 	// Calculate start and end times
 	start := sunrise.Add(time.Duration(gulikaPart-1) * partDuration)

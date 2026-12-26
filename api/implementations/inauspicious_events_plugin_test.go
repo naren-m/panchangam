@@ -196,3 +196,40 @@ func BenchmarkEventCalculation(b *testing.B) {
 		}
 	}
 }
+
+func TestInauspiciousEventPartsByWeekday(t *testing.T) {
+	// Sunday 2024-01-07; day 06:00-18:00 so each part is 90 minutes.
+	// Starts are clock times for Rahu, Yamagandam, Gulika.
+	rows := []struct {
+		weekday          time.Weekday
+		rahu, yama, guli string
+	}{
+		{time.Sunday, "16:30", "12:00", "15:00"},
+		{time.Monday, "07:30", "10:30", "13:30"},
+		{time.Tuesday, "15:00", "09:00", "12:00"},
+		{time.Wednesday, "12:00", "07:30", "10:30"},
+		{time.Thursday, "13:30", "06:00", "09:00"},
+		{time.Friday, "10:30", "15:00", "07:30"},
+		{time.Saturday, "09:00", "13:30", "06:00"},
+	}
+	plugin := NewInauspiciousEventsPlugin()
+	for _, r := range rows {
+		t.Run(r.weekday.String(), func(t *testing.T) {
+			sunrise := time.Date(2024, 1, 7, 6, 0, 0, 0, time.UTC)
+			events := []api.Event{
+				plugin.calculateRahuKalamEvent(sunrise, 12*time.Hour, r.weekday, api.RegionGlobal),
+				plugin.calculateYamgandamEvent(sunrise, 12*time.Hour, r.weekday, api.RegionGlobal),
+				plugin.calculateGulikaKalamEvent(sunrise, 12*time.Hour, r.weekday, api.RegionGlobal),
+			}
+			for i, want := range []string{r.rahu, r.yama, r.guli} {
+				e := events[i]
+				if got := e.StartTime.Format("15:04"); got != want {
+					t.Errorf("%s: start %s, want %s", e.Name, got, want)
+				}
+				if e.EndTime.Sub(e.StartTime) != 90*time.Minute {
+					t.Errorf("%s: duration %v, want 90m", e.Name, e.EndTime.Sub(e.StartTime))
+				}
+			}
+		})
+	}
+}
