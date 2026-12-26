@@ -284,22 +284,15 @@ func GetLocalSiderealTime(longitude float64, t time.Time) float64 {
 	jd := DateToJulianDay(t)
 	T := (jd - 2451545.0) / 36525.0
 
-	// Greenwich mean sidereal time at 0h UT
-	gmst0 := 280.46061837 +
+	// Greenwich mean sidereal time at the instant jd. jd already carries the
+	// time of day, so the 360.98...*(jd-J2000) term includes the Earth's turn
+	// since 0h UT; adding the hour angle again would count it twice.
+	gmst := 280.46061837 +
 		360.98564736629*(jd-2451545.0) +
 		0.000387933*T*T -
 		T*T*T/38710000.0
 
-	// Normalize to 0-360
-	gmst0 = math.Mod(gmst0, 360)
-	if gmst0 < 0 {
-		gmst0 += 360
-	}
-
-	// Add hour angle
-	ut := float64(t.Hour()) + float64(t.Minute())/60.0 + float64(t.Second())/3600.0
-
-	lst := gmst0 + ut*15 + longitude
+	lst := gmst + longitude
 
 	// Normalize to 0-360
 	lst = math.Mod(lst, 360)

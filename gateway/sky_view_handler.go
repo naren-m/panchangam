@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -137,6 +138,9 @@ func parseSkyViewObservationTime(dateStr, timeStr string, fallback time.Time) (t
 	timeStr = strings.TrimSpace(timeStr)
 
 	if dateStr == "" {
+		if timeStr != "" {
+			return time.Time{}, fmt.Errorf("time %q given without date", timeStr)
+		}
 		return fallback, nil
 	}
 	if timeStr != "" {
