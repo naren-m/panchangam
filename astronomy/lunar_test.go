@@ -300,3 +300,83 @@ func BenchmarkCalculateLunarPhase(b *testing.B) {
 		}
 	}
 }
+
+func TestLunarTimesSwissEphemerisReference(t *testing.T) {
+	cities := map[string]struct {
+		loc Location
+		tz  string
+	}{
+		"Hyderabad": {Location{Latitude: 17.385, Longitude: 78.4867}, "Asia/Kolkata"},
+		"San Jose":  {Location{Latitude: 37.3382, Longitude: -121.8863}, "America/Los_Angeles"},
+		"London":    {Location{Latitude: 51.5074, Longitude: -0.1278}, "Europe/London"},
+	}
+	rows := []struct{ city, date, rise, set string }{
+		{"Hyderabad", "2026-01-03", "17:52", "06:36"},
+		{"Hyderabad", "2026-06-08", "00:04", "12:09"},
+		{"Hyderabad", "2026-09-18", "12:16", "23:21"},
+		{"Hyderabad", "2026-12-25", "19:20", "07:54"},
+		{"San Jose", "2026-01-03", "17:29", "07:57"},
+		{"San Jose", "2026-06-08", "01:23", "13:27"},
+		{"San Jose", "2026-09-18", "14:36", "23:42"},
+		{"San Jose", "2026-12-25", "19:08", "09:03"},
+		{"London", "2026-01-03", "15:48", "08:42"},
+		{"London", "2026-06-08", "01:20", "12:51"},
+		{"London", "2026-09-18", "15:27", "22:02"},
+		{"London", "2026-12-25", "17:39", "09:39"},
+	}
+	for _, r := range rows {
+		t.Run(r.city+" "+r.date, func(t *testing.T) {
+			c := cities[r.city]
+			zone, err := time.LoadLocation(c.tz)
+			if err != nil {
+				t.Fatalf("load %s: %v", c.tz, err)
+			}
+			day, _ := time.ParseInLocation("2006-01-02", r.date, zone)
+			lt, err := CalculateLunarTimes(c.loc, day)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, e := range []struct {
+				name string
+				has  bool
+				got  time.Time
+				want string
+			}{{"moonrise", lt.HasMoonrise, lt.Moonrise, r.rise}, {"moonset", lt.HasMoonset, lt.Moonset, r.set}} {
+				if !e.has {
+					t.Errorf("%s missing, want %s", e.name, e.want)
+					continue
+				}
+				want, _ := time.ParseInLocation("2006-01-02 15:04", r.date+" "+e.want, zone)
+				if d := e.got.Sub(want); d < -5*time.Minute || d > 5*time.Minute {
+					t.Errorf("%s = %s, want %s (off %v)", e.name, e.got.Format("15:04"), e.want, d)
+				}
+			}
+		})
+	}
+}
+
+func TestLunarTimesDayWithoutMoonrise(t *testing.T) {
+	loc := Location{Latitude: 17.385, Longitude: 78.4867}
+	zone := time.FixedZone("IST", 5*3600+1800)
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, zone)
+	found := false
+	for i := 0; i < 40 && !found; i++ {
+		lt, err := CalculateLunarTimes(loc, start.AddDate(0, 0, i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if lt.HasMoonrise {
+			continue
+		}
+		found = true
+		if !lt.Moonrise.IsZero() {
+			t.Errorf("no moonrise but Moonrise = %v", lt.Moonrise)
+		}
+		if !lt.HasMoonset {
+			t.Errorf("day without moonrise should still have a moonset at this latitude")
+		}
+	}
+	if !found {
+		t.Fatal("no day without moonrise in 40 days")
+	}
+}

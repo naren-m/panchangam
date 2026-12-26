@@ -107,3 +107,43 @@ func panchangamClockTime(t *testing.T, value string) time.Time {
 	require.NoError(t, err)
 	return parsed
 }
+
+func TestHyderabadMoonEventsInResponse(t *testing.T) {
+	server := NewPanchangamServer()
+	get := func(date string) []*ppb.PanchangamEvent {
+		resp, err := server.Get(context.Background(), &ppb.GetPanchangamRequest{
+			Date:              date,
+			Latitude:          17.385,
+			Longitude:         78.4867,
+			Timezone:          "Asia/Kolkata",
+			Region:            "Telangana",
+			CalculationMethod: "Drik",
+			Locale:            "en",
+		})
+		require.NoError(t, err)
+		require.NotNil(t, resp.PanchangamData)
+		return resp.PanchangamData.Events
+	}
+	hasEvent := func(events []*ppb.PanchangamEvent, eventType string) bool {
+		for _, e := range events {
+			if e != nil && e.EventType == eventType {
+				return true
+			}
+		}
+		return false
+	}
+
+	t.Run("reference day", func(t *testing.T) {
+		events := get("2026-12-25")
+		requirePanchangamClockBetween(t, events, "MOONRISE", "19:15:00", "19:25:00")
+		requirePanchangamClockBetween(t, events, "MOONSET", "07:49:00", "07:59:00")
+	})
+
+	t.Run("day without moonrise", func(t *testing.T) {
+		// 2026-01-10 at Hyderabad has a moonset but no moonrise (found by scanning in
+		// TestLunarTimesDayWithoutMoonrise).
+		events := get("2026-01-10")
+		require.False(t, hasEvent(events, "MOONRISE"), "no moonrise that day")
+		require.True(t, hasEvent(events, "MOONSET"))
+	})
+}

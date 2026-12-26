@@ -22,9 +22,11 @@ const (
 
 // LunarTimes holds moonrise and moonset times
 type LunarTimes struct {
-	Moonrise  time.Time
-	Moonset   time.Time
-	IsVisible bool // whether moon is visible (not below horizon all day)
+	Moonrise    time.Time // zero unless HasMoonrise
+	Moonset     time.Time // zero unless HasMoonset
+	HasMoonrise bool      // the Moon rises during the local calendar day
+	HasMoonset  bool      // the Moon sets during the local calendar day
+	IsVisible   bool      // the Moon is above the horizon at some point in the day
 }
 
 // LunarPosition represents the moon's position

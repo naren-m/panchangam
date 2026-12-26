@@ -114,19 +114,21 @@ func buildPanchangamEvents(
 		},
 	}
 
-	if optionalData.lunarTimes != nil && optionalData.lunarTimes.IsVisible {
-		events = append(events,
-			&ppb.PanchangamEvent{
+	if lt := optionalData.lunarTimes; lt != nil {
+		if lt.HasMoonrise {
+			events = append(events, &ppb.PanchangamEvent{
 				Name:      "Moonrise",
-				Time:      optionalData.lunarTimes.Moonrise.Format("15:04:05"),
+				Time:      lt.Moonrise.Format("15:04:05"),
 				EventType: "MOONRISE",
-			},
-			&ppb.PanchangamEvent{
+			})
+		}
+		if lt.HasMoonset {
+			events = append(events, &ppb.PanchangamEvent{
 				Name:      "Moonset",
-				Time:      optionalData.lunarTimes.Moonset.Format("15:04:05"),
+				Time:      lt.Moonset.Format("15:04:05"),
 				EventType: "MOONSET",
-			},
-		)
+			})
+		}
 	}
 
 	if optionalData.lunarPhase != nil {

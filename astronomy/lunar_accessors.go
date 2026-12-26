@@ -9,7 +9,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// GetMoonriseTime returns just the moonrise time for a location and date
+// GetMoonriseTime returns just the moonrise time for a location and date (zero time if there is no moonrise that day; use CalculateLunarTimes to tell)
 func GetMoonriseTime(loc Location, date time.Time) (time.Time, error) {
 	return GetMoonriseTimeWithContext(context.Background(), loc, date)
 }
@@ -32,13 +32,12 @@ func GetMoonriseTimeWithContext(ctx context.Context, loc Location, date time.Tim
 		return time.Time{}, err
 	}
 
-	span.SetAttributes(
-		attribute.String("moonrise", lunarTimes.Moonrise.Format("15:04:05")),
-		attribute.Bool("is_visible", lunarTimes.IsVisible),
-	)
-	span.AddEvent("Moonrise time extracted", trace.WithAttributes(
-		attribute.String("moonrise", lunarTimes.Moonrise.Format("15:04:05")),
-	))
+	span.SetAttributes(attribute.Bool("has_moonrise", lunarTimes.HasMoonrise))
+	if lunarTimes.HasMoonrise {
+		span.AddEvent("Moonrise time extracted", trace.WithAttributes(
+			attribute.String("moonrise", lunarTimes.Moonrise.Format("15:04:05")),
+		))
+	}
 
 	return lunarTimes.Moonrise, nil
 }
@@ -66,13 +65,12 @@ func GetMoonsetTimeWithContext(ctx context.Context, loc Location, date time.Time
 		return time.Time{}, err
 	}
 
-	span.SetAttributes(
-		attribute.String("moonset", lunarTimes.Moonset.Format("15:04:05")),
-		attribute.Bool("is_visible", lunarTimes.IsVisible),
-	)
-	span.AddEvent("Moonset time extracted", trace.WithAttributes(
-		attribute.String("moonset", lunarTimes.Moonset.Format("15:04:05")),
-	))
+	span.SetAttributes(attribute.Bool("has_moonset", lunarTimes.HasMoonset))
+	if lunarTimes.HasMoonset {
+		span.AddEvent("Moonset time extracted", trace.WithAttributes(
+			attribute.String("moonset", lunarTimes.Moonset.Format("15:04:05")),
+		))
+	}
 
 	return lunarTimes.Moonset, nil
 }
