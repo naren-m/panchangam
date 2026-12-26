@@ -17,6 +17,7 @@ func buildPanchangamData(
 	elements *panchangamElements,
 	optionalData optionalPanchangamData,
 	limbIntervals []astronomy.LimbInterval,
+	muhurtas []astronomy.Muhurta,
 ) *ppb.PanchangamData {
 	localSunrise := sunTimes.Sunrise.In(requestTime.timezoneLocation)
 	localSunset := sunTimes.Sunset.In(requestTime.timezoneLocation)
@@ -48,7 +49,24 @@ func buildPanchangamData(
 		TimezoneOffset: requestTime.timezoneInfo.Formatted,
 		IsDst:          requestTime.timezoneInfo.IsDST,
 		LimbIntervals:  buildLimbIntervals(requestTime.timezoneLocation, limbIntervals),
+		Muhurtas:       buildMuhurtas(requestTime.timezoneLocation, muhurtas),
 	}
+}
+
+// buildMuhurtas converts the 30 muhurtas to proto, with RFC 3339 times in the
+// request's local zone.
+func buildMuhurtas(loc *time.Location, muhurtas []astronomy.Muhurta) []*ppb.Muhurta {
+	out := make([]*ppb.Muhurta, 0, len(muhurtas))
+	for _, m := range muhurtas {
+		out = append(out, &ppb.Muhurta{
+			Number:  int32(m.Number), // #nosec G115 -- 1 to 30
+			Name:    m.Name,
+			IsNight: m.Night,
+			Start:   m.Start.In(loc).Format(time.RFC3339),
+			End:     m.End.In(loc).Format(time.RFC3339),
+		})
+	}
+	return out
 }
 
 // buildLimbIntervals converts limb intervals to proto, with RFC 3339 times in

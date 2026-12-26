@@ -78,6 +78,24 @@ func convertResponseToCache(data interface{}) *cache.PanchangamCacheData {
 		}
 	}
 
+	if muhurtas, ok := responseMap["muhurtas"].([]interface{}); ok {
+		for _, item := range muhurtas {
+			itemMap, ok := item.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			m := cache.Muhurta{}
+			if number, ok := itemMap["number"].(float64); ok && number >= 0 && number <= math.MaxInt32 {
+				m.Number = int32(number)
+			}
+			m.Name, _ = itemMap["name"].(string)
+			m.IsNight, _ = itemMap["is_night"].(bool)
+			m.Start, _ = itemMap["start"].(string)
+			m.End, _ = itemMap["end"].(string)
+			cacheData.Muhurtas = append(cacheData.Muhurtas, m)
+		}
+	}
+
 	return cacheData
 }
 
@@ -114,6 +132,19 @@ func convertCacheToResponse(data *cache.PanchangamCacheData) interface{} {
 			}
 		}
 		response["limb_intervals"] = intervals
+	}
+	if len(data.Muhurtas) > 0 {
+		muhurtas := make([]map[string]interface{}, len(data.Muhurtas))
+		for i, m := range data.Muhurtas {
+			muhurtas[i] = map[string]interface{}{
+				"number":   m.Number,
+				"name":     m.Name,
+				"is_night": m.IsNight,
+				"start":    m.Start,
+				"end":      m.End,
+			}
+		}
+		response["muhurtas"] = muhurtas
 	}
 	return response
 }

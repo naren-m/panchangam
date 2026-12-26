@@ -205,77 +205,94 @@ func TestGetAbhijitMuhurta(t *testing.T) {
 }
 
 func TestCalculateMuhurtas(t *testing.T) {
-	loc := Location{
-		Latitude:  12.9716,
-		Longitude: 77.5946,
+	cases := []struct {
+		name       string
+		loc        Location
+		zone       string
+		day        string
+		dayMinutes float64 // expected day muhurta length, 0 to skip
+		eighth     string  // expected start of the 8th muhurta, "" to skip
+	}{
+		{"Hyderabad summer", Location{Latitude: 17.385, Longitude: 78.4867}, "Asia/Kolkata", "2026-08-28", 50, "11:52"},
+		{"Hyderabad winter", Location{Latitude: 17.385, Longitude: 78.4867}, "Asia/Kolkata", "2026-12-21", 0, ""},
+		{"London midsummer", Location{Latitude: 51.5074, Longitude: -0.1278}, "Europe/London", "2026-06-21", 0, ""},
+		{"Cape Town southern summer", Location{Latitude: -33.9249, Longitude: 18.4241}, "Africa/Johannesburg", "2026-12-21", 0, ""},
+		{"Cape Town southern winter", Location{Latitude: -33.9249, Longitude: 18.4241}, "Africa/Johannesburg", "2026-06-21", 0, ""},
 	}
-
-	date := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
-
-	muhurtas, err := CalculateMuhurtas(loc, date)
-	if err != nil {
-		t.Fatalf("Failed to calculate muhurtas: %v", err)
-	}
-
-	if len(muhurtas) != 30 {
-		t.Fatalf("Expected 30 muhurtas, got %d", len(muhurtas))
-	}
-
-	// Validate each muhurta
-	for i, muhurta := range muhurtas {
-		if muhurta == nil {
-			t.Fatalf("Muhurta %d should not be nil", i+1)
-		}
-
-		if muhurta.Name == "" {
-			t.Errorf("Muhurta %d should have a name", i+1)
-		}
-
-		if muhurta.Period == nil {
-			t.Fatalf("Muhurta %d period should not be nil", i+1)
-		}
-
-		if muhurta.Period.Duration <= 0 {
-			t.Errorf("Muhurta %d duration should be positive", i+1)
-		}
-
-		if muhurta.Period.Start.After(muhurta.Period.End) {
-			t.Errorf("Muhurta %d start time should be before end time", i+1)
-		}
-
-		if muhurta.Quality == "" {
-			t.Errorf("Muhurta %d should have a quality rating", i+1)
-		}
-
-		// Abhijit Muhurta (8th) should be excellent
-		if i == 7 {
-			if muhurta.Quality != "excellent" {
-				t.Errorf("Abhijit Muhurta should be excellent quality, got %s", muhurta.Quality)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			zone, err := time.LoadLocation(tc.zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			day, err := time.ParseInLocation("2006-01-02", tc.day, zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sun, err := CalculateSunTimes(tc.loc, day)
+			if err != nil {
+				t.Fatal(err)
+			}
+			next, err := CalculateSunTimes(tc.loc, day.AddDate(0, 0, 1))
+			if err != nil {
+				t.Fatal(err)
+			}
+			ms, err := CalculateMuhurtas(tc.loc, day)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(ms) != 30 {
+				t.Fatalf("want 30 muhurtas, got %d", len(ms))
+			}
+			if !ms[0].Start.Equal(sun.Sunrise) {
+				t.Errorf("muhurta 1 starts %v, want sunrise %v", ms[0].Start, sun.Sunrise)
+			}
+			if !ms[15].Start.Equal(sun.Sunset) {
+				t.Errorf("muhurta 16 starts %v, want sunset %v", ms[15].Start, sun.Sunset)
+			}
+			if !ms[29].End.Equal(next.Sunrise) {
+				t.Errorf("muhurta 30 ends %v, want next sunrise %v", ms[29].End, next.Sunrise)
+			}
+			names := map[string]bool{}
+			for i, m := range ms {
+				if m.Number != i+1 || m.Night != (i >= 15) {
+					t.Errorf("muhurta %d has number %d night %v", i+1, m.Number, m.Night)
+				}
+				if names[m.Name] {
+					t.Errorf("name %q repeats", m.Name)
+				}
+				names[m.Name] = true
+				if !m.End.After(m.Start) {
+					t.Errorf("muhurta %d is empty", i+1)
+				}
+				if i > 0 && !m.Start.Equal(ms[i-1].End) {
+					t.Errorf("gap or overlap before muhurta %d", i+1)
+				}
 			}
 
-			if !muhurta.Period.Auspicious {
-				t.Error("Abhijit Muhurta should be auspicious")
+			periods, err := CalculateTraditionalPeriods(tc.loc, day)
+			if err != nil {
+				t.Fatal(err)
 			}
-		}
-	}
+			if !periods.AbhijitMuhurta.Start.Equal(ms[7].Start) || !periods.AbhijitMuhurta.End.Equal(ms[7].End) {
+				t.Errorf("Abhijit %v-%v differs from 8th muhurta %v-%v",
+					periods.AbhijitMuhurta.Start, periods.AbhijitMuhurta.End, ms[7].Start, ms[7].End)
+			}
 
-	// Log first few muhurtas
-	for i := 0; i < 5; i++ {
-		t.Logf("Muhurta %d (%s): %s - %s (%s)",
-			i+1,
-			muhurtas[i].Name,
-			muhurtas[i].Period.Start.Format("15:04:05"),
-			muhurtas[i].Period.End.Format("15:04:05"),
-			muhurtas[i].Quality)
+			if tc.dayMinutes > 0 {
+				got := ms[0].End.Sub(ms[0].Start).Minutes()
+				if got < tc.dayMinutes-1 || got > tc.dayMinutes+1 {
+					t.Errorf("day muhurta is %.1f min, want about %.0f", got, tc.dayMinutes)
+				}
+			}
+			if tc.eighth != "" {
+				want, _ := time.ParseInLocation("2006-01-02 15:04", tc.day+" "+tc.eighth, zone)
+				if d := ms[7].Start.Sub(want); d < -3*time.Minute || d > 3*time.Minute {
+					t.Errorf("8th muhurta starts %s, want about %s", ms[7].Start.In(zone).Format("15:04"), tc.eighth)
+				}
+			}
+		})
 	}
-
-	// Log Abhijit Muhurta specifically
-	abhijit := muhurtas[7]
-	t.Logf("Abhijit Muhurta (%s): %s - %s (%s)",
-		abhijit.Name,
-		abhijit.Period.Start.Format("15:04:05"),
-		abhijit.Period.End.Format("15:04:05"),
-		abhijit.Quality)
 }
 
 func TestTraditionalPeriodsWithContext(t *testing.T) {

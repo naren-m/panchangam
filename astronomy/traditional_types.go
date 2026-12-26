@@ -18,12 +18,3 @@ type TimePeriod struct {
 	Description string    `json:"description"`
 	Auspicious  bool      `json:"auspicious"`
 }
-
-// MuhurtaInfo represents muhurta (auspicious time) information
-type MuhurtaInfo struct {
-	Name        string      `json:"name"`
-	Period      *TimePeriod `json:"period"`
-	Quality     string      `json:"quality"` // "good", "neutral", "avoid"
-	Recommended []string    `json:"recommended_activities"`
-	Avoid       []string    `json:"avoid_activities"`
-}

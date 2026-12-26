@@ -183,4 +183,19 @@ func TestResponseCarriesLimbTimesAndIntervals(t *testing.T) {
 		require.NotEmpty(t, interval.Name)
 	}
 	require.Equal(t, map[string]int{"TITHI": 2, "NAKSHATRA": 2, "YOGA": 2, "KARANA": 3}, counts)
+
+	// 30 muhurtas, 15 day then 15 night, with no gap, and the 8th is Abhijit.
+	require.Len(t, data.Muhurtas, 30)
+	for i, m := range data.Muhurtas {
+		require.Equal(t, int32(i+1), m.Number)
+		require.Equal(t, i >= 15, m.IsNight)
+		require.True(t, strings.HasSuffix(m.Start, "+05:30"), "start %s must carry the local offset", m.Start)
+		if i > 0 {
+			require.Equal(t, data.Muhurtas[i-1].End, m.Start, "no gap before muhurta %d", i+1)
+		}
+	}
+	abhijitStart, err := time.Parse(time.RFC3339, data.Muhurtas[7].Start)
+	require.NoError(t, err)
+	require.WithinDuration(t, panchangamClockTime(t, "11:52:00"), panchangamClockTime(t, abhijitStart.Format("15:04:05")), 3*time.Minute)
+	require.Equal(t, panchangamEventTime(t, data.Events, "ABHIJIT_MUHURTA"), panchangamClockTime(t, abhijitStart.Format("15:04:05")))
 }
