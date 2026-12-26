@@ -1,6 +1,7 @@
 package astronomy
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -18,6 +19,11 @@ func TestCalculateSunTimes(t *testing.T) {
 		location Location
 		date     time.Time
 		desc     string
+		// Optional local "15:04:05" times, compared within tolerance, and tithi at sunrise.
+		wantRise, wantSet string
+		tolerance         time.Duration
+		wantTithi         int
+		wantErr           string
 	}{
 		{
 			name: "Equator Equinox",
@@ -64,13 +70,106 @@ func TestCalculateSunTimes(t *testing.T) {
 			date: time.Date(2024, 1, 15, 0, 0, 0, 0, time.FixedZone("AEDT", 11*3600)),
 			desc: "Southern hemisphere summer",
 		},
+		{
+			name:     "Hyderabad 2027-03-22",
+			location: Location{Latitude: 17.385, Longitude: 78.4867},
+			date:     time.Date(2027, 3, 22, 0, 0, 0, 0, loadZone(t, "Asia/Kolkata")),
+			desc:     "PyEphem reference, 22 March (issue #197)",
+			wantRise: "06:19:00", wantSet: "18:27:00", tolerance: 2 * time.Minute, wantTithi: 15,
+		},
+		{
+			name:     "Milpitas 2027-03-22",
+			location: Location{Latitude: 37.4323, Longitude: -121.9066},
+			date:     time.Date(2027, 3, 22, 0, 0, 0, 0, loadZone(t, "America/Los_Angeles")),
+			desc:     "PyEphem reference, 22 March (issue #197)",
+			wantRise: "07:08:00", wantSet: "19:21:00", tolerance: 2 * time.Minute, wantTithi: 16,
+		},
+		{
+			name:     "Sydney 2027-03-22",
+			location: Location{Latitude: -33.87, Longitude: 151.21},
+			date:     time.Date(2027, 3, 22, 0, 0, 0, 0, loadZone(t, "Australia/Sydney")),
+			desc:     "PyEphem reference, 22 March (issue #197)",
+			wantRise: "06:59:00", wantSet: "19:04:00", tolerance: 2 * time.Minute, wantTithi: 15,
+		},
+		{
+			name:     "Hyderabad 2027-03-23",
+			location: Location{Latitude: 17.385, Longitude: 78.4867},
+			date:     time.Date(2027, 3, 23, 0, 0, 0, 0, loadZone(t, "Asia/Kolkata")),
+			desc:     "Unchanged from before the 22 March fix",
+			wantRise: "06:18:17", wantSet: "18:27:23", tolerance: time.Second,
+		},
+		{
+			name:     "Hyderabad 2027-06-21",
+			location: Location{Latitude: 17.385, Longitude: 78.4867},
+			date:     time.Date(2027, 6, 21, 0, 0, 0, 0, loadZone(t, "Asia/Kolkata")),
+			desc:     "Unchanged from before the 22 March fix",
+			wantRise: "05:42:40", wantSet: "18:52:45", tolerance: time.Second,
+		},
+		{
+			name:     "Milpitas 2027-03-23",
+			location: Location{Latitude: 37.4323, Longitude: -121.9066},
+			date:     time.Date(2027, 3, 23, 0, 0, 0, 0, loadZone(t, "America/Los_Angeles")),
+			desc:     "Unchanged from before the 22 March fix",
+			wantRise: "07:07:37", wantSet: "19:21:12", tolerance: time.Second,
+		},
+		{
+			name:     "Milpitas 2027-06-21",
+			location: Location{Latitude: 37.4323, Longitude: -121.9066},
+			date:     time.Date(2027, 6, 21, 0, 0, 0, 0, loadZone(t, "America/Los_Angeles")),
+			desc:     "Unchanged from before the 22 March fix",
+			wantRise: "05:46:55", wantSet: "20:31:40", tolerance: time.Second,
+		},
+		{
+			name:     "Sydney 2027-03-23",
+			location: Location{Latitude: -33.87, Longitude: 151.21},
+			date:     time.Date(2027, 3, 23, 0, 0, 0, 0, loadZone(t, "Australia/Sydney")),
+			desc:     "Unchanged from before the 22 March fix",
+			wantRise: "07:00:12", wantSet: "19:03:41", tolerance: time.Second,
+		},
+		{
+			name:     "Sydney 2027-06-21",
+			location: Location{Latitude: -33.87, Longitude: 151.21},
+			date:     time.Date(2027, 6, 21, 0, 0, 0, 0, loadZone(t, "Australia/Sydney")),
+			desc:     "Unchanged from before the 22 March fix",
+			wantRise: "06:59:55", wantSet: "16:53:43", tolerance: time.Second,
+		},
+		{
+			name:     "Reykjavik sunset after midnight",
+			location: Location{Latitude: 64.1466, Longitude: -21.9426},
+			date:     time.Date(2027, 6, 17, 0, 0, 0, 0, loadZone(t, "Atlantic/Reykjavik")),
+			desc:     "No sunset on the asked date",
+			wantErr:  "no sunrise and sunset on 2027-06-17",
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			sunTimes, err := CalculateSunTimes(tt.location, tt.date)
+			if tt.wantErr != "" {
+				require.ErrorContains(t, err, tt.wantErr)
+				require.Nil(t, sunTimes)
+				return
+			}
 			require.NoError(t, err)
 			require.NotNil(t, sunTimes)
+
+			if tt.wantRise != "" {
+				for _, c := range []struct {
+					got  time.Time
+					want string
+				}{{sunTimes.Sunrise, tt.wantRise}, {sunTimes.Sunset, tt.wantSet}} {
+					want, err := time.ParseInLocation("2006-01-02 15:04:05",
+						tt.date.Format("2006-01-02")+" "+c.want, tt.date.Location())
+					require.NoError(t, err)
+					assert.WithinDuration(t, want, c.got, tt.tolerance)
+				}
+			}
+			if tt.wantTithi != 0 {
+				tithi, err := NewTithiCalculator(newTestEphemerisManager()).GetTithiForTimeWithCalendarSystem(
+					context.Background(), sunTimes.Sunrise, "Purnimanta")
+				require.NoError(t, err)
+				assert.Equal(t, tt.wantTithi, tithi.Number, "tithi at sunrise")
+			}
 
 			// Basic validation - times should be valid
 			assert.NotZero(t, sunTimes.Sunrise)
@@ -94,6 +193,42 @@ func TestCalculateSunTimes(t *testing.T) {
 				assert.Positive(t, dayLength.Minutes())
 				t.Logf("Location: %s, Sunrise: %s, Sunset: %s, Day length: %v",
 					tt.name, sunTimes.Sunrise.Format("15:04:05"), sunTimes.Sunset.Format("15:04:05"), dayLength)
+			}
+		})
+	}
+}
+
+func loadZone(t *testing.T, name string) *time.Location {
+	t.Helper()
+	zone, err := time.LoadLocation(name)
+	require.NoError(t, err)
+	return zone
+}
+
+func TestSunTimesFallOnAskedDate(t *testing.T) {
+	observability.NewLocalObserver()
+
+	places := []struct {
+		lat, lng float64
+		zone     string
+	}{
+		{17.385, 78.4867, "Asia/Kolkata"},
+		{37.4323, -121.9066, "America/Los_Angeles"},
+		{-33.87, 151.21, "Australia/Sydney"},
+		{51.5074, -0.1278, "Europe/London"},
+		{35.6762, 139.6503, "Asia/Tokyo"},
+		{40.7128, -74.0060, "America/New_York"},
+	}
+
+	for _, p := range places {
+		t.Run(p.zone, func(t *testing.T) {
+			zone := loadZone(t, p.zone)
+			for day := time.Date(2020, 1, 1, 0, 0, 0, 0, zone); day.Year() <= 2035; day = day.AddDate(0, 0, 1) {
+				sun, err := CalculateSunTimes(Location{Latitude: p.lat, Longitude: p.lng}, day)
+				require.NoError(t, err)
+				want := day.Format("2006-01-02")
+				require.Equal(t, want, sun.Sunrise.In(zone).Format("2006-01-02"), "sunrise date")
+				require.Equal(t, want, sun.Sunset.In(zone).Format("2006-01-02"), "sunset date")
 			}
 		})
 	}
@@ -259,16 +394,22 @@ func TestSolarPosition(t *testing.T) {
 	// Initialize observability for testing
 	observability.NewLocalObserver()
 
-	jd := julianDate(time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC))
-	eqTime, decl := solarPosition(jd)
+	// 21 March and 24 September are where mean longitude and right ascension are a full turn apart.
+	for _, date := range []time.Time{
+		time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC),
+		time.Date(2027, 3, 21, 0, 0, 0, 0, time.UTC),
+		time.Date(2027, 9, 24, 0, 0, 0, 0, time.UTC),
+	} {
+		eqTime, decl := solarPosition(julianDate(date))
 
-	// Equation of time should be within reasonable bounds (-20 to +20 minutes)
-	assert.Greater(t, eqTime, -20.0)
-	assert.Less(t, eqTime, 20.0)
+		// Equation of time should be within reasonable bounds (-20 to +20 minutes)
+		assert.Greater(t, eqTime, -20.0, date)
+		assert.Less(t, eqTime, 20.0, date)
 
-	// Declination should be within solar bounds (-23.44 to +23.44 degrees in radians)
-	assert.Greater(t, decl, -23.44*DegToRad)
-	assert.Less(t, decl, 23.44*DegToRad)
+		// Declination should be within solar bounds (-23.44 to +23.44 degrees in radians)
+		assert.Greater(t, decl, -23.44*DegToRad)
+		assert.Less(t, decl, 23.44*DegToRad)
+	}
 }
 
 func TestCalculateRiseSet(t *testing.T) {
