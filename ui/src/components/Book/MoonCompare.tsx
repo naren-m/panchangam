@@ -70,12 +70,19 @@ const CloseUp: React.FC<{ book: number; sky: number }> = ({ book, sky }) => {
         style={{ minWidth: TRACK_MIN_PX }}
       >
         <div className="absolute top-6 h-1 w-full rounded bg-orange-200" />
-        {edges.map(edge => (
-          <div key={edge} data-testid="tithi-edge" className="absolute top-0 -translate-x-1/2 text-center" style={{ left: `${left(edge)}%` }}>
-            <span className="mx-auto block h-12 w-0.5 bg-gray-500" />
-            <span className="whitespace-nowrap text-xs text-gray-600">tithi {edge / 12 + 1}</span>
-          </div>
-        ))}
+        {edges.map(edge => {
+          const at = left(edge);
+          return (
+            <div key={edge} data-testid="tithi-edge" className="absolute top-0 -translate-x-1/2 text-center" style={{ left: `${at}%` }}>
+              <span className="mx-auto block h-12 w-0.5 bg-gray-500" />
+              {/* The line (3rem) and this label (1rem) fill the h-16 box. The shift, a share of the label's
+                  own width, keeps the label inside the track: left-aligned at 0%, right-aligned at 100%. */}
+              <span className="block whitespace-nowrap text-xs leading-4 text-gray-600" style={{ transform: `translateX(${50 - at}%)` }}>
+                tithi {edge / 12 + 1}
+              </span>
+            </div>
+          );
+        })}
         <Marker name="book-moon" left={left(book)} className="top-1 border-orange-700 bg-orange-400" />
         <Marker name="sky-moon" left={left(sky)} className="top-7 border-indigo-700 bg-indigo-300" />
       </div>
