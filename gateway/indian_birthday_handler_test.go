@@ -164,7 +164,13 @@ func TestIndianBirthdayLeavesNoBirthDataInLogsOrTraces(t *testing.T) {
 	loggingMiddleware((&GatewayServer{}).handleIndianBirthday()).ServeHTTP(w, req)
 	require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 
-	secrets := []string{"2016-08-20", "10:30", "17.385", "78.4867", "Asia/Kolkata"}
+	// A misdirected query string is refused, but the log line must not repeat it.
+	qreq := httptest.NewRequest(http.MethodPost, indianBirthdayPath+"?birth_date=1999-01-02", strings.NewReader(body))
+	qw := httptest.NewRecorder()
+	loggingMiddleware((&GatewayServer{}).handleIndianBirthday()).ServeHTTP(qw, qreq)
+	require.Equal(t, http.StatusBadRequest, qw.Code)
+
+	secrets := []string{"1999-01-02", "2016-08-20", "10:30", "17.385", "78.4867", "Asia/Kolkata"}
 	assert.Contains(t, logs.String(), "HTTP request", "the request log line must exist for this check to mean anything")
 	for _, s := range secrets {
 		assert.NotContains(t, logs.String(), s)

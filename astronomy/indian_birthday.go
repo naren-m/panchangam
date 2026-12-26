@@ -109,6 +109,15 @@ func unrecordedContext(ctx context.Context) context.Context {
 	return trace.ContextWithSpanContext(ctx, sc)
 }
 
+// birthInstant builds the wall-clock time in tz. Adding the clock to local midnight
+// would be an hour off on a DST-change day.
+func birthInstant(date time.Time, clock time.Duration, tz *time.Location) time.Time {
+	y, m, d := date.Date()
+	h := int(clock / time.Hour)
+	min := int(clock % time.Hour / time.Minute)
+	return time.Date(y, m, d, h, min, 0, 0, tz)
+}
+
 // FindIndianBirthdays returns the birth panchanga details and the next req.Years birthdays.
 // Errors never include request values.
 func (b *BirthdayCalculator) FindIndianBirthdays(ctx context.Context, req BirthdayRequest) (*BirthdayResult, error) {
@@ -122,7 +131,7 @@ func (b *BirthdayCalculator) FindIndianBirthdays(ctx context.Context, req Birthd
 	ctx = unrecordedContext(ctx)
 	res := &BirthdayResult{}
 	y, m, d := req.BirthDate.Date()
-	birth := time.Date(y, m, d, 0, 0, 0, 0, req.BirthTZ).Add(req.BirthClock)
+	birth := birthInstant(req.BirthDate, req.BirthClock, req.BirthTZ)
 	if !req.TimeKnown {
 		sunrise, err := sunriseAt(ctx, req.BirthPlace, req.BirthTZ, y, m, d)
 		if err != nil {

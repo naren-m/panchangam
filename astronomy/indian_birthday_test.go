@@ -137,3 +137,28 @@ func TestFindIndianBirthdaysRejectsBadYears(t *testing.T) {
 		}
 	}
 }
+
+func TestBirthInstantUsesWallClockOnDSTChangeDay(t *testing.T) {
+	ny, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Skip("tzdata unavailable")
+	}
+	cases := []struct {
+		name  string
+		date  string
+		clock time.Duration
+		want  string
+	}{
+		{"spring-forward day", "2016-03-13", 10*time.Hour + 30*time.Minute, "2016-03-13 10:30 EDT"},
+		{"fall-back day", "2016-11-06", 10*time.Hour + 30*time.Minute, "2016-11-06 10:30 EST"},
+		{"ordinary day", "2016-08-20", 10*time.Hour + 30*time.Minute, "2016-08-20 10:30 EDT"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d, _ := time.Parse("2006-01-02", c.date)
+			if got := birthInstant(d, c.clock, ny).Format("2006-01-02 15:04 MST"); got != c.want {
+				t.Errorf("birthInstant = %s, want %s", got, c.want)
+			}
+		})
+	}
+}
