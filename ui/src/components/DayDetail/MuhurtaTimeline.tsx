@@ -1,14 +1,35 @@
 import React from 'react';
 import { Clock } from 'lucide-react';
-import { Event, Settings } from '../../types/panchangam';
+import { Event, Muhurta, Settings } from '../../types/panchangam';
 import { formatTimeRange } from '../../utils/dateHelpers';
+import { describeTime, minutesFromIso, formatDayMinutes, offsetMinutesOf } from '../../utils/placeTime';
 
 interface MuhurtaTimelineProps {
   events: Event[];
   settings: Settings;
+  /** The 30 muhurtas from the API, when present. */
+  muhurtas?: Muhurta[];
+  /** Selected date, YYYY-MM-DD, and the place's IANA zone, for reading muhurta times. */
+  date?: string;
+  timezone?: string;
 }
 
-export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settings }) => {
+export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settings, muhurtas, date, timezone }) => {
+  const [open, setOpen] = React.useState(false);
+  const format = settings?.time_format ?? '12';
+  const clock = {
+    timeZone: timezone || undefined,
+    offsetMinutes: offsetMinutesOf(muhurtas?.[0]?.start),
+    baseDate: date ?? muhurtas?.[0]?.start?.slice(0, 10) ?? '',
+  };
+  const range = (m: Muhurta) => {
+    const a = describeTime(m.start, clock, format);
+    const bMin = minutesFromIso(m.end, clock);
+    if (!a || bMin === null) return null;
+    return `${a} to ${formatDayMinutes(bMin, format)}`;
+  };
+  const hasMuhurtas = !!muhurtas && muhurtas.length > 0;
+
   const getQualityColor = (quality: string) => {
     switch (quality) {
       case 'auspicious':
@@ -39,11 +60,32 @@ export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settin
 
   return (
     <div className="bg-white rounded-lg p-4 border border-gray-200">
-      <h3 className="text-lg font-semibold text-gray-800 mb-4 flex items-center">
+      <h3 className="text-lg font-semibold text-gray-800 mb-2 flex items-center">
         <Clock className="mr-2 h-5 w-5" aria-hidden="true" />
         Muhurta Timeline
       </h3>
-      <div className="space-y-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="muhurta-list"
+        onClick={() => setOpen(o => !o)}
+        className="px-3 py-1 mb-3 rounded border border-gray-400 text-sm font-medium text-gray-800"
+      >
+        {open ? 'Hide the 30 muhurtas' : 'Show the 30 muhurtas'}
+      </button>
+      {open && hasMuhurtas && (
+        <ol id="muhurta-list" className="space-y-2">
+          {muhurtas!.map(m => (
+            <li key={m.number} className="p-2 rounded border border-gray-200 text-sm break-words">
+              <span className="font-semibold">{m.number}. {m.name}</span>{' '}
+              <span className="text-gray-600">({m.is_night ? 'night' : 'day'})</span>
+              <div className="text-gray-700">{range(m) ?? ''}</div>
+            </li>
+          ))}
+        </ol>
+      )}
+      {open && !hasMuhurtas && (
+      <div id="muhurta-list" className="space-y-3">
         {sortedEvents.map((event, index) => (
           <div
             key={index}
@@ -69,6 +111,7 @@ export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settin
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 };

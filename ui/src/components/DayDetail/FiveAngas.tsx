@@ -1,13 +1,36 @@
 import React from 'react';
 import { PanchangamData, Settings } from '../../types/panchangam';
 import { Moon, Star, Sun, Zap, Calendar } from 'lucide-react';
+import { buildClock, describeTime, minutesFromNow } from '../../utils/placeTime';
+import { currentIndex, intervalsFor, LimbKind } from '../../utils/limbs';
 
 interface FiveAngasProps {
   data: PanchangamData;
   settings: Settings;
+  /** Current moment; set by tests. Defaults to the real clock. */
+  now?: Date;
 }
 
-export const FiveAngas: React.FC<FiveAngasProps> = ({ data }) => {
+export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => {
+  const clock = buildClock(data);
+  const nowMin = minutesFromNow((now ?? new Date()).getTime(), clock);
+  // Only "today" in the place's zone has a current moment (minutes inside 0..1440 of the selected date).
+  const todayMin = nowMin !== null && nowMin >= 0 && nowMin < 1440 ? nowMin : null;
+  const format = settings?.time_format ?? '12';
+
+  const changesFor = (kind: LimbKind) => {
+    const intervals = intervalsFor(data, kind, clock);
+    const current = currentIndex(intervals, todayMin);
+    const lines = intervals.flatMap((interval, i) => {
+      const end = describeTime(interval.end, clock, format);
+      if (!end) return [];
+      const next = intervals[i + 1];
+      const text = next ? `until ${end}, then ${next.name}` : intervals.length > 1 ? `${interval.name} until ${end}` : `until ${end}`;
+      return [{ text, isNow: i === current }];
+    });
+    return { lines, nowName: current >= 0 ? intervals[current].name : null };
+  };
+
   // Prefer direct API fields, then fall back to event data.
   const varaEvent = data.events?.find(event => event.event_type === 'VARA');
   const varaName = data.vara && data.planetary_ruler
@@ -16,6 +39,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data }) => {
 
   const angas = [
     {
+      kind: 'tithi' as LimbKind,
       name: 'Tithi',
       value: data.tithi || 'Loading...',
       icon: Moon,
@@ -23,6 +47,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data }) => {
       description: 'Lunar day phase'
     },
     {
+      kind: 'nakshatra' as LimbKind,
       name: 'Nakshatra',
       value: data.nakshatra || 'Loading...',
       icon: Star,
@@ -30,6 +55,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data }) => {
       description: 'Lunar mansion'
     },
     {
+      kind: 'yoga' as LimbKind,
       name: 'Yoga',
       value: data.yoga || 'Loading...',
       icon: Sun,
@@ -37,6 +63,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data }) => {
       description: 'Sun-Moon combination'
     },
     {
+      kind: 'karana' as LimbKind,
       name: 'Karana',
       value: data.karana || 'Loading...',
       icon: Zap,
@@ -44,6 +71,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data }) => {
       description: 'Half-tithi period'
     },
     {
+      kind: undefined as LimbKind | undefined,
       name: 'Vara',
       value: varaName,
       icon: Calendar,
@@ -82,12 +110,13 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data }) => {
       <div className="space-y-3">
         {angas.map((anga) => {
           const Icon = anga.icon;
+          const changes = anga.kind ? changesFor(anga.kind) : { lines: [], nowName: null };
           return (
             <div
               key={anga.name}
               className={`p-3 rounded-lg border ${getColorClasses(anga.color)} transition-all hover:shadow-md`}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex items-center space-x-3">
                   <Icon className={`w-5 h-5 ${getIconColorClasses(anga.color)}`} />
                   <div>
@@ -95,8 +124,24 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data }) => {
                     <div className="text-xs opacity-75">{anga.description}</div>
                   </div>
                 </div>
-                <div className="text-right">
+                <div className="text-right min-w-0 break-words">
                   <div className="font-bold">{anga.value}</div>
+                  {changes.nowName && (
+                    <div className="text-xs font-semibold">Now: {changes.nowName}</div>
+                  )}
+                  {changes.lines.length > 0 && (
+                    <ul className="mt-1 space-y-0.5 text-sm" aria-label={`${anga.name} changes`}>
+                      {changes.lines.map(line => (
+                        <li
+                          key={line.text}
+                          aria-current={line.isNow ? 'true' : undefined}
+                          className={line.isNow ? 'font-semibold underline decoration-2' : ''}
+                        >
+                          {line.isNow ? '▶ ' : ''}{line.text}{line.isNow ? ' (current)' : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               </div>
             </div>

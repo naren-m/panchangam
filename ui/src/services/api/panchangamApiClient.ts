@@ -2,7 +2,7 @@ import { apiClient } from './client';
 import { PanchangamApiError } from './types';
 import { requestCache } from './requestCache';
 import { formatDateForApi, getCalendarDayDifference, parseApiDate } from '../../utils/dateHelpers';
-import type { PanchangamData, GetPanchangamRequest, Event as PanchangamEvent } from '../../types/panchangam';
+import type { PanchangamData, GetPanchangamRequest, Event as PanchangamEvent, LimbInterval, Muhurta } from '../../types/panchangam';
 
 // API Response interface that matches the actual gRPC response
 interface ApiPanchangamEvent {
@@ -20,6 +20,9 @@ interface ApiPanchangamData {
   sunrise_time: string;
   sunset_time: string;
   events: ApiPanchangamEvent[];
+  timezone?: string;
+  limb_intervals?: LimbInterval[];
+  muhurtas?: Muhurta[];
 }
 
 interface HealthCheckResponse {
@@ -161,6 +164,9 @@ function transformApiResponse(apiData: ApiPanchangamData, requestDate: string): 
     festivals: [], // Not provided by current API
     moonrise_time: moonriseEvent?.time,
     moonset_time: moonsetEvent?.time,
+    ...(typeof apiData.timezone === 'string' && apiData.timezone ? { timezone: apiData.timezone } : {}),
+    ...(Array.isArray(apiData.limb_intervals) ? { limb_intervals: apiData.limb_intervals } : {}),
+    ...(Array.isArray(apiData.muhurtas) ? { muhurtas: apiData.muhurtas } : {}),
   };
 }
 
