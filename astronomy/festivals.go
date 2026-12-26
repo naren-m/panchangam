@@ -222,6 +222,18 @@ func (fc *FestivalCalendar) diwaliForDate(ctx context.Context, date time.Time, l
 	if tithi.Number != 30 {
 		return nil, nil
 	}
+	// Amavasya can cover two sunsets in a row; the first evening wins.
+	prevSun, err := CalculateSunTimesWithContext(ctx, location, date.AddDate(0, 0, -1))
+	if err != nil {
+		return nil, fmt.Errorf("failed to calculate previous sunset for Diwali: %w", err)
+	}
+	prevTithi, err := fc.tithis.GetTithiForTimeWithCalendarSystem(ctx, prevSun.Sunset, "Purnimanta")
+	if err != nil {
+		return nil, err
+	}
+	if prevTithi.Number == 30 {
+		return nil, nil
+	}
 	month, err := fc.lunarMonths.LunarMonthAt(ctx, sun.Sunset)
 	if err != nil {
 		return nil, err
