@@ -121,10 +121,23 @@ describe('name explanations data', () => {
     else expect(entry.sources.join()).not.toContain('p. ');
   });
 
-  it('gives every nakshatra stars, symbol and deity', () => {
+  it('gives every nakshatra stars, symbol, deity and its own story, with a source for all but the first three with one', () => {
+    const unsourced = ['Ashwini', 'Krittika', 'Rohini'];
     for (const n of NAKSHATRA_EXPLANATIONS) {
       expect(n.stars && n.symbol && n.deity).toBeTruthy();
+      expect(n.story, n.name).toBeTruthy();
+      expect(['god', 'nakshatra'], n.name).toContain(n.storyAbout);
+      expect(n.story).not.toMatch(/luck|lucky|fortune|omen|will (bring|cause|make)|predict|inauspicious|auspicious/i);
+      if (unsourced.includes(n.name)) {
+        expect(n.storySource, n.name).toBeUndefined();
+        continue;
+      }
+      expect(n.storySource?.label, n.name).toBeTruthy();
+      const url = new URL(n.storySource!.url);
+      expect(url.protocol).toBe('https:');
+      expect(['en.wikisource.org', 'www.wisdomlib.org']).toContain(url.hostname);
     }
+    expect(new Set(NAKSHATRA_EXPLANATIONS.map(n => n.story)).size).toBe(27);
     expect(NAKSHATRA_EXPLANATIONS[1].symbol).toBe('Womb (yoni)');
   });
 });

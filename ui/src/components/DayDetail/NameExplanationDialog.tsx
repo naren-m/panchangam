@@ -11,6 +11,8 @@ export interface ExplanationContent {
 
 const isNakshatra = (e: NameExplanation): e is NakshatraExplanation => 'stars' in e;
 
+const STORY_HEADINGS = { god: 'A story about its god', nakshatra: 'A story about these stars' };
+
 const FOCUSABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 
 interface DialogProps extends ExplanationContent {
@@ -112,13 +114,28 @@ const ExplanationDialog: React.FC<DialogProps> = ({ entry, why, onClose }) => {
 
         {entry.story && (
           <section className="mt-3">
-            <h3 className="font-semibold">The traditional story</h3>
+            <h3 className="font-semibold">
+              {entry.storyAbout ? STORY_HEADINGS[entry.storyAbout] : 'The traditional story'}
+            </h3>
             <p className="text-sm">{entry.story}</p>
           </section>
         )}
 
         <p className="mt-3 text-xs text-gray-600">
           Sources: {entry.sources.length > 0 ? entry.sources.join('; ') : ORIGIN_NOT_CERTAIN}
+          {entry.storySource && (
+            <>
+              {'; '}
+              <a
+                href={entry.storySource.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline break-words"
+              >
+                {entry.storySource.label}
+              </a>
+            </>
+          )}
         </p>
       </div>
     </div>,

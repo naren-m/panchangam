@@ -85,9 +85,9 @@ describe('FiveAngas Component', () => {
   });
 
   describe('name explanations', () => {
-    const open = async (name: string, via: 'click' | 'Enter' | ' ' = 'click') => {
+    const open = async (name: string, via: 'click' | 'Enter' | ' ' = 'click', data: PanchangamData = mockData) => {
       const user = userEvent.setup();
-      render(<FiveAngas data={mockData} settings={mockSettings} />);
+      render(<FiveAngas data={data} settings={mockSettings} />);
       const button = screen.getByRole('button', { name });
       if (via === 'click') await user.click(button);
       else { button.focus(); await user.keyboard(via === 'Enter' ? '{Enter}' : ' '); }
@@ -106,6 +106,22 @@ describe('FiveAngas Component', () => {
       const headings = within(dialog).getAllByRole('heading', { level: 3 }).map(h => h.textContent);
       expect(headings.slice(0, 3)).toEqual(['What does the word mean?', 'What is happening in the sky?', 'Why this one, now?']);
       expect(within(dialog).getByRole('note')).toHaveTextContent(/Not checked yet/);
+    });
+
+    it.each([
+      ['Bharani (2)', 'A story about its god', 'origin not certain; Katha Upanishad 1.1.9, Sacred Books of the East 15'],
+      ['Uttara Phalguni (12)', 'A story about these stars',
+        'Monier-Williams, A Sanskrit-English Dictionary; Mahabharata, Virata Parva 44, Ganguli'],
+    ])('shows the story of %s under its heading, with a source link in a new tab', async (nakshatra, heading, sources) => {
+      await open(nakshatra, 'click', { ...mockData, nakshatra });
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByRole('heading', { name: heading })).toBeInTheDocument();
+      expect(dialog).toHaveTextContent(`Sources: ${sources}`);
+      const link = within(dialog).getByRole('link');
+      expect(sources).toContain(link.textContent);
+      expect(link).toHaveAttribute('href', expect.stringMatching(/^https:/));
+      expect(link).toHaveAttribute('target', '_blank');
+      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     });
 
     it('closes with Escape and with the close button, and returns focus to the name', async () => {
