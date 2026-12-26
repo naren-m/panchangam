@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/naren-m/panchangam/api"
+	"github.com/naren-m/panchangam/astronomy"
 )
 
 // calculateRahuKalamEvent calculates Rahu Kalam as an event
@@ -12,32 +13,9 @@ func (i *InauspiciousEventsPlugin) calculateRahuKalamEvent(sunrise time.Time, da
 	partDuration := dayLength / 8
 
 	// Determine which part belongs to Rahu based on weekday
-	var rahuPart int
-	var weekdayName string
-
-	switch weekday {
-	case time.Sunday:
-		rahuPart = 4 // 5th part
-		weekdayName = "Sunday"
-	case time.Monday:
-		rahuPart = 1 // 2nd part
-		weekdayName = "Monday"
-	case time.Tuesday:
-		rahuPart = 6 // 7th part
-		weekdayName = "Tuesday"
-	case time.Wednesday:
-		rahuPart = 3 // 4th part
-		weekdayName = "Wednesday"
-	case time.Thursday:
-		rahuPart = 5 // 6th part
-		weekdayName = "Thursday"
-	case time.Friday:
-		rahuPart = 2 // 3rd part
-		weekdayName = "Friday"
-	case time.Saturday:
-		rahuPart = 7 // 8th part
-		weekdayName = "Saturday"
-	}
+	// Shared table is 1-based; the start offset below is 0-based.
+	rahuPart := astronomy.InauspiciousPart(astronomy.RahuKalamKind, weekday) - 1
+	weekdayName := weekday.String()
 
 	startTime := sunrise.Add(time.Duration(rahuPart) * partDuration)
 	endTime := startTime.Add(partDuration)
@@ -86,32 +64,9 @@ func (i *InauspiciousEventsPlugin) calculateRahuKalamEvent(sunrise time.Time, da
 func (i *InauspiciousEventsPlugin) calculateYamgandamEvent(sunrise time.Time, dayLength time.Duration, weekday time.Weekday, region api.Region) api.Event {
 	partDuration := dayLength / 8
 
-	var yamaPart int
-	var weekdayName string
-
-	switch weekday {
-	case time.Sunday:
-		yamaPart = 2 // 3rd part
-		weekdayName = "Sunday"
-	case time.Monday:
-		yamaPart = 5 // 6th part
-		weekdayName = "Monday"
-	case time.Tuesday:
-		yamaPart = 0 // 1st part
-		weekdayName = "Tuesday"
-	case time.Wednesday:
-		yamaPart = 4 // 5th part
-		weekdayName = "Wednesday"
-	case time.Thursday:
-		yamaPart = 6 // 7th part
-		weekdayName = "Thursday"
-	case time.Friday:
-		yamaPart = 3 // 4th part
-		weekdayName = "Friday"
-	case time.Saturday:
-		yamaPart = 1 // 2nd part
-		weekdayName = "Saturday"
-	}
+	// Shared table is 1-based; the start offset below is 0-based.
+	yamaPart := astronomy.InauspiciousPart(astronomy.YamagandamKind, weekday) - 1
+	weekdayName := weekday.String()
 
 	startTime := sunrise.Add(time.Duration(yamaPart) * partDuration)
 	endTime := startTime.Add(partDuration)
@@ -165,32 +120,9 @@ func (i *InauspiciousEventsPlugin) calculateYamgandamEvent(sunrise time.Time, da
 func (i *InauspiciousEventsPlugin) calculateGulikaKalamEvent(sunrise time.Time, dayLength time.Duration, weekday time.Weekday, region api.Region) api.Event {
 	partDuration := dayLength / 8
 
-	var gulikaPart int
-	var weekdayName string
-
-	switch weekday {
-	case time.Sunday:
-		gulikaPart = 6 // 7th part
-		weekdayName = "Sunday"
-	case time.Monday:
-		gulikaPart = 3 // 4th part
-		weekdayName = "Monday"
-	case time.Tuesday:
-		gulikaPart = 4 // 5th part
-		weekdayName = "Tuesday"
-	case time.Wednesday:
-		gulikaPart = 5 // 6th part
-		weekdayName = "Wednesday"
-	case time.Thursday:
-		gulikaPart = 2 // 3rd part
-		weekdayName = "Thursday"
-	case time.Friday:
-		gulikaPart = 7 // 8th part
-		weekdayName = "Friday"
-	case time.Saturday:
-		gulikaPart = 0 // 1st part
-		weekdayName = "Saturday"
-	}
+	// Shared table is 1-based; the start offset below is 0-based.
+	gulikaPart := astronomy.InauspiciousPart(astronomy.GulikaKalamKind, weekday) - 1
+	weekdayName := weekday.String()
 
 	startTime := sunrise.Add(time.Duration(gulikaPart) * partDuration)
 	endTime := startTime.Add(partDuration)
