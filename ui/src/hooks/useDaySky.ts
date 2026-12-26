@@ -1,0 +1,56 @@
+// Everything the Planets view needs for one day, loaded once: the day runs from sunrise to the next sunrise.
+import { useCallback, useEffect, useState } from 'react';
+import { panchangamApiClient } from '../services/api/panchangamApiClient';
+import { fetchSkyViewSeries, type SkySnapshot } from '../services/skyViewApi';
+import { seriesSteps } from '../utils/jyotishaChart';
+import type { Settings } from '../types/panchangam';
+
+export interface DaySky {
+  sunrise: string;
+  nextSunrise: string;
+  snapshots: SkySnapshot[];
+}
+
+async function loadDaySky(date: string, settings: Settings): Promise<DaySky> {
+  const { latitude, longitude, timezone } = settings.location;
+  const day = await panchangamApiClient.getPanchangam({
+    date, latitude, longitude, timezone,
+    region: settings.region,
+    calculation_method: settings.calculation_method,
+    locale: settings.locale,
+  });
+  // The 30 muhurtas run from this sunrise to the next one.
+  const sunrise = day.muhurtas?.[0]?.start;
+  const nextSunrise = day.muhurtas?.[day.muhurtas.length - 1]?.end;
+  if (!sunrise || !nextSunrise) {
+    throw new Error('Could not load sunrise for this day. Check your connection and try again.');
+  }
+  const snapshots = await fetchSkyViewSeries({
+    latitude, longitude, timezone,
+    start: new Date(sunrise),
+    ...seriesSteps(Date.parse(sunrise), Date.parse(nextSunrise)),
+  });
+  return { sunrise, nextSunrise, snapshots };
+}
+
+export function useDaySky(date: string, settings: Settings) {
+  const { latitude, longitude, timezone } = settings.location;
+  const [attempt, setAttempt] = useState(0);
+  const key = [date, latitude, longitude, timezone, attempt].join('|');
+  const [result, setResult] = useState<{ key: string; data?: DaySky; error?: string }>({ key: '' });
+
+  useEffect(() => {
+    let stale = false;
+    loadDaySky(date, settings).then(
+      data => { if (!stale) setResult({ key, data }); },
+      (error: Error) => { if (!stale) setResult({ key, error: error.message }); },
+    );
+    return () => { stale = true; };
+    // The key holds everything that changes the answer; other settings must not reload the day.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const retry = useCallback(() => setAttempt(n => n + 1), []);
+  const current = result.key === key ? result : undefined;
+  return { data: current?.data, error: current?.error, retry };
+}

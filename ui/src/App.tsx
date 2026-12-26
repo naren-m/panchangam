@@ -9,6 +9,7 @@ import { Settings, Location } from './types/panchangam';
 import { getCurrentMonthDates } from './utils/dateHelpers';
 import { exportToCSV, exportToJSON } from './utils/exportHelpers';
 import { useBirthdayResults, useSavedBirthdays } from './hooks/useBirthdays';
+import { SelectedTimeProvider } from './hooks/useSelectedTime';
 
 // Lazy load heavy components to improve initial load performance
 const DayDetailModal = lazy(() => import('./components/DayDetail/DayDetailModal').then(module => ({ default: module.DayDetailModal })));
@@ -18,6 +19,7 @@ const SkyVisualizationContainer = lazy(() => import('./components/SkyVisualizati
 const TableView = lazy(() => import('./components/TableView/TableView').then(module => ({ default: module.TableView })));
 const GraphView = lazy(() => import('./components/GraphView/GraphView').then(module => ({ default: module.GraphView })));
 const BirthdaysPage = lazy(() => import('./components/Birthdays/BirthdaysPage').then(module => ({ default: module.BirthdaysPage })));
+const PlanetsPage = lazy(() => import('./components/Planets/PlanetsPage').then(module => ({ default: module.PlanetsPage })));
 
 function App() {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -136,6 +138,7 @@ function App() {
 
   return (
     <ErrorBoundary>
+    <SelectedTimeProvider>
       <div className="min-h-screen bg-gradient-to-br from-orange-50 to-yellow-50">
         <div className="container mx-auto px-4 py-6 max-w-7xl">
         {/* Header */}
@@ -243,6 +246,12 @@ function App() {
           </Suspense>
         )}
 
+        {currentView === 'planets' && (
+          <Suspense fallback={<p className="text-center text-gray-600">Loading planets...</p>}>
+            <PlanetsPage settings={settings} />
+          </Suspense>
+        )}
+
         {/* Footer */}
         <div className="text-center mt-8 text-gray-600">
           <p className="text-sm">
@@ -311,6 +320,7 @@ function App() {
         )}
       </Suspense>
       </div>
+    </SelectedTimeProvider>
     </ErrorBoundary>
   );
 }

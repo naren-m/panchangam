@@ -110,8 +110,10 @@ export const fetchSkyView = async (request: SkyViewRequest): Promise<SkyViewResp
     params.append('tz', request.timezone);
   }
 
-  const url = `${apiBaseUrl}/api/v1/sky-view?${params.toString()}`;
+  return await getSkyView(`${apiBaseUrl}/api/v1/sky-view?${params.toString()}`) as SkyViewResponse;
+};
 
+async function getSkyView(url: string): Promise<unknown> {
   const response = await fetch(url, {
     method: 'GET',
     headers: {
@@ -126,8 +128,53 @@ export const fetchSkyView = async (request: SkyViewRequest): Promise<SkyViewResp
     );
   }
 
-  const data = await response.json();
-  return data as SkyViewResponse;
+  return response.json();
+}
+
+export interface SiderealPosition {
+  sidereal_longitude: number;
+  sign: number;
+  nakshatra: number;
+  pada: number;
+  retrograde: boolean;
+}
+
+/** One moment of a sky view series: the sidereal part of the response. */
+export interface SkySnapshot {
+  timestamp: string;
+  bodies: (SiderealPosition & { id: string })[];
+  nodes: { rahu: SiderealPosition; ketu: SiderealPosition };
+  lagna?: { sidereal_longitude: number; sign: number };
+  lagna_unavailable_reason?: string;
+}
+
+export interface SkyViewSeriesRequest {
+  latitude: number;
+  longitude: number;
+  timezone: string;
+  start: Date;
+  /** 1 to 288 snapshots. */
+  count: number;
+  stepMinutes: number;
+}
+
+/** Fetches many moments in one request. The API reads date and time as UTC. */
+export const fetchSkyViewSeries = async (request: SkyViewSeriesRequest): Promise<SkySnapshot[]> => {
+  const iso = request.start.toISOString();
+  const params = new URLSearchParams({
+    lat: request.latitude.toString(),
+    lng: request.longitude.toString(),
+    tz: request.timezone,
+    date: iso.slice(0, 10),
+    time: iso.slice(11, 19),
+    count: request.count.toString(),
+    step_minutes: request.stepMinutes.toString(),
+  });
+  const data = await getSkyView(`${getApiBaseUrl()}/api/v1/sky-view?${params.toString()}`) as { snapshots?: SkySnapshot[] };
+  if (!data?.snapshots?.length || !data.snapshots[0].nodes) {
+    throw new Error('The sky view service sent an unreadable answer. Try again later.');
+  }
+  return data.snapshots;
 };
 
 /**
