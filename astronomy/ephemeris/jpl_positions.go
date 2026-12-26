@@ -106,6 +106,16 @@ func (j *JPLProvider) calculatePlanetPosition(ctx context.Context, jd JulianDay,
 
 	span.SetAttributes(attribute.String("planet", planet))
 
+	// Mercury to Saturn use the shared Keplerian model, seen from Earth.
+	if position, ok := keplerianPlanetPosition(jd, planet); ok {
+		span.SetAttributes(
+			attribute.Float64("longitude", position.Longitude),
+			attribute.Float64("distance", position.Distance),
+			attribute.Float64("speed", position.Speed),
+		)
+		return position
+	}
+
 	// Days since J2000.0
 	t := float64(jd - 2451545.0)
 

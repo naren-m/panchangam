@@ -65,6 +65,8 @@ type SkyViewResponse struct {
 	VisibleBodies     []CelestialBody `json:"visible_bodies"`
 	JulianDay         float64         `json:"julian_day"`
 	LocalSiderealTime float64         `json:"local_sidereal_time"`
+	// AccuracyNote is set when some planet positions are lower accuracy for this date.
+	AccuracyNote string `json:"accuracy_note,omitempty"`
 }
 
 // SkyViewService provides sky visualization data
@@ -164,6 +166,7 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 		VisibleBodies:     visibleBodies,
 		JulianDay:         float64(jd),
 		LocalSiderealTime: lst,
+		AccuracyNote:      positions.PlanetAccuracyNote,
 	}
 
 	return response, nil
