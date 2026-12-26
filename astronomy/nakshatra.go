@@ -108,7 +108,7 @@ func (nc *NakshatraCalculator) GetNakshatraForDate(ctx context.Context, date tim
 	}
 
 	moonLong := positions.Moon.Longitude
-	siderealMoonLong := siderealLongitude(moonLong, date)
+	siderealMoonLong := SiderealLongitude(moonLong, date)
 
 	posSpan.SetAttributes(
 		attribute.Float64("moon_longitude", moonLong),
@@ -164,7 +164,7 @@ func (nc *NakshatraCalculator) GetNakshatraForTime(ctx context.Context, dateTime
 	}
 
 	moonLong := positions.Moon.Longitude
-	siderealMoonLong := siderealLongitude(moonLong, dateTime)
+	siderealMoonLong := SiderealLongitude(moonLong, dateTime)
 	posSpan.SetAttributes(
 		attribute.Float64("moon_longitude", moonLong),
 		attribute.Float64("sidereal_moon_longitude", siderealMoonLong),
@@ -213,31 +213,12 @@ func (nc *NakshatraCalculator) calculateNakshatraFromLongitude(ctx context.Conte
 	// There are 27 Nakshatras covering the full 360° zodiac
 	nakshatraSpan := 360.0 / 27.0 // 13.333... degrees
 
-	// Calculate Nakshatra number (1-27)
 	nakshatraFloat := normalizedLong / nakshatraSpan
-	nakshatraNumber := int(nakshatraFloat) + 1
+	nakshatraNumber, pada := NakshatraAndPada(normalizedLong)
 
-	// Ensure Nakshatra number is in valid range (1-27)
-	if nakshatraNumber > 27 {
-		nakshatraNumber = 27
-	}
-	if nakshatraNumber < 1 {
-		nakshatraNumber = 1
-	}
-
-	// Calculate Pada (1-4) - each Nakshatra is divided into 4 equal parts
 	// Each Pada spans 3°20' (3.333... degrees)
-	padaSpan := nakshatraSpan / 4.0 // 3.333... degrees
+	padaSpan := nakshatraSpan / 4.0
 	positionInNakshatra := normalizedLong - (float64(nakshatraNumber-1) * nakshatraSpan)
-	pada := int(positionInNakshatra/padaSpan) + 1
-
-	// Ensure Pada is in valid range (1-4)
-	if pada > 4 {
-		pada = 4
-	}
-	if pada < 1 {
-		pada = 1
-	}
 
 	span.SetAttributes(
 		attribute.Float64("nakshatra_span", nakshatraSpan),
@@ -352,7 +333,7 @@ func (nc *NakshatraCalculator) GetNakshatraFromLongitude(ctx context.Context, mo
 		attribute.String("date", date.Format("2006-01-02")),
 	)
 
-	return nc.calculateNakshatraFromLongitude(ctx, siderealLongitude(moonLong, date), date, false)
+	return nc.calculateNakshatraFromLongitude(ctx, SiderealLongitude(moonLong, date), date, false)
 }
 
 // GetPadaDescription returns a description of the Pada

@@ -5,13 +5,28 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/naren-m/panchangam/services/skyview"
 )
 
-// handleSkyView handles requests for sky visualization data.
+// Limits for a multi-moment sky view request. 288 steps is a day at 5 minutes.
+const (
+	maxSkyViewSteps       = 288
+	maxSkyViewStepMinutes = 1440
+)
+
+// skyViewSeries is the response when count and step_minutes are given.
+type skyViewSeries struct {
+	StepMinutes int                        `json:"step_minutes"`
+	Snapshots   []*skyview.SkyViewResponse `json:"snapshots"`
+}
+
+// handleSkyView handles requests for sky visualization data. With count (1 to
+// 288) and step_minutes (1 to 1440) it returns count snapshots that start at
+// date and time; without them it returns the single moment.
 func (g *GatewayServer) handleSkyView() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -90,6 +105,32 @@ func (g *GatewayServer) handleSkyView() http.HandlerFunc {
 			}
 		}
 
+		// count stays 0 for a single-moment request.
+		count, stepMinutes := 0, 0
+		if query.Has("count") || query.Has("step_minutes") {
+			for _, p := range []struct {
+				name  string
+				max   int
+				value *int
+			}{
+				{"count", maxSkyViewSteps, &count},
+				{"step_minutes", maxSkyViewStepMinutes, &stepMinutes},
+			} {
+				raw := queryValue(query, p.name)
+				n, err := strconv.Atoi(raw)
+				if err != nil || n < 1 || n > p.max {
+					writeErrorResponse(w, r, http.StatusBadRequest, "INVALID_PARAMETER",
+						fmt.Sprintf("Invalid %s. Must be a whole number between 1 and %d", p.name, p.max),
+						map[string]interface{}{
+							"parameter": p.name,
+							"value":     raw,
+						})
+					return
+				}
+				*p.value = n
+			}
+		}
+
 		timezone := queryValue(query, "tz")
 		if timezone == "" {
 			timezone = "UTC"
@@ -106,21 +147,30 @@ func (g *GatewayServer) handleSkyView() http.HandlerFunc {
 		defer cancel()
 
 		service := skyview.NewSkyViewService(g.ephemerisProvider)
-		skyViewData, err := service.GetSkyView(ctx, observer, observationTime)
-		if err != nil {
-			logger.Error("Failed to get sky view", "error", err,
-				"lat", lat, "lng", lng, "time", observationTime)
-			writeErrorResponse(w, r, http.StatusInternalServerError, "SKYVIEW_ERROR",
-				"Failed to calculate sky view data", map[string]interface{}{
-					"error": err.Error(),
-				})
-			return
+		snapshots := make([]*skyview.SkyViewResponse, max(count, 1))
+		for i := range snapshots {
+			moment := observationTime.Add(time.Duration(i*stepMinutes) * time.Minute)
+			snapshots[i], err = service.GetSkyView(ctx, observer, moment)
+			if err != nil {
+				logger.Error("Failed to get sky view", "error", err,
+					"lat", lat, "lng", lng, "time", moment)
+				writeErrorResponse(w, r, http.StatusInternalServerError, "SKYVIEW_ERROR",
+					"Failed to calculate sky view data", map[string]interface{}{
+						"error": err.Error(),
+					})
+				return
+			}
+		}
+
+		var payload interface{} = snapshots[0]
+		if count > 0 {
+			payload = skyViewSeries{StepMinutes: stepMinutes, Snapshots: snapshots}
 		}
 
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "public, max-age=300")
 
-		if err := json.NewEncoder(w).Encode(skyViewData); err != nil {
+		if err := json.NewEncoder(w).Encode(payload); err != nil {
 			logger.Error("Failed to encode sky view response", "error", err)
 			writeErrorResponse(w, r, http.StatusInternalServerError, "ENCODING_ERROR",
 				"Failed to encode response", nil)
@@ -129,7 +179,7 @@ func (g *GatewayServer) handleSkyView() http.HandlerFunc {
 
 		logger.Debug("Sky view request completed",
 			"lat", lat, "lng", lng, "time", observationTime,
-			"visible_bodies", len(skyViewData.VisibleBodies))
+			"snapshots", len(snapshots), "visible_bodies", len(snapshots[0].VisibleBodies))
 	}
 }
 
