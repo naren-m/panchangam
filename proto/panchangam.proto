@@ -53,6 +53,27 @@ message PanchangamData {
     // Every tithi, nakshatra, yoga and karana interval that overlaps the period
     // from this day's sunrise to the next sunrise, in time order within each kind
     repeated LimbInterval limb_intervals = 12;
+
+    // The 30 muhurtas: 15 from sunrise to sunset, then 15 from sunset to the next sunrise
+    repeated Muhurta muhurtas = 13;
+}
+
+// One of the 30 muhurtas of the day
+message Muhurta {
+    // Position in the day, 1-30 (1-15 day, 16-30 night)
+    int32 number = 1;
+
+    // Name of the muhurta
+    string name = 2;
+
+    // True for the 15 muhurtas between sunset and the next sunrise
+    bool is_night = 3;
+
+    // Start (RFC 3339 with the local offset, e.g. 2026-08-28T11:52:00+05:30)
+    string start = 4;
+
+    // End (RFC 3339 with the local offset)
+    string end = 5;
 }
 
 // One stretch of time during which a tithi, nakshatra, yoga or karana keeps one value

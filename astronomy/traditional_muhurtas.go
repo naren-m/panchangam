@@ -9,13 +9,70 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// CalculateMuhurtas calculates all 30 muhurtas of the day with their qualities
-func CalculateMuhurtas(loc Location, date time.Time) ([]*MuhurtaInfo, error) {
+// MuhurtasPerHalf is the number of muhurtas in the day (sunrise to sunset)
+// and in the night (sunset to the next sunrise).
+const MuhurtasPerHalf = 15
+
+// AbhijitMuhurtaNumber is the position of Abhijit among the day muhurtas.
+const AbhijitMuhurtaNumber = 8
+
+// muhurtaNames lists the 30 muhurtas: 15 of the day, then 15 of the night.
+//
+// Source: Varahamihira, The Brihat Samhita, translated by N. Chidambaram Iyer
+// (1884), Appendix 9, "Note on the thirty Muhurtas", taken from chapter 99.
+// https://www.wisdomlib.org/hinduism/book/brihat-samhita/d/doc229363.html
+// The names are the presiding deities of the muhurtas, in the order given
+// there. Other texts use other names. Two points differ from the web copy:
+//   - The source calls the 8th muhurta Vidhi. We name it "Abhijit", because the
+//     Abhijit event uses that name.
+//   - The web copy prints number 19 as "Puṣya" and number 23 as "Dhālā". We read
+//     them as Pushan and Dhata; this reading is ours, not the source's.
+var muhurtaNames = [2 * MuhurtasPerHalf]string{
+	"Rudra", "Sarpa", "Mitra", "Pitri", "Vasu", "Vara", "Vishvedeva", "Abhijit",
+	"Brahma", "Indra", "Indragni", "Daitya", "Varuna", "Aryaman", "Bhaga",
+	"Ishvara", "Ajapada", "Ahirbudhnya", "Pushan", "Nasatya", "Yama", "Vahni", "Dhata",
+	"Shashi", "Aditya", "Guru", "Achyuta", "Arka", "Tvashta", "Vayu",
+}
+
+// Muhurta is one of the 30 divisions of the day. Number runs 1-30: 1-15 are
+// the day muhurtas and 16-30 the night muhurtas.
+type Muhurta struct {
+	Number int
+	Name   string
+	Night  bool
+	Start  time.Time
+	End    time.Time
+}
+
+// SplitMuhurtas divides sunrise to sunset into 15 equal muhurtas and sunset to
+// nextSunrise into 15 equal muhurtas. Boundaries are computed from the span
+// start, so consecutive muhurtas share an exact instant.
+func SplitMuhurtas(sunrise, sunset, nextSunrise time.Time) []Muhurta {
+	out := make([]Muhurta, 0, 2*MuhurtasPerHalf)
+	for half, span := range [2][2]time.Time{{sunrise, sunset}, {sunset, nextSunrise}} {
+		length := span[1].Sub(span[0])
+		for i := 0; i < MuhurtasPerHalf; i++ {
+			n := half*MuhurtasPerHalf + i
+			out = append(out, Muhurta{
+				Number: n + 1,
+				Name:   muhurtaNames[n],
+				Night:  half == 1,
+				Start:  span[0].Add(length * time.Duration(i) / MuhurtasPerHalf),
+				End:    span[0].Add(length * time.Duration(i+1) / MuhurtasPerHalf),
+			})
+		}
+	}
+	return out
+}
+
+// CalculateMuhurtas returns the 30 muhurtas of the day starting at sunrise on date.
+func CalculateMuhurtas(loc Location, date time.Time) ([]Muhurta, error) {
 	return CalculateMuhurtasWithContext(context.Background(), loc, date)
 }
 
-// CalculateMuhurtasWithContext calculates all muhurtas with OpenTelemetry tracing
-func CalculateMuhurtasWithContext(ctx context.Context, loc Location, date time.Time) ([]*MuhurtaInfo, error) {
+// CalculateMuhurtasWithContext is CalculateMuhurtas with OpenTelemetry tracing.
+// The night ends at the next day's sunrise.
+func CalculateMuhurtasWithContext(ctx context.Context, loc Location, date time.Time) ([]Muhurta, error) {
 	observer := observability.Observer()
 	ctx, span := observer.CreateSpan(ctx, "CalculateMuhurtas")
 	defer span.End()
@@ -26,85 +83,26 @@ func CalculateMuhurtasWithContext(ctx context.Context, loc Location, date time.T
 		attribute.String("date", date.Format("2006-01-02")),
 	)
 
-	// Get sunrise and sunset times
 	sunTimes, err := CalculateSunTimesWithContext(ctx, loc, date)
 	if err != nil {
 		span.RecordError(err)
 		return nil, err
 	}
+	nextSunTimes, err := CalculateSunTimesWithContext(ctx, loc, date.AddDate(0, 0, 1))
+	if err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
 
-	// Calculate day length and muhurta duration
-	dayLength := sunTimes.Sunset.Sub(sunTimes.Sunrise)
-	muhurtaDuration := dayLength / 30
+	muhurtas := SplitMuhurtas(sunTimes.Sunrise, sunTimes.Sunset, nextSunTimes.Sunrise)
 
 	span.SetAttributes(
-		attribute.Float64("day_length_hours", dayLength.Hours()),
-		attribute.Float64("muhurta_duration_minutes", muhurtaDuration.Minutes()),
+		attribute.Int("total_muhurtas", len(muhurtas)),
+		attribute.Float64("day_muhurta_minutes", muhurtas[0].End.Sub(muhurtas[0].Start).Minutes()),
+		attribute.Float64("night_muhurta_minutes", muhurtas[MuhurtasPerHalf].End.Sub(muhurtas[MuhurtasPerHalf].Start).Minutes()),
 	)
-
-	// Traditional muhurta names (simplified list of 30)
-	muhurtaNames := []string{
-		"Rudra", "Ahi", "Mitra", "Pritas", "Vasu", "Varaha", "Vishve", "Abhijit",
-		"Savitri", "Aditya", "Sadhya", "Ganga", "Brahma", "Yamya", "Vasu", "Varuna",
-		"Aryama", "Bhaga", "Girish", "Dhanvantari", "Ananda", "Rakshasa", "Sarpa", "Shakra",
-		"Indra", "Vayu", "Dhruva", "Vaidhriti", "Ketu", "Shubha",
-	}
-
-	muhurtas := make([]*MuhurtaInfo, 30)
-
-	for i := 0; i < 30; i++ {
-		start := sunTimes.Sunrise.Add(time.Duration(i) * muhurtaDuration)
-		end := sunTimes.Sunrise.Add(time.Duration(i+1) * muhurtaDuration)
-
-		// Determine quality based on traditional knowledge
-		var quality string
-		var recommended []string
-		var avoid []string
-		var auspicious bool
-
-		// Abhijit Muhurta (8th) is the most auspicious
-		if i == 7 {
-			quality = "excellent"
-			auspicious = true
-			recommended = []string{"All activities", "Important ceremonies", "Travel", "Business"}
-			avoid = []string{}
-		} else if i >= 5 && i <= 9 { // Middle of the day muhurtas
-			quality = "good"
-			auspicious = true
-			recommended = []string{"General activities", "Work", "Study"}
-			avoid = []string{}
-		} else if i >= 15 && i <= 20 { // Late afternoon muhurtas
-			quality = "neutral"
-			auspicious = true
-			recommended = []string{"Routine work"}
-			avoid = []string{"Important ceremonies"}
-		} else {
-			quality = "neutral"
-			auspicious = true
-			recommended = []string{"General activities"}
-			avoid = []string{}
-		}
-
-		muhurtas[i] = &MuhurtaInfo{
-			Name: muhurtaNames[i],
-			Period: &TimePeriod{
-				Start:       start,
-				End:         end,
-				Duration:    int(muhurtaDuration.Minutes()),
-				Description: "Muhurta " + muhurtaNames[i],
-				Auspicious:  auspicious,
-			},
-			Quality:     quality,
-			Recommended: recommended,
-			Avoid:       avoid,
-		}
-	}
-
-	span.SetAttributes(attribute.Int("total_muhurtas", len(muhurtas)))
 	span.AddEvent("All muhurtas calculated", trace.WithAttributes(
 		attribute.Int("total_muhurtas", len(muhurtas)),
-		attribute.Float64("muhurta_duration_minutes", muhurtaDuration.Minutes()),
 	))
-
 	return muhurtas, nil
 }

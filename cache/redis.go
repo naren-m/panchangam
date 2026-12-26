@@ -33,7 +33,18 @@ type PanchangamCacheData struct {
 	Events      []Event `json:"events"`
 	// LimbIntervals holds the tithi, nakshatra, yoga and karana intervals of the day.
 	LimbIntervals []LimbInterval `json:"limb_intervals,omitempty"`
-	CachedAt      time.Time      `json:"cached_at"`
+	// Muhurtas holds the 30 muhurtas of the day.
+	Muhurtas []Muhurta `json:"muhurtas,omitempty"`
+	CachedAt time.Time `json:"cached_at"`
+}
+
+// Muhurta is one of the 30 muhurtas of the day.
+type Muhurta struct {
+	Number  int32  `json:"number"`
+	Name    string `json:"name"`
+	IsNight bool   `json:"is_night"`
+	Start   string `json:"start"`
+	End     string `json:"end"`
 }
 
 // LimbInterval is one stretch of time with a single tithi, nakshatra, yoga or karana.

@@ -146,44 +146,36 @@ func calculateGulikaKalam(ctx context.Context, sunrise, sunset time.Time, date t
 	return result
 }
 
-// calculateAbhijitMuhurta calculates Abhijit Muhurta - the most auspicious time of the day
-// Abhijit Muhurta is approximately the 8th muhurta of the day (around midday)
+// calculateAbhijitMuhurta returns Abhijit Muhurta, the 8th of the 15 day
+// muhurtas. Start and end come from the same split as CalculateMuhurtas, so
+// its length follows the day length and there is one source for both.
 func calculateAbhijitMuhurta(ctx context.Context, sunrise, sunset time.Time) *TimePeriod {
 	observer := observability.Observer()
 	_, span := observer.CreateSpan(ctx, "calculateAbhijitMuhurta")
 	defer span.End()
 
-	// Abhijit Muhurta is the 48-minute window centered on local solar noon.
-	dayLength := sunset.Sub(sunrise)
-	duration := 48 * time.Minute
-	solarNoon := sunrise.Add(dayLength / 2)
-	start := solarNoon.Add(-duration / 2)
-	end := solarNoon.Add(duration / 2)
+	// The night half is not needed here, so sunset stands in for the next sunrise.
+	m := SplitMuhurtas(sunrise, sunset, sunset)[AbhijitMuhurtaNumber-1]
+	duration := m.End.Sub(m.Start)
 
 	span.SetAttributes(
-		attribute.Float64("day_length_hours", dayLength.Hours()),
+		attribute.Float64("day_length_hours", sunset.Sub(sunrise).Hours()),
 		attribute.Float64("duration_minutes", duration.Minutes()),
-		attribute.String("solar_noon", solarNoon.Format("15:04:05")),
-	)
-
-	span.SetAttributes(
-		attribute.Bool("abhijit_valid", true),
-		attribute.String("start_time", start.Format("15:04:05")),
-		attribute.String("end_time", end.Format("15:04:05")),
+		attribute.String("start_time", m.Start.Format("15:04:05")),
+		attribute.String("end_time", m.End.Format("15:04:05")),
 	)
 
 	result := &TimePeriod{
-		Start:       start,
-		End:         end,
+		Start:       m.Start,
+		End:         m.End,
 		Duration:    int(duration.Minutes()),
 		Description: "Abhijit Muhurta - Most auspicious period of the day",
 		Auspicious:  true,
 	}
 
 	span.AddEvent("Abhijit Muhurta calculated", trace.WithAttributes(
-		attribute.String("time_period", start.Format("15:04:05")+" - "+end.Format("15:04:05")),
+		attribute.String("time_period", m.Start.Format("15:04:05")+" - "+m.End.Format("15:04:05")),
 		attribute.Int("duration_minutes", result.Duration),
-		attribute.Bool("is_valid", true),
 	))
 
 	return result
