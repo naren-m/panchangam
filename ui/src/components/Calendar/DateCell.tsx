@@ -9,6 +9,7 @@ interface DateCellProps {
   isCurrentMonth: boolean;
   settings: Settings;
   onClick: () => void;
+  birthdayNames?: string[];
 }
 
 export const DateCell: React.FC<DateCellProps> = ({
@@ -16,7 +17,8 @@ export const DateCell: React.FC<DateCellProps> = ({
   data,
   isCurrentMonth,
   settings,
-  onClick
+  onClick,
+  birthdayNames
 }) => {
   const today = isToday(date);
   const hasFestival = data?.festivals && data.festivals.length > 0;
@@ -43,6 +45,16 @@ export const DateCell: React.FC<DateCellProps> = ({
           <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse"></div>
         )}
       </div>
+
+      {birthdayNames && (
+        <div
+          className="mb-1 truncate rounded bg-pink-100 px-1 text-[10px] font-medium text-pink-800"
+          title={`Indian birthday: ${birthdayNames.join(', ')}`}
+          aria-label={`Indian birthday: ${birthdayNames.join(', ')}`}
+        >
+          🎂 {birthdayNames.join(', ')}
+        </div>
+      )}
 
       {/* Panchangam data */}
       {data && isCurrentMonth && (

@@ -15,6 +15,7 @@ describe('ViewSwitcher', () => {
     expect(screen.getByText('Calendar')).toBeInTheDocument();
     expect(screen.getByText('Table')).toBeInTheDocument();
     expect(screen.getByText('Analytics')).toBeInTheDocument();
+    expect(screen.getByText('Birthdays')).toBeInTheDocument();
   });
 
   it('highlights the current view', () => {
