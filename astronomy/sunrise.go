@@ -2,6 +2,7 @@ package astronomy
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"time"
 
@@ -18,6 +19,16 @@ const (
 	DegToRad = math.Pi / 180
 	RadToDeg = 180 / math.Pi
 )
+
+// wrap180 brings an angle in degrees into [-180, 180). The mean longitude and the right ascension
+// are on different ranges, so their difference can be a full turn off, which moves noon by a day.
+func wrap180(deg float64) float64 {
+	d := math.Remainder(deg, 360)
+	if d == 180 {
+		return -180
+	}
+	return d
+}
 
 // Location represents a geographic location with latitude and longitude
 type Location struct {
@@ -39,6 +50,8 @@ func CalculateSunTimes(loc Location, date time.Time) (*SunTimes, error) {
 // CalculateSunTimesWithContext calculates sunrise and sunset times for a given location and date with OpenTelemetry tracing.
 // The returned sunrise and sunset are the ones that fall on the calendar date of date in date.Location(),
 // expressed in UTC. The UTC date that holds them can be the day before or after, so the neighbours are tried.
+// It returns an error when the sun rises and sets but not both on that date, which happens where sunset
+// drifts across local midnight. Polar day and polar night return placeholder times without an error.
 func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.Time) (*SunTimes, error) {
 	// Create span for the entire calculation
 	observer := observability.Observer()
@@ -91,7 +104,10 @@ func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.T
 			attribute.String("final_sunset", found.Sunset.Format("15:04:05")))
 		return found, nil
 	}
-	return result, nil
+	err = fmt.Errorf("no sunrise and sunset on %s in %s at latitude %.4f, longitude %.4f",
+		date.Format("2006-01-02"), date.Location(), loc.Latitude, loc.Longitude)
+	span.RecordError(err)
+	return nil, err
 }
 
 // sunTimesForUTCDate computes sunrise and sunset from 0:00 UTC of the given UTC date.
@@ -136,7 +152,7 @@ func sunTimesForUTCDate(ctx context.Context, span trace.Span, loc Location, date
 	delta := math.Asin(math.Sin(epsilon*DegToRad)*math.Sin(lambda*DegToRad)) * RadToDeg
 
 	// Equation of time (in minutes)
-	EqT := 4 * (L - alpha)
+	EqT := 4 * wrap180(L-alpha)
 
 	solarSpan.SetAttributes(
 		attribute.Float64("solar.mean_longitude", L),
@@ -301,7 +317,7 @@ func solarPositionWithContext(ctx context.Context, jd float64) (float64, float64
 	ra = math.Mod(ra+360, 360)
 
 	// Equation of time (in minutes)
-	eqTime := 4 * (L - ra)
+	eqTime := 4 * wrap180(L-ra)
 
 	// Solar declination
 	decl := math.Asin(math.Sin(23.44*DegToRad) * math.Sin(lambda*DegToRad))
