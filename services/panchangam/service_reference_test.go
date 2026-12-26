@@ -2,6 +2,7 @@ package panchangam
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -137,6 +138,26 @@ func TestHyderabadMoonEventsInResponse(t *testing.T) {
 		events := get("2026-12-25")
 		requirePanchangamClockBetween(t, events, "MOONRISE", "19:15:00", "19:25:00")
 		requirePanchangamClockBetween(t, events, "MOONSET", "07:49:00", "07:59:00")
+	})
+
+	t.Run("moon phase follows the positions", func(t *testing.T) {
+		// Reference: PyEphem (issue #176).
+		for date, want := range map[string]struct {
+			name         string
+			illumination float64
+		}{
+			"2026-07-01": {"Waning Gibbous", 99.0},
+			"2026-12-24": {"Full Moon", 99.9},
+			"2026-12-26": {"Waning Gibbous", 94.1},
+		} {
+			value := panchangamEventValue(get(date), "MOON_PHASE", "Moon Phase: ")
+			head, tail, found := strings.Cut(value, " (")
+			require.True(t, found, "%s: %q", date, value)
+			illumination, err := strconv.ParseFloat(strings.TrimSuffix(tail, "% illuminated)"), 64)
+			require.NoError(t, err)
+			require.Equal(t, want.name, head, date)
+			require.InDelta(t, want.illumination, illumination, 0.5, date)
+		}
 	})
 
 	t.Run("day without moonrise", func(t *testing.T) {
