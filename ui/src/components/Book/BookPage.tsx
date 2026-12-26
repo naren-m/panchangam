@@ -1,0 +1,59 @@
+import React from 'react';
+import { NotCheckedNote } from '../common/NotCheckedNote';
+import { LICENCE_URL, MOON_VERSE, VERSES, WIKISOURCE_URL } from '../../data/suryaSiddhanta';
+import { NumberCodePuzzle } from './NumberCodePuzzle';
+
+const LINK = 'underline text-orange-700';
+
+export const BookPage: React.FC = () => (
+  <section aria-label="Read the book" className="space-y-4 break-words text-gray-800">
+    <div className="rounded-lg bg-white p-4 shadow-lg">
+      <h2 className="text-2xl font-bold text-orange-800">Read the book</h2>
+      <p className="text-sm">
+        The Surya Siddhanta is an old Sanskrit book of astronomy. Here are a few of its verses, with our own English.
+      </p>
+      <p className="mt-2 text-xs text-gray-600">
+        Sanskrit text from{' '}
+        <a href={WIKISOURCE_URL} target="_blank" rel="noreferrer" className={LINK}>Sanskrit Wikisource</a>, shared under{' '}
+        <a href={LICENCE_URL} target="_blank" rel="noreferrer" className={LINK}>CC BY-SA 4.0</a>.
+      </p>
+    </div>
+
+    {VERSES.map(verse => (
+      <article key={verse.id} aria-label={`Verse ${verse.id}`} className="rounded-lg bg-white p-4 shadow-lg">
+        <h3 className="text-lg font-bold text-orange-800">Verse {verse.id}</h3>
+        {!verse.reviewed && <NotCheckedNote />}
+        <p lang="sa" className="mt-2 text-lg">
+          {verse.sanskrit[0]}<br />{verse.sanskrit[1]}
+        </p>
+        {verse.corrections?.map(({ from, to, note }) => (
+          <p key={from} className="text-xs text-gray-600">
+            Corrected: <span lang="sa">{from.trim()}</span>
+            {to ? <> is shown as <span lang="sa">{to}</span></> : ' is left out'}. {note}
+          </p>
+        ))}
+        {verse.numberingNote && <p className="text-xs text-gray-600">{verse.numberingNote}</p>}
+
+        <h4 className="mt-3 font-semibold">Words</h4>
+        <ul className="text-sm">
+          {verse.words.map(([word, means]) => (
+            <li key={word}><span lang="sa" className="font-semibold">{word}</span>: {means}</li>
+          ))}
+        </ul>
+        <h4 className="mt-3 font-semibold">Meaning</h4>
+        <p className="text-sm">{verse.meaning}</p>
+        <h4 className="mt-3 font-semibold">What it computes</h4>
+        <p className="text-sm">{verse.computes}</p>
+
+        {verse.id === MOON_VERSE.id && <NumberCodePuzzle />}
+
+        <p className="mt-3 text-xs text-gray-600">
+          Source:{' '}
+          <a href={verse.source.url} target="_blank" rel="noreferrer" className={LINK}>
+            Wikisource, revision {verse.source.revision}
+          </a>
+        </p>
+      </article>
+    ))}
+  </section>
+);

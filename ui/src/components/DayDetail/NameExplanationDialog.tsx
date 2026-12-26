@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { NotCheckedNote } from '../common/NotCheckedNote';
 import { ORIGIN_NOT_CERTAIN, type NakshatraExplanation, type NameExplanation } from '../../data/nameExplanations';
 
 export interface ExplanationContent {
@@ -72,11 +73,7 @@ const ExplanationDialog: React.FC<DialogProps> = ({ entry, why, onClose }) => {
           </button>
         </div>
 
-        {!entry.reviewed && (
-          <p role="note" className="mt-2 rounded bg-yellow-50 border border-yellow-300 px-2 py-1 text-xs text-yellow-900">
-            Not checked yet: nobody who knows Sanskrit has checked this page.
-          </p>
-        )}
+        {!entry.reviewed && <NotCheckedNote />}
 
         <section className="mt-3">
           <h3 className="font-semibold">What does the word mean?</h3>
