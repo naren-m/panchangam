@@ -3,6 +3,7 @@ import { NotCheckedNote } from '../common/NotCheckedNote';
 import { LICENCE_URL, MOON_VERSE, VERSES, WIKISOURCE_URL } from '../../data/suryaSiddhanta';
 import { NumberCodePuzzle } from './NumberCodePuzzle';
 import { MoonCompare } from './MoonCompare';
+import { BookChapters } from './BookChapters';
 import type { Settings } from '../../types/panchangam';
 
 const LINK = 'underline text-orange-700';
@@ -12,14 +13,17 @@ export const BookPage: React.FC<{ settings: Settings }> = ({ settings }) => (
     <div className="rounded-lg bg-white p-4 shadow-lg">
       <h2 className="text-2xl font-bold text-orange-800">Read the book</h2>
       <p className="text-sm">
-        The Surya Siddhanta is an old Sanskrit book of astronomy. Here are a few of its verses, with our own English.
+        The Surya Siddhanta is an old Sanskrit book of astronomy. All 14 chapters are here in Sanskrit, and a few verses have our own English.
       </p>
       <p className="mt-2 text-xs text-gray-600">
         Sanskrit text from{' '}
         <a href={WIKISOURCE_URL} target="_blank" rel="noreferrer" className={LINK}>Sanskrit Wikisource</a>, shared under{' '}
         <a href={LICENCE_URL} target="_blank" rel="noreferrer" className={LINK}>CC BY-SA 4.0</a>.
+        The text is one copy, not a critical edition, and it has typing errors.
       </p>
     </div>
+
+    <BookChapters />
 
     <MoonCompare settings={settings} />
 

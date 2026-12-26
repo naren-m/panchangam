@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:book": "node scripts/build-surya-siddhanta.ts",
     "build:dev": "vite build --mode development",
     "format": "eslint . --fix",
     "format:check": "eslint .",

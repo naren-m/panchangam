@@ -1,4 +1,4 @@
-import { useState, useMemo, Suspense, lazy } from 'react';
+import { useState, useEffect, useMemo, Suspense, lazy } from 'react';
 import { CalendarDisplayManager } from './components/Calendar/CalendarDisplayManager';
 import { MonthNavigation } from './components/Calendar/MonthNavigation';
 import { ViewSwitcher, ViewMode } from './components/ViewSwitcher/ViewSwitcher';
@@ -26,7 +26,17 @@ function App() {
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [showLocationSelector, setShowLocationSelector] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [currentView, setCurrentView] = useState<ViewMode>('calendar');
+  // A link to a verse (#book-12-53) opens the book.
+  const [currentView, setCurrentView] = useState<ViewMode>(
+    () => window.location.hash.startsWith('#book-') ? 'book' : 'calendar'
+  );
+  useEffect(() => {
+    const follow = () => {
+      if (window.location.hash.startsWith('#book-')) setCurrentView('book');
+    };
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
   const [settingsState, setSettingsState] = useState<Settings>({
     calculation_method: 'Drik',
     locale: 'en',
