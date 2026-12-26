@@ -175,7 +175,7 @@ func TestIndianBirthdayLeavesNoBirthDataInLogsOrTraces(t *testing.T) {
 		assert.NotContains(t, span.Name, "2016")
 		for _, a := range span.Attributes {
 			for _, s := range secrets {
-				assert.NotContains(t, a.Value.Emit(), s)
+				assert.NotContains(t, a.Value.String(), s)
 			}
 		}
 	}
