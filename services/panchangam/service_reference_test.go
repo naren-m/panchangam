@@ -160,6 +160,18 @@ func TestHyderabadMoonEventsInResponse(t *testing.T) {
 		}
 	})
 
+	t.Run("festival lines", func(t *testing.T) {
+		resp, err := server.Get(context.Background(), &ppb.GetPanchangamRequest{
+			Date: "2027-03-22", Latitude: 37.4323, Longitude: -121.8996, Timezone: "America/Los_Angeles",
+		})
+		require.NoError(t, err)
+		festivals := resp.PanchangamData.GetFestivals()
+		require.Len(t, festivals, 1)
+		require.Equal(t, "Holi", festivals[0].Name)
+		require.Equal(t, "The spring festival of colors.", festivals[0].What)
+		require.Equal(t, "It is the day after the evening when the Moon of Phalguna is full.", festivals[0].How)
+	})
+
 	t.Run("day without moonrise", func(t *testing.T) {
 		// 2026-01-10 at Hyderabad has a moonset but no moonrise (found by scanning in
 		// TestLunarTimesDayWithoutMoonrise).

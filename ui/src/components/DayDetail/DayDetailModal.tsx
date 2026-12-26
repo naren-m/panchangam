@@ -7,6 +7,7 @@ import { MuhurtaTimeline } from './MuhurtaTimeline';
 import { EventsList } from './EventsList';
 import { LunarTimings } from './LunarTimings';
 import { TraditionalPeriods } from './TraditionalPeriods';
+import { NotCheckedNote } from '../common/NotCheckedNote';
 import { ErrorMessage } from '../common/Error/ErrorMessage';
 import { SkeletonDayDetail } from '../common/Loading/SkeletonDayDetail';
 
@@ -38,6 +39,10 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
       day: 'numeric'
     });
   };
+
+  // Festivals are shown at the top, so no list below repeats them or gives them a time.
+  const events = data?.events.filter(e => e.event_type !== 'FESTIVAL') ?? [];
+  const festivalInfo = new Map(data?.festival_info?.map(f => [f.name, f]));
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
@@ -87,6 +92,35 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
           {/* Content when data is available */}
           {!isLoading && !error && data && (
             <div className="space-y-6">
+              {/* Festivals */}
+              {data.festivals && data.festivals.length > 0 && (
+                <div className="bg-red-50 rounded-lg p-4 break-words">
+                  <h3 className="text-lg font-semibold text-red-800 mb-3">
+                    Festivals & Observances
+                  </h3>
+                  <div className="space-y-3">
+                    {data.festivals.map((festival, index) => {
+                      const info = festivalInfo.get(festival);
+                      return (
+                        <div key={index}>
+                          <h4 className="text-red-800 font-semibold">{festival}</h4>
+                          {info && (
+                            <>
+                              <p className="text-sm text-gray-800">{info.what}</p>
+                              <p className="text-sm text-gray-800">{info.how}</p>
+                            </>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-3 text-sm text-red-700">
+                    Families and regions can keep a different day.
+                  </p>
+                  {festivalInfo.size > 0 && <NotCheckedNote />}
+                </div>
+              )}
+
               {/* Five Angas */}
               <FiveAngas data={data} settings={settings} />
 
@@ -97,39 +131,19 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
               <LunarTimings data={data} settings={settings} />
 
               {/* Traditional Time Periods */}
-              <TraditionalPeriods events={data.events} settings={settings} />
+              <TraditionalPeriods events={events} settings={settings} />
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Left Column */}
                 <div className="space-y-6 min-w-0">
-                  {/* Festivals */}
-                  {data.festivals && data.festivals.length > 0 && (
-                    <div className="bg-red-50 rounded-lg p-4">
-                      <h3 className="text-lg font-semibold text-red-800 mb-3">
-                        Festivals & Observances
-                      </h3>
-                      <div className="space-y-2">
-                        {data.festivals.map((festival, index) => (
-                          <div key={index} className="flex items-center space-x-2">
-                            <div className="w-2 h-2 bg-red-500 rounded-full"></div>
-                            <span className="text-red-700 font-medium">{festival}</span>
-                          </div>
-                        ))}
-                      </div>
-                      <p className="mt-3 text-sm text-red-700">
-                        Families and regions can keep a different day.
-                      </p>
-                    </div>
-                  )}
-
                   {/* Muhurta Timeline */}
-                  <MuhurtaTimeline events={data.events} settings={settings} muhurtas={data.muhurtas} date={data.date} timezone={data.timezone} />
+                  <MuhurtaTimeline events={events} settings={settings} muhurtas={data.muhurtas} date={data.date} timezone={data.timezone} />
                 </div>
 
                 {/* Right Column */}
                 <div className="space-y-6 min-w-0">
                   {/* Events List */}
-                  <EventsList events={data.events} settings={settings} hasLimbIntervals={!!data.limb_intervals?.length} />
+                  <EventsList events={events} settings={settings} hasLimbIntervals={!!data.limb_intervals?.length} />
                 </div>
               </div>
             </div>

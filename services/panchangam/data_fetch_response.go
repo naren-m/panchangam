@@ -50,7 +50,17 @@ func buildPanchangamData(
 		IsDst:          requestTime.timezoneInfo.IsDST,
 		LimbIntervals:  buildLimbIntervals(requestTime.timezoneLocation, limbIntervals),
 		Muhurtas:       buildMuhurtas(requestTime.timezoneLocation, muhurtas),
+		Festivals:      buildFestivals(optionalData.festivals),
 	}
+}
+
+// buildFestivals returns the two lines for each main festival among names.
+func buildFestivals(names []string) []*ppb.FestivalInfo {
+	var out []*ppb.FestivalInfo
+	for _, f := range astronomy.GetFestivalInfo(names) {
+		out = append(out, &ppb.FestivalInfo{Name: f.Name, What: f.What, How: f.How})
+	}
+	return out
 }
 
 // buildMuhurtas converts the 30 muhurtas to proto, with RFC 3339 times in the

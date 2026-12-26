@@ -238,12 +238,38 @@ describe('DayDetailModal with events as the API sends them', () => {
   const modal = (data: PanchangamData) =>
     render(<DayDetailModal date={new Date(2025, 0, 13)} data={data} settings={settings} onClose={() => {}} />);
 
+  const holi = {
+    name: 'Holi',
+    what: 'The spring festival of colors.',
+    how: 'It is the day after the evening when the Moon of Phalguna is full.',
+  };
+
   it.each([
-    ['with limb_intervals', base, false],
-    ['without limb_intervals', noIntervals, true],
-  ])('opens and lists the right rows %s', (_n, data, limbRowsStay) => {
-    const { container } = modal({ ...data, events: apiEvents, festivals: ['Ugadi'] });
-    expect(screen.getByText('Families and regions can keep a different day.')).toBeInTheDocument();
+    ['with limb_intervals', base, false, ['Ugadi'], []],
+    ['without limb_intervals', noIntervals, true, ['Ugadi'], []],
+    ['on Holi', { ...base, date: '2027-03-22' }, false, ['Holi', 'Phalguna Purnima'], [holi]],
+    ['with no festival', base, false, [], []],
+  ])('opens and lists the right rows %s', (_n, data, limbRowsStay, festivals, festival_info) => {
+    const sent = [
+      ...apiEvents,
+      ...festivals.map(f => ({ name: `Festival: ${f}`, time: '00:00:00', event_type: 'FESTIVAL' as const, quality: 'auspicious' as const })),
+    ];
+    const { container } = modal({ ...data, events: sent, festivals, festival_info });
+    // Each festival is shown once, above the five angas, and not as a timed event.
+    const angas = screen.getByText('Vara');
+    for (const name of festivals) {
+      const heading = screen.getByRole('heading', { name });
+      expect(screen.getAllByText(name)).toHaveLength(1);
+      expect(heading.compareDocumentPosition(angas) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    for (const { what, how } of festival_info) {
+      expect(screen.getByText(what)).toBeInTheDocument();
+      expect(screen.getByText(how)).toBeInTheDocument();
+    }
+    expect(screen.queryByText(/Festival: /)).toBeNull();
+    expect(screen.queryAllByText('Families and regions can keep a different day.')).toHaveLength(festivals.length ? 1 : 0);
+    expect(screen.queryAllByText(/^Not checked yet/)).toHaveLength(festival_info.length ? 1 : 0);
+    expect(screen.queryAllByText('Festivals & Observances')).toHaveLength(festivals.length ? 1 : 0);
     expect(screen.getByText('Daily Events & Timings')).toBeInTheDocument();
     expect(screen.getByText('7:20 AM')).toBeInTheDocument();
     for (const name of ['Tithi: Purnima', 'Nakshatra: Shatabhisha', 'Yoga: Siddhi', 'Karana: Bava']) {
