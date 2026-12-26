@@ -329,7 +329,7 @@ func TestLunarTimesSwissEphemerisReference(t *testing.T) {
 			c := cities[r.city]
 			zone, err := time.LoadLocation(c.tz)
 			if err != nil {
-				t.Skipf("tzdata unavailable: %v", err)
+				t.Fatalf("load %s: %v", c.tz, err)
 			}
 			day, _ := time.ParseInLocation("2006-01-02", r.date, zone)
 			lt, err := CalculateLunarTimes(c.loc, day)
