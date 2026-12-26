@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -178,4 +179,18 @@ func TestIndianBirthdayLeavesNoBirthDataInLogsOrTraces(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestIndianBirthdayDoesNotLeakGoroutines(t *testing.T) {
+	fixBirthdayClock(t)
+	body := strings.Replace(birthdayBody, "%YEARS%", "1", 1)
+	require.Equal(t, http.StatusOK, postBirthday(body).Code) // warm up lazy global goroutines
+
+	before := runtime.NumGoroutine()
+	for i := 0; i < 10; i++ {
+		require.Equal(t, http.StatusOK, postBirthday(body).Code)
+	}
+	// Closed caches stop their cleanup goroutine asynchronously, so allow a moment.
+	assert.Eventually(t, func() bool { return runtime.NumGoroutine() <= before+2 }, 2*time.Second, 20*time.Millisecond,
+		"goroutines grew from %d to %d after 10 requests", before, runtime.NumGoroutine())
 }

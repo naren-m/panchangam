@@ -169,8 +169,11 @@ func (g *GatewayServer) handleIndianBirthday() http.HandlerFunc {
 			return
 		}
 
-		// A manager owned by this request: its position cache is dropped with it, and nothing is shared.
-		manager := ephemeris.NewManager(ephemeris.NewSwissProvider(), nil, ephemeris.NewMemoryCache(2000, time.Hour))
+		// The cache belongs to this request and is closed when it ends: Close stops its cleanup goroutine
+		// and drops its entries, so no birth-derived Julian day outlives the request.
+		cache := ephemeris.NewMemoryCache(2000, time.Hour)
+		defer func() { _ = cache.Close() }()
+		manager := ephemeris.NewManager(ephemeris.NewSwissProvider(), nil, cache)
 		result, err := astronomy.NewBirthdayCalculator(manager).FindIndianBirthdays(r.Context(), astronomy.BirthdayRequest{
 			BirthDate:   birthDate,
 			BirthClock:  clock,
