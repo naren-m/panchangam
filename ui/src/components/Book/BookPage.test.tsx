@@ -36,6 +36,7 @@ const dayWith = (gap: number, changes: TithiChange[] | null): DaySky => ({
   sunrise: '2020-08-28T00:00:00Z',
   nextSunrise: '2020-08-29T00:00:00Z',
   snapshots: [0, 6, 12].map((moved, i) => ({
+    local_sidereal_time: 0,
     timestamp: ['2020-08-28T00:00:00Z', '2020-08-28T12:00:00Z', '2020-08-29T00:00:00Z'][i],
     ayanamsa: { name: 'Lahiri', degrees: 24 },
     bodies: [

@@ -12,6 +12,7 @@ const snapshot = (rows: Row[], lagna: number): SkySnapshot => {
   const find = (id: string) => position(rows.find(r => r[0] === id)!);
   return {
     timestamp: '',
+    local_sidereal_time: 0,
     ayanamsa: { name: 'Lahiri', degrees: 0 },
     bodies: rows.filter(r => r[0] !== 'rahu' && r[0] !== 'ketu').map(r => ({
       id: r[0], ...position(r),
