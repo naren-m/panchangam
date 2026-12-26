@@ -90,6 +90,8 @@ describe('Read the book page', () => {
     expect(within(page).getByRole('link', { name: 'Sanskrit Wikisource' })).toBeInTheDocument();
     expect(within(within(page).getByRole('article', { name: 'Verse 12.53' })).getByText(/Corrected:/))
       .toHaveTextContent('क्वोर्धवं is shown as क्वोर्ध्वं');
+    expect(within(page).getByRole('article', { name: 'Verse 3.09' }))
+      .toHaveTextContent('drifts steadily one way, by about 50.3″ a year');
 
     const puzzle = within(page).getByRole('region', { name: 'Number code puzzle' });
     const words = within(within(puzzle).getByRole('list', { name: 'Number words' })).getAllByRole('listitem');
@@ -152,6 +154,7 @@ describe('Read the book page', () => {
     expect(document.getElementById('book-12-53')).toHaveTextContent('क्वोर्धवं');
     expect(document.getElementById('book-12-53')).toHaveTextContent('people think their own place is on top');
     expect(document.getElementById('book-12-52')).toHaveTextContent('No meaning yet');
+    expect(document.getElementById('book-12-32')).toHaveTextContent('centre of everything is the old view');
 
     fireEvent.click(verses.getByRole('button', { name: '13. Building the model' }));
     expect(verses.getAllByRole('link')).toHaveLength(25);

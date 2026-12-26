@@ -54,6 +54,7 @@ const VerseList: React.FC<{ verses: BookVerse[]; onPick: (target: Target) => voi
           ))}
           {numberingNote && <p className="text-xs text-gray-600">{numberingNote}</p>}
           <p className="text-sm">{known ? known.meaning : 'No meaning yet'}</p>
+          {known?.modernNote && <p className="text-sm text-gray-600">Note: {known.modernNote}</p>}
           {known && !known.reviewed && <NotCheckedNote />}
         </li>
       );
