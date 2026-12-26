@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { NorthIndianChart, SouthIndianChart } from './BoxCharts';
 import { useDaySky, type DaySky } from '../../hooks/useDaySky';
 import { useSelectedTime } from '../../hooks/useSelectedTime';
@@ -61,7 +61,8 @@ const DayChart: React.FC<{ day: DaySky; date: string; settings: Settings }> = ({
   const effective = timeMs !== null && inDay(timeMs) ? timeMs : inDay(Date.now()) ? Date.now() : times(0);
   const index = snapshotIndexAt(snapshots, effective);
   const snapshot = snapshots[index];
-  useEffect(() => {
+  // A layout effect runs before any input can arrive, so this never overwrites what the person just chose.
+  useLayoutEffect(() => {
     if (timeMs !== times(index)) setTimeMs(times(index));
   });
 

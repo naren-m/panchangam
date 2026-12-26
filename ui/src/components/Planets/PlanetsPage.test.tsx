@@ -75,6 +75,30 @@ const open = async () => {
 const box = (name: string | RegExp) => within(screen.getByRole('group', { name }));
 
 describe('PlanetsPage', () => {
+  // The key arrives in the same tick the slider appears, before React has run its deferred effects.
+  it('keeps a key pressed as soon as the slider appears', async () => {
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const before = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const { container } = render(<SelectedTimeProvider><PlanetsPage settings={settings} /></SelectedTimeProvider>);
+      const slider = await new Promise<HTMLInputElement>(resolve => {
+        const observer = new MutationObserver(() => {
+          const found = container.querySelector<HTMLInputElement>('input[type="range"]');
+          if (!found) return;
+          observer.disconnect();
+          found.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+          resolve(found);
+        });
+        observer.observe(container, { childList: true, subtree: true });
+      });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(slider.value).toBe('1');
+    } finally {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = before;
+    }
+  });
+
   it('moves the Moon at the API boundary by keys and dragging, with one request', async () => {
     const { slider } = await open();
     const url = new URL(fetchMock.mock.calls[0][0]);
