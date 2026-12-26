@@ -130,13 +130,15 @@ describe('Birthdays', () => {
       expect(init.method).toBe('POST');
       expect(init.body).not.toContain('Lakshmi');
       expect(init.body).not.toContain('Vijayawada');
-      expect(JSON.parse(init.body)).toEqual({
+      const { from, ...body } = JSON.parse(init.body);
+      // The calendar asks for its year; the Birthdays page sends no from.
+      expect(body).toEqual({
         birth_date: '1990-08-07',
         birth_time: '04:35',
         timezone: 'Asia/Kolkata',
         birth_place: { lat: 16.5062, lng: 80.648 },
         residence: { lat: 37.4323, lng: -121.9066, timezone: 'America/Los_Angeles' },
-        years: 5,
+        years: from ? 2 : 5,
       });
     }
     fillPerson('Ravi');
@@ -253,6 +255,34 @@ describe('Birthdays', () => {
     expect(mark.parentElement).toHaveTextContent(/^15/);
     fireEvent.click(screen.getByRole('button', { name: 'Next month' }));
     await waitFor(() => expect(screen.queryByLabelText('Indian birthday: Lakshmi')).not.toBeInTheDocument());
+  });
+
+  const sentBodies = () => fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+
+  it('marks a past month, asking once from the start of the visible year', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2027, 9, 10) });
+    fetchMock.mockImplementation(async () => new Response(
+      JSON.stringify({ ...answer(), birthdays: [{ date: '2027-08-18' }, { date: '2028-08-06' }] }), { status: 200 }));
+    seed();
+    render(<App />);
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Previous month' }));
+
+    expect((await screen.findByLabelText('Indian birthday: Lakshmi')).parentElement).toHaveTextContent(/^18/);
+    expect(sentBodies()).toEqual([expect.objectContaining({ from: '2027-01-01', years: 2 })]);
+  });
+
+  it('asks from today on the Birthdays page, for the next birthday and four more', async () => {
+    seed();
+    await openBirthdays();
+    expect(await screen.findByText(/Next Indian birthday/)).toBeInTheDocument();
+
+    expect(within(screen.getByRole('list', { name: 'Later birthdays' })).getAllByRole('listitem')).toHaveLength(4);
+    // The first request is the calendar's, made before the view changed.
+    const page = sentBodies().filter(body => !('from' in body));
+    expect(page).toEqual([expect.objectContaining({ years: 5 })]);
   });
 
   it('imports a valid export', async () => {

@@ -42,8 +42,20 @@ func TestHandleIndianBirthday(t *testing.T) {
 	fixBirthdayClock(t)
 	withYears := func(y string) string { return strings.Replace(birthdayBody, "%YEARS%", y, 1) }
 
+	withFrom := func(from, years string) string {
+		return strings.Replace(withYears(years), `{`, `{"from":`+from+`,`, 1)
+	}
+	// Born in Hyderabad, living in San Francisco.
+	inSF := func(body string) string {
+		return strings.Replace(body, `"residence":{"lat":17.385,"lng":78.4867,"timezone":"Asia/Kolkata"}`,
+			`"residence":{"lat":37.7749,"lng":-122.4194,"timezone":"America/Los_Angeles"}`, 1)
+	}
+	sfDates := []string{"2027-08-18", "2028-08-06", "2029-08-25", "2030-08-14", "2031-08-04"}
+
 	cases := []struct {
 		name         string
+		now          time.Time // clock for this case; zero keeps the fixed one
+		wantAfter    string    // every returned date is later than this
 		method       string
 		query        string
 		body         string
@@ -58,6 +70,25 @@ func TestHandleIndianBirthday(t *testing.T) {
 		{name: "five years by default", body: strings.Replace(withYears("5"), `,"years":5`, "", 1),
 			wantStatus: 200, wantDates: []string{"2027-08-19", "2028-08-07", "2029-08-26", "2030-08-15", "2031-08-04"},
 			wantRule: "tithi_at_sunrise"},
+		{name: "empty from is the same as none", body: withFrom(`""`, "5"),
+			wantStatus: 200, wantDates: []string{"2027-08-19", "2028-08-07", "2029-08-26", "2030-08-15", "2031-08-04"},
+			wantRule: "tithi_at_sunrise"},
+		{name: "from a set day, clock before it", body: inSF(withFrom(`"2027-01-01"`, "5")),
+			now: time.Date(2020, 3, 1, 0, 0, 0, 0, time.UTC), wantStatus: 200, wantDates: sfDates, wantRule: "tithi_at_sunrise"},
+		{name: "from a set day, clock after it", body: inSF(withFrom(`"2027-01-01"`, "5")),
+			now: time.Date(2040, 11, 30, 0, 0, 0, 0, time.UTC), wantStatus: 200, wantDates: sfDates, wantRule: "tithi_at_sunrise"},
+		{name: "from before the birth date", body: withFrom(`"2015-01-01"`, "3"), wantStatus: 200, wantAfter: "2016-08-20"},
+		{name: "from on the birth date", body: withFrom(`"2016-08-20"`, "3"), wantStatus: 200, wantAfter: "2016-08-20"},
+		{name: "from in the wrong format", body: withFrom(`"03/04/2027"`, "1"),
+			wantStatus: 400, wantParam: "from", secrets: []string{"03/04/2027"}},
+		{name: "from is an impossible date", body: withFrom(`"2027-02-30"`, "1"),
+			wantStatus: 400, wantParam: "from", secrets: []string{"2027-02-30"}},
+		{name: "from is not a string", body: withFrom(`20270304`, "1"),
+			wantStatus: 400, wantParam: "from", secrets: []string{"20270304"}},
+		{name: "from before 1900", body: withFrom(`"1899-12-31"`, "1"),
+			wantStatus: 400, wantParam: "from", secrets: []string{"1899-12-31"}},
+		{name: "from over a century ahead", body: withFrom(`"2127-01-01"`, "1"),
+			wantStatus: 400, wantParam: "from", secrets: []string{"2127-01-01"}},
 		{name: "twenty years under two seconds", body: withYears("20"), wantStatus: 200, maxDuration: 2 * time.Second},
 		{name: "unknown birth time warns",
 			body:       `{"birth_date":"2016-08-20","timezone":"Asia/Kolkata","birth_place":{"lat":17.385,"lng":78.4867},"residence":{"lat":17.385,"lng":78.4867,"timezone":"Asia/Kolkata"},"years":1}`,
@@ -91,6 +122,11 @@ func TestHandleIndianBirthday(t *testing.T) {
 
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if !c.now.IsZero() {
+				fixed := birthdayNow
+				birthdayNow = func() time.Time { return c.now }
+				defer func() { birthdayNow = fixed }()
+			}
 			method := c.method
 			if method == "" {
 				method = http.MethodPost
@@ -120,6 +156,12 @@ func TestHandleIndianBirthday(t *testing.T) {
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 			assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 			assert.Len(t, resp.Warnings, c.wantWarnings)
+			if c.wantAfter != "" {
+				require.NotEmpty(t, resp.Birthdays)
+				for _, b := range resp.Birthdays {
+					assert.Greater(t, b.Date, c.wantAfter)
+				}
+			}
 			if c.wantDates != nil {
 				var got []string
 				for _, b := range resp.Birthdays {
@@ -168,7 +210,7 @@ func TestIndianBirthdayLeavesNoBirthDataInLogsOrTraces(t *testing.T) {
 	require.Len(t, exporter.GetSpans(), 1)
 	exporter.Reset()
 
-	body := strings.Replace(birthdayBody, "%YEARS%", "3", 1)
+	body := strings.Replace(strings.Replace(birthdayBody, "%YEARS%", "3", 1), `{`, `{"from":"2027-03-05",`, 1)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/indian-birthday", strings.NewReader(body))
 	w := httptest.NewRecorder()
 	// Same chain as production, so the logging middleware runs too.
@@ -181,7 +223,7 @@ func TestIndianBirthdayLeavesNoBirthDataInLogsOrTraces(t *testing.T) {
 	loggingMiddleware((&GatewayServer{}).handleIndianBirthday()).ServeHTTP(qw, qreq)
 	require.Equal(t, http.StatusBadRequest, qw.Code)
 
-	secrets := []string{"1999-01-02", "2016-08-20", "10:30", "17.385", "78.4867", "Asia/Kolkata"}
+	secrets := []string{"1999-01-02", "2016-08-20", "10:30", "17.385", "78.4867", "Asia/Kolkata", "2027-03-05"}
 	assert.Contains(t, logs.String(), "HTTP request", "the request log line must exist for this check to mean anything")
 	for _, s := range secrets {
 		assert.NotContains(t, logs.String(), s)

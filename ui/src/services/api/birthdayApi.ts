@@ -16,7 +16,8 @@ export interface IndianBirthdayResult {
   warnings: string[];
 }
 
-export function buildBirthdayRequest(person: SavedPerson, residence: Location, years: number) {
+/** Without `from` (YYYY-MM-DD) the server starts at today. */
+export function buildBirthdayRequest(person: SavedPerson, residence: Location, years: number, from?: string) {
   return {
     birth_date: person.birthDate,
     ...(person.birthTime ? { birth_time: person.birthTime } : {}),
@@ -24,6 +25,7 @@ export function buildBirthdayRequest(person: SavedPerson, residence: Location, y
     birth_place: { lat: person.place.latitude, lng: person.place.longitude },
     residence: { lat: residence.latitude, lng: residence.longitude, timezone: residence.timezone },
     years,
+    ...(from ? { from } : {}),
   };
 }
 

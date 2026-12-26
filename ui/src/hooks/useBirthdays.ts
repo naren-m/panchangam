@@ -30,11 +30,11 @@ export interface BirthdayLookup {
 }
 
 /** Looks up each person's birthdays, asking the server once per distinct request. */
-export function useBirthdayResults(people: SavedPerson[], residence: Location, years: number) {
+export function useBirthdayResults(people: SavedPerson[], residence: Location, years: number, from?: string) {
   const [answers, setAnswers] = useState<Record<string, BirthdayLookup>>({});
   const [attempt, setAttempt] = useState(0);
   const requested = useRef(new Set<string>());
-  const bodies = people.map(person => JSON.stringify(buildBirthdayRequest(person, residence, years)));
+  const bodies = people.map(person => JSON.stringify(buildBirthdayRequest(person, residence, years, from)));
   const signature = bodies.join('\n');
 
   useEffect(() => {

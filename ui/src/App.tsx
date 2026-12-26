@@ -107,14 +107,14 @@ function App() {
     retry,
   });
 
-  // Birthday marks for the calendar. The API returns birthdays from today on, so ask far enough
-  // ahead to cover the visible month (the server allows 20 years).
+  // Birthday marks for the calendar, past months included: ask from the start of the visible year.
+  // Two birthdays cover it, as one year can hold one early in January and another late in December.
   const savedBirthdays = useSavedBirthdays();
-  const birthdayYears = Math.min(20, Math.max(5, year - new Date().getFullYear() + 2));
   const birthdayMarks = useBirthdayResults(
     currentView === 'calendar' ? savedBirthdays.people : [],
     settings.location,
-    birthdayYears
+    2,
+    `${year}-01-01`
   );
   const birthdayNames: Record<string, string[]> = {};
   if (currentView === 'calendar') {
