@@ -15,7 +15,6 @@ import { SelectedTimeProvider } from './hooks/useSelectedTime';
 const DayDetailModal = lazy(() => import('./components/DayDetail/DayDetailModal').then(module => ({ default: module.DayDetailModal })));
 const LocationSelector = lazy(() => import('./components/LocationPicker/LocationSelector').then(module => ({ default: module.LocationSelector })));
 const SettingsPanel = lazy(() => import('./components/Settings/SettingsPanel').then(module => ({ default: module.SettingsPanel })));
-const SkyVisualizationContainer = lazy(() => import('./components/SkyVisualization/SkyVisualizationContainer').then(module => ({ default: module.SkyVisualizationContainer })));
 const TableView = lazy(() => import('./components/TableView/TableView').then(module => ({ default: module.TableView })));
 const GraphView = lazy(() => import('./components/GraphView/GraphView').then(module => ({ default: module.GraphView })));
 const BirthdaysPage = lazy(() => import('./components/Birthdays/BirthdaysPage').then(module => ({ default: module.BirthdaysPage })));
@@ -27,7 +26,6 @@ function App() {
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [showLocationSelector, setShowLocationSelector] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [showSkyVisualization, setShowSkyVisualization] = useState(false);
   const [currentView, setCurrentView] = useState<ViewMode>('calendar');
   const [settingsState, setSettingsState] = useState<Settings>({
     calculation_method: 'Drik',
@@ -162,7 +160,7 @@ function App() {
           onToday={handleToday}
           onLocationClick={() => setShowLocationSelector(true)}
           onSettingsClick={() => setShowSettings(true)}
-          onSkyViewClick={() => setShowSkyVisualization(true)}
+          onSkyViewClick={() => setCurrentView('planets')}
         />
 
         {/* View Switcher */}
@@ -303,27 +301,6 @@ function App() {
             onSettingsChange={setSettingsState}
             onClose={() => setShowSettings(false)}
           />
-        )}
-
-        {showSkyVisualization && (
-          <div className="fixed inset-0 z-50 bg-black bg-opacity-90 flex items-center justify-center">
-            <div className="relative w-full h-full max-w-7xl max-h-full p-4">
-              <button
-                onClick={() => setShowSkyVisualization(false)}
-                className="absolute top-6 right-6 z-10 bg-gray-800 bg-opacity-90 text-white rounded-full p-2 hover:bg-gray-700 transition-colors"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-              <SkyVisualizationContainer
-                latitude={settings.location.latitude}
-                longitude={settings.location.longitude}
-                date={currentDate}
-                className="w-full h-full rounded-lg overflow-hidden"
-              />
-            </div>
-          </div>
         )}
       </Suspense>
       </div>

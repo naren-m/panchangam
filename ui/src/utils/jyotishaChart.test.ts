@@ -12,7 +12,11 @@ const snapshot = (rows: Row[], lagna: number): SkySnapshot => {
   const find = (id: string) => position(rows.find(r => r[0] === id)!);
   return {
     timestamp: '',
-    bodies: rows.filter(r => r[0] !== 'rahu' && r[0] !== 'ketu').map(r => ({ id: r[0], ...position(r) })),
+    ayanamsa: { name: 'Lahiri', degrees: 0 },
+    bodies: rows.filter(r => r[0] !== 'rahu' && r[0] !== 'ketu').map(r => ({
+      id: r[0], ...position(r),
+      ecliptic_coords: { longitude: r[1], latitude: 0 }, horizontal_coords: { azimuth: 0, altitude: 0 }, is_visible: false,
+    })),
     nodes: { rahu: find('rahu'), ketu: find('ketu') },
     lagna: { sidereal_longitude: 0, sign: lagna },
   };
