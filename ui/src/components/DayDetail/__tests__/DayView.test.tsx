@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { FiveAngas } from '../FiveAngas';
 import { DayBar } from '../DayBar';
 import { MuhurtaTimeline } from '../MuhurtaTimeline';
@@ -106,26 +107,50 @@ describe('FiveAngas change times', () => {
     // 05:00 UTC is 10:30 in Kolkata, inside the second tithi.
     render(<FiveAngas data={base} settings={settings} now={new Date('2025-01-13T05:00:00Z')} />);
     expect(screen.getAllByText(/^Now:/)[0]).toHaveTextContent('Now: Krishna Pratipada');
-    const current = within(screen.getByRole('list', { name: 'Tithi changes' })).getByText(/\(current\)/);
-    expect(current).toHaveAttribute('aria-current', 'true');
-    expect(current).toHaveTextContent('Krishna Pratipada until 6:30 AM tomorrow');
-    // Nakshatra, yoga and karana are current too: four lines in all, each marked.
-    const all = screen.getAllByText(/\(current\)/);
-    expect(all).toHaveLength(4);
-    all.forEach(li => expect(li).toHaveAttribute('aria-current', 'true'));
+    const current = [...document.querySelectorAll('li[aria-current="true"]')].map(li => li.textContent);
+    // The wording sits on the current limb's line, never after the next limb's name.
+    expect(current).toEqual([
+      '▶ Now, Krishna Pratipada until 6:30 AM tomorrow.',
+      '▶ Now, until 3:12 AM tomorrow. Then Purva Bhadrapada.',
+      '▶ Now, until 11:00 AM. Then Vyatipata.',
+      '▶ Now, until 6:30 AM tomorrow.',
+    ]);
   });
 
-  it('makes the "Now:" name a button that opens its own explanation', () => {
-    // 05:00 UTC is 10:30 IST: Purnima ended at 09:48, so Krishna Pratipada is the current tithi.
-    render(<FiveAngas data={base} settings={settings} now={new Date('2025-01-13T05:00:00Z')} />);
-    const label = screen.getAllByText(/^Now:/)[0]; // the tithi card comes first
-    fireEvent.click(within(label as HTMLElement).getByRole('button', { name: 'Krishna Pratipada' }));
+  // 05:00 UTC is 10:30 IST: Purnima ended at 09:48, so Krishna Pratipada is the current tithi.
+  const TODAY = new Date('2025-01-13T05:00:00Z');
+  const card = <FiveAngas data={base} settings={settings} now={TODAY} />;
+  const bar = <DayBar data={base} settings={settings} now={TODAY} />;
+  const list = (name: string) => within(screen.getByRole('list', { name }));
+
+  it.each([
+    ['the "Now:" tithi', card, () => within(screen.getAllByText(/^Now:/)[0]).getByRole('button', { name: 'Krishna Pratipada' }),
+      'click', 'first tithi of the waning half', 'The Moon is'],
+    ['the next nakshatra on the card', card, () => list('Nakshatra changes').getAllByRole('button', { name: 'Purva Bhadrapada' })[0],
+      'Enter', 'Why is it called Purva Bhadrapada?', 'starts at 3:12 AM tomorrow, when the Moon is 320°'],
+    ['an ended tithi on the bar', bar, () => screen.getByRole('button', { name: /^Tithi Purnima, / }),
+      ' ', 'Why is it called Purnima?', 'started at 6:30 AM, when the Moon was 168° ahead of the Sun'],
+    ['the current nakshatra on the bar', bar, () => screen.getByRole('button', { name: /^Nakshatra Shatabhisha, .*, current$/ }),
+      'click', 'Why is it called Shatabhisha?', 'The Moon is'],
+    ['a "changes to" name under the bar', bar, () => screen.getByRole('button', { name: 'Purva Bhadrapada' }),
+      ' ', 'Why is it called Purva Bhadrapada?', 'starts at 3:12 AM tomorrow'],
+  ] as const)('opens the explanation from %s and gives focus back', async (_n, view, find, via, title, why) => {
+    const user = userEvent.setup();
+    render(view);
+    const button = find();
+    if (via === 'click') await user.click(button);
+    else {
+      button.focus();
+      await user.keyboard(via === 'Enter' ? '{Enter}' : ' ');
+    }
     const dialog = screen.getByRole('dialog');
     // Portalled to the body, so it does not inherit the card's bold, right-aligned text.
-    expect(label.closest('div.p-3')!.contains(dialog)).toBe(false);
     expect(dialog.parentElement!.parentElement).toBe(document.body);
-    expect(dialog).toHaveTextContent('first tithi of the waning half');
-    expect(dialog).toHaveTextContent('The Moon is');
+    expect(dialog).toHaveTextContent(title);
+    expect(dialog).toHaveTextContent(why);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(button).toHaveFocus();
   });
 
   it('does not mark a current value when it is another date at the place', () => {
@@ -138,11 +163,13 @@ describe('FiveAngas change times', () => {
 describe('DayBar', () => {
   it('gives every mark and period an accessible name', () => {
     render(<DayBar data={base} settings={settings} now={NOT_TODAY} />);
-    expect(screen.getByRole('img', { name: /Tithi Krishna Pratipada, 9:48 AM to 6:30 AM/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Tithi Krishna Pratipada, 9:48 AM to 6:30 AM/ })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Rahu Kalam, 8:00 AM to 9:26 AM' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Abhijit, 11:45 AM to 12:31 PM' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Yamagandam, 10:00 AM to 11:00 AM' })).toBeInTheDocument();
     expect(screen.getByText('Yoga changes to Vyatipata at 11:00 AM')).toBeInTheDocument();
+    // Yoga has no explanation yet, so its segment is not a button.
+    expect(screen.getByRole('img', { name: /^Yoga Vyatipata, / })).toBeInTheDocument();
   });
 
   it('uses the 8th day muhurta for Abhijit when the API sends muhurtas', () => {
@@ -157,7 +184,7 @@ describe('DayBar', () => {
   it('marks the current time and current interval, with text', () => {
     render(<DayBar data={base} settings={settings} now={new Date('2025-01-13T05:00:00Z')} />);
     expect(screen.getByRole('img', { name: 'Current time 10:30 AM' })).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: /Tithi Krishna Pratipada.*, current/ })).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByRole('button', { name: /Tithi Krishna Pratipada.*, current/ })).toHaveAttribute('aria-current', 'true');
   });
 
   it('drops limb rows but keeps periods when intervals are missing', () => {

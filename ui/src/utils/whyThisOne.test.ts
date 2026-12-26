@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PanchangamData } from '../types/panchangam';
-import { interpolateAngle, whyNakshatraNow, whyTithiNow, whyVaraNow } from './whyThisOne';
+import { interpolateAngle, limbContent, whyNakshatraNow, whyTithiNow, whyVaraNow } from './whyThisOne';
 
 const IST = '+05:30';
 const base: PanchangamData = {
@@ -113,5 +113,30 @@ describe('whyNakshatraNow and whyVaraNow', () => {
     const text = whyVaraNow(base, new Date('2030-06-01T12:00:00Z'))!.text;
     expect(text).toContain('This day is Somavara');
     expect(text).not.toContain('Today');
+  });
+});
+
+describe('limbContent', () => {
+  // The interval starts at 03:44 the next day; noon today is before it.
+  const start = `2025-01-14T03:44:00${IST}`;
+  const later = new Date('2030-06-01T12:00:00Z');
+  const moonIs = (name: string, deg: string, where = 'ahead of the Sun') =>
+    `${name} starts at 3:44 AM tomorrow, when the Moon is ${deg} ${where}.`;
+  const sky = 'along the 360° circle of the sky';
+
+  it.each([
+    ['tithi', 'Shukla Pratipada', 1, noon, moonIs('Pratipada', '0°')],
+    ['tithi', 'Panchami', 5, noon, moonIs('Panchami', '48°')],
+    ['tithi', 'Purnima', 15, noon, moonIs('Purnima', '168°')],
+    ['tithi', 'Krishna Pratipada', 16, noon, moonIs('Pratipada', '180°')],
+    ['tithi', 'Panchami', 20, noon, moonIs('Panchami', '228°')],
+    ['tithi', 'Amavasya', 30, noon, moonIs('Amavasya', '348°')],
+    ['nakshatra', 'Ashwini', 1, noon, moonIs('Ashwini', '0°', sky)],
+    ['nakshatra', 'Rohini', 4, noon, moonIs('Rohini', '40°', sky)],
+    ['nakshatra', 'Ashlesha', 9, noon, moonIs('Ashlesha', '106°40′', sky)],
+    ['nakshatra', 'Revati', 27, noon, moonIs('Revati', '346°40′', sky)],
+    ['tithi', 'Panchami', 5, later, 'Panchami started at 3:44 AM tomorrow, when the Moon was 48° ahead of the Sun.'],
+  ] as const)('%s %s (%i): says when it starts and the start angle', (kind, name, number, now, why) => {
+    expect(limbContent(base, kind, { name, number, start }, false, now, '12')!.why).toBe(why);
   });
 });

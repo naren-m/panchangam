@@ -1,7 +1,7 @@
 import type { PanchangamData } from '../types/panchangam';
-import { intervalsFor } from './limbs';
+import { intervalsFor, type LimbKind } from './limbs';
 import { lookupNakshatra, lookupTithi, lookupVara, type TithiMatch } from './nameLookup';
-import { buildClock, minutesFromClockText, minutesFromNow } from './placeTime';
+import { buildClock, describeTime, minutesFromClockText, minutesFromNow } from './placeTime';
 
 export const TITHI_SPAN = 12;
 export const NAKSHATRA_SPAN = 360 / 27;
@@ -120,4 +120,50 @@ export function whyVaraNow(data: PanchangamData, now: Date = new Date()): WhyNow
   const isToday = nowMin !== null && nowMin >= 0 && nowMin < 1440;
   const day = `${match.key[0].toUpperCase()}${match.key.slice(1)}`;
   return { text: `${isToday ? 'Today' : 'This day'} is ${match.entry.name} (${day}).`, angle: null };
+}
+
+/** An angle in degrees and arc minutes: 48°, 53°20′. */
+const degMin = (angle: number) => {
+  const total = Math.round(angle * 60);
+  return `${Math.floor(total / 60)}°${total % 60 ? `${total % 60}′` : ''}`;
+};
+
+interface NamedInterval {
+  name: string;
+  number?: number;
+  start: string;
+}
+
+/**
+ * The explanation for one interval's name, as used in the change lines and on the day bar.
+ * Part 3 for the current interval is the "now" sentence; for any other it says when the interval starts.
+ * Null for yoga, karana and names it does not know.
+ */
+export function limbContent(
+  data: PanchangamData, kind: LimbKind, interval: NamedInterval, isNow: boolean, now: Date, format: '12' | '24',
+) {
+  const { name, number } = interval;
+  const time = describeTime(interval.start, buildClock(data), format);
+  const started = Date.parse(interval.start) <= now.getTime();
+  const starts = (title: string, angle: number, where: string) =>
+    `${title} ${started ? 'started' : 'starts'} at ${time}, when the Moon ${started ? 'was' : 'is'} ${degMin(angle)} ${where}.`;
+
+  if (kind === 'tithi') {
+    const match = lookupTithi(name);
+    if (!match) return null;
+    const n = match.number ?? number;
+    const why = isNow
+      ? whyTithiNow(data, now, { name, number })?.text
+      : time && n ? starts(match.entry.name, (n - 1) * TITHI_SPAN, 'ahead of the Sun') : null;
+    return { entry: match.entry, why: why ?? null };
+  }
+  if (kind === 'nakshatra') {
+    const entry = lookupNakshatra(name);
+    if (!entry) return null;
+    const why = isNow
+      ? whyNakshatraNow(data, now, name)?.text
+      : time ? starts(entry.name, (entry.number - 1) * NAKSHATRA_SPAN, 'along the 360° circle of the sky') : null;
+    return { entry, why: why ?? null };
+  }
+  return null;
 }

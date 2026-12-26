@@ -4,6 +4,8 @@ import {
   buildClock, formatDayMinutes, minutesFromClockText, minutesFromIso, minutesFromNow, PlaceClock,
 } from '../../utils/placeTime';
 import { currentIndex, intervalsFor, LIMB_KINDS } from '../../utils/limbs';
+import { limbContent } from '../../utils/whyThisOne';
+import { ExplainableName, type ExplanationContent } from './NameExplanationDialog';
 
 interface DayBarProps {
   data: PanchangamData;
@@ -16,6 +18,7 @@ interface Segment {
   start: number;
   end: number;
   isNow?: boolean;
+  content: ExplanationContent | null;
 }
 
 const PERIODS = [
@@ -79,7 +82,8 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
   const pct = (m: number) => Math.min(100, Math.max(0, ((m - sunrise) / 1440) * 100));
   const fmt = (m: number) => formatDayMinutes(m, format);
 
-  const nowMin = minutesFromNow((now ?? new Date()).getTime(), clock);
+  const when = now ?? new Date();
+  const nowMin = minutesFromNow(when.getTime(), clock);
   const isToday = nowMin !== null && nowMin >= 0 && nowMin < 1440;
   const nowOnBar = isToday && nowMin >= sunrise && nowMin < barEnd ? nowMin : null;
 
@@ -88,6 +92,7 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
     const cur = currentIndex(intervals, isToday ? nowMin : null);
     const segments: Segment[] = intervals.map((i, idx) => ({
       label: i.name, start: Math.max(i.startMin, sunrise), end: Math.min(i.endMin, barEnd), isNow: idx === cur,
+      content: limbContent(data, kind, i, idx === cur, when, format),
     })).filter(s => s.end > s.start);
     return { title: kind[0].toUpperCase() + kind.slice(1), segments };
   }).filter(r => r.segments.length > 0);
@@ -119,22 +124,36 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
           <div key={row.title}>
             <div className="text-xs font-semibold text-gray-700">{row.title}</div>
             <div className="relative h-7 bg-gray-100 rounded overflow-hidden border border-gray-300">
-              {row.segments.map(seg => (
-                <span
-                  key={seg.start}
-                  role="img"
-                  aria-label={`${row.title} ${seg.label}, ${fmt(seg.start)} to ${fmt(seg.end)}${seg.isNow ? ', current' : ''}`}
-                  aria-current={seg.isNow ? 'true' : undefined}
-                  className={`absolute top-0 bottom-0 border-l-2 border-gray-700 px-1 text-[10px] leading-7 truncate ${seg.isNow ? 'bg-orange-200 font-bold ring-2 ring-inset ring-orange-700' : 'bg-white'}`}
-                  style={{ left: `${pct(seg.start)}%`, width: `${pct(seg.end) - pct(seg.start)}%` }}
-                >
-                  {seg.isNow ? '▶ ' : ''}{seg.label}
-                </span>
-              ))}
+              {row.segments.map(seg => {
+                const shared = {
+                  'aria-label': `${row.title} ${seg.label}, ${fmt(seg.start)} to ${fmt(seg.end)}${seg.isNow ? ', current' : ''}`,
+                  'aria-current': seg.isNow ? 'true' as const : undefined,
+                  className: `absolute top-0 bottom-0 border-l-2 border-gray-700 px-1 text-[10px] leading-7 truncate ${seg.isNow ? 'bg-orange-200 font-bold ring-2 ring-inset ring-orange-700' : 'bg-white'}`,
+                  style: { left: `${pct(seg.start)}%`, width: `${pct(seg.end) - pct(seg.start)}%` },
+                };
+                const text = `${seg.isNow ? '▶ ' : ''}${seg.label}`;
+                return seg.content ? (
+                  <ExplainableName
+                    key={seg.start}
+                    label={seg.label}
+                    content={seg.content}
+                    {...shared}
+                    className={`${shared.className} text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-blue-600`}
+                  >
+                    {text}
+                  </ExplainableName>
+                ) : (
+                  <span key={seg.start} role="img" {...shared}>{text}</span>
+                );
+              })}
             </div>
             <ul className="text-xs text-gray-600 flex flex-wrap gap-x-3">
               {row.segments.slice(1).map(seg => (
-                <li key={seg.start}>{row.title} changes to {seg.label} at {fmt(seg.start)}</li>
+                <li key={seg.start}>
+                  {row.title} changes to{' '}
+                  <ExplainableName label={seg.label} content={seg.content} className="inline-block min-h-6 leading-6 font-semibold" />
+                  {' '}at {fmt(seg.start)}
+                </li>
               ))}
             </ul>
           </div>
