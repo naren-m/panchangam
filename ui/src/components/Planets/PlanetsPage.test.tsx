@@ -320,6 +320,9 @@ describe('PlanetsPage', () => {
     fireEvent.change(slider, { target: { value: String(Number(slider.getAttribute('max')) - 20) } });
     fireEvent.click(sky.getByRole('button', { name: 'Hydor (Lambda Aquarii)' }));
     expect(screen.getByRole('dialog', { name: 'Why is it called Shatabhisha?' })).toBeInTheDocument();
+    // jsdom has no layout. Of two tap boxes that overlap, the later one is on top: that must be the Moon's.
+    const [starTarget, moonTarget] = ['[data-star="moon"]', '[data-body="moon"]'].map(q => document.querySelector(q)!);
+    expect(starTarget.compareDocumentPosition(moonTarget)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('opens from the app view switcher and from the header Sky View button', async () => {

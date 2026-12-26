@@ -113,7 +113,18 @@ export const SkyVisualizationContainer: React.FC<SkyProps> = ({ snapshot, latitu
               </span>
             );
           })}
-          {/* The Moon comes last, so that it takes the tap when bodies are close. */}
+          {/* A tap on the Moon's star itself. Keyboard and screen reader users have the named button below. */}
+          {moonStar && explanation && (
+            <ExplainableName
+              label=""
+              content={explanation}
+              tabIndex={-1}
+              data-star="moon"
+              className="absolute aspect-square -translate-x-1/2 -translate-y-1/2"
+              style={{ ...percent(moonStar), width: `${24 / SIZE * 100}%` }}
+            />
+          )}
+          {/* The Moon comes last, so that it takes the tap when bodies or its star are close. */}
           {[...bodies].sort((a, b) => Number(a.id === 'moon') - Number(b.id === 'moon')).map(body => (
             <button
               key={body.id}
@@ -126,29 +137,14 @@ export const SkyVisualizationContainer: React.FC<SkyProps> = ({ snapshot, latitu
             />
           ))}
         </div>
-        {moonStar && explanation && (
-          <>
-            {/* A tap on the star itself. Keyboard and screen reader users have the named button below. */}
-            <div aria-hidden="true">
-              <ExplainableName
-                label=""
-                content={explanation}
-                tabIndex={-1}
-                data-star="moon"
-                className="absolute aspect-square -translate-x-1/2 -translate-y-1/2"
-                style={{ ...percent(moonStar), width: `${24 / SIZE * 100}%` }}
-              />
-            </div>
-            {starLabel && (
-              <ExplainableName
-                label={moonStar.name}
-                content={explanation}
-                data-label="moon-star"
-                className={`${LABEL} rounded bg-slate-900/80 font-bold text-orange-300`}
-                style={labelStyle(starLabel)}
-              />
-            )}
-          </>
+        {moonStar && explanation && starLabel && (
+          <ExplainableName
+            label={moonStar.name}
+            content={explanation}
+            data-label="moon-star"
+            className={`${LABEL} rounded bg-slate-900/80 font-bold text-orange-300`}
+            style={labelStyle(starLabel)}
+          />
         )}
       </div>
       <p className="text-center text-xs text-gray-600">
