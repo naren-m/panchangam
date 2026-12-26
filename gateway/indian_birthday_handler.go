@@ -39,6 +39,8 @@ type indianBirthdayRequest struct {
 	BirthPlace *birthdayCoordinates `json:"birth_place"`
 	Residence  *birthdayResidence   `json:"residence"`
 	Years      *int                 `json:"years"`
+	// From is the first date to report (YYYY-MM-DD at the residence). Empty or missing means today.
+	From *string `json:"from"`
 }
 
 type indianBirthdayResponse struct {
@@ -117,6 +119,11 @@ func (g *GatewayServer) handleIndianBirthday() http.HandlerFunc {
 				writeErrorResponse(w, r, http.StatusRequestEntityTooLarge, "BODY_TOO_LARGE", "Request body is too large", nil)
 				return
 			}
+			var wrongType *json.UnmarshalTypeError
+			if errors.As(err, &wrongType) && wrongType.Field == "from" {
+				birthdayBadParam(w, r, "from")
+				return
+			}
 			writeErrorResponse(w, r, http.StatusBadRequest, "INVALID_BODY",
 				"Request body must be JSON with only the documented fields", nil)
 			return
@@ -169,6 +176,21 @@ func (g *GatewayServer) handleIndianBirthday() http.HandlerFunc {
 			return
 		}
 
+		from := birthdayNow().In(residenceTZ)
+		if req.From != nil && *req.From != "" {
+			parsed, err := time.ParseInLocation("2006-01-02", *req.From, residenceTZ)
+			if err != nil || parsed.Year() < 1900 || parsed.Year() > from.Year()+100 {
+				birthdayBadParam(w, r, "from")
+				return
+			}
+			from = parsed
+			// A birthday is after the birth. Both strings are YYYY-MM-DD, so they order as dates.
+			if *req.From <= req.BirthDate {
+				y, m, d := birthDate.Date()
+				from = time.Date(y, m, d+1, 0, 0, 0, 0, residenceTZ)
+			}
+		}
+
 		// The cache belongs to this request and is closed when it ends: Close stops its cleanup goroutine
 		// and drops its entries, so no birth-derived Julian day outlives the request.
 		cache := ephemeris.NewMemoryCache(2000, time.Hour)
@@ -182,7 +204,7 @@ func (g *GatewayServer) handleIndianBirthday() http.HandlerFunc {
 			BirthPlace:  astronomy.Location{Latitude: *req.BirthPlace.Lat, Longitude: *req.BirthPlace.Lng},
 			Residence:   astronomy.Location{Latitude: *req.Residence.Lat, Longitude: *req.Residence.Lng},
 			ResidenceTZ: residenceTZ,
-			From:        birthdayNow().In(residenceTZ),
+			From:        from,
 			Years:       years,
 		})
 		if err != nil {

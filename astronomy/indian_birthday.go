@@ -171,7 +171,8 @@ func (b *BirthdayCalculator) FindIndianBirthdays(ctx context.Context, req Birthd
 
 	from := time.Date(req.From.Year(), req.From.Month(), req.From.Day(), 0, 0, 0, 0, req.ResidenceTZ)
 	// Rough place of the birthday in the Gregorian year: the birth day of year.
-	for year := from.Year(); len(res.Dates) < req.Years && year < from.Year()+req.Years+2; year++ {
+	// Start a year early: the previous year's birthday can fall in early January of from's year.
+	for year := from.Year() - 1; len(res.Dates) < req.Years && year < from.Year()+req.Years+2; year++ {
 		estimate := time.Date(year, m, d, 12, 0, 0, 0, req.ResidenceTZ)
 		date, err := b.birthdayInYear(ctx, estimate, tithi, month, req)
 		if err != nil {
