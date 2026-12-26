@@ -141,27 +141,51 @@ func TestGetSeasonalFestivals(t *testing.T) {
 	}{
 		{
 			name:       "Spring Equinox",
-			date:       time.Date(2024, 3, 21, 0, 0, 0, 0, time.UTC),
+			date:       time.Date(2024, 3, 20, 0, 0, 0, 0, time.UTC),
 			expectName: "Spring Equinox",
 			shouldFind: true,
 		},
 		{
+			name:       "Day after the Spring Equinox",
+			date:       time.Date(2024, 3, 21, 0, 0, 0, 0, time.UTC),
+			expectName: "",
+			shouldFind: false,
+		},
+		{
 			name:       "Summer Solstice",
-			date:       time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC),
+			date:       time.Date(2024, 6, 20, 0, 0, 0, 0, time.UTC),
 			expectName: "Summer Solstice",
 			shouldFind: true,
 		},
 		{
+			name:       "Day after the Summer Solstice",
+			date:       time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC),
+			expectName: "",
+			shouldFind: false,
+		},
+		{
 			name:       "Autumn Equinox",
-			date:       time.Date(2024, 9, 23, 0, 0, 0, 0, time.UTC),
+			date:       time.Date(2024, 9, 22, 0, 0, 0, 0, time.UTC),
 			expectName: "Autumn Equinox",
 			shouldFind: true,
+		},
+		{
+			name:       "Day after the Autumn Equinox",
+			date:       time.Date(2024, 9, 23, 0, 0, 0, 0, time.UTC),
+			expectName: "",
+			shouldFind: false,
 		},
 		{
 			name:       "Winter Solstice",
 			date:       time.Date(2024, 12, 21, 0, 0, 0, 0, time.UTC),
 			expectName: "Winter Solstice",
 			shouldFind: true,
+		},
+		{
+			name:       "Day before the Winter Solstice",
+			date:       time.Date(2024, 12, 20, 0, 0, 0, 0, time.UTC),
+			expectName: "",
+			shouldFind: false,
 		},
 		{
 			name:       "Regular day",
@@ -262,7 +286,7 @@ func TestFestivalTypes(t *testing.T) {
 	dates := []time.Time{
 		time.Date(2024, 1, 26, 0, 0, 0, 0, time.UTC), // Republic Day
 		time.Date(2024, 5, 15, 0, 0, 0, 0, time.UTC), // Ekadashi
-		time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC), // Summer Solstice
+		time.Date(2024, 6, 20, 0, 0, 0, 0, time.UTC), // Summer Solstice
 	}
 
 	for _, date := range dates {

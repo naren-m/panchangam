@@ -116,6 +116,9 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                           </div>
                         ))}
                       </div>
+                      <p className="mt-3 text-sm text-red-700">
+                        Families and regions can keep a different day.
+                      </p>
                     </div>
                   )}
 

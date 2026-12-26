@@ -61,6 +61,11 @@ describe('PanchangamApiClient', () => {
             name: 'Moonrise',
             time: '20:30:00',
             event_type: 'MOONRISE'
+          },
+          {
+            name: 'Festival: Ugadi',
+            time: '00:00:00',
+            event_type: 'FESTIVAL'
           }
         ]
       },
@@ -107,9 +112,15 @@ describe('PanchangamApiClient', () => {
             time: '20:30:00',
             event_type: 'MOONRISE',
             quality: 'neutral'
+          },
+          {
+            name: 'Festival: Ugadi',
+            time: '00:00:00',
+            event_type: 'FESTIVAL',
+            quality: 'auspicious'
           }
         ],
-        festivals: [],
+        festivals: ['Ugadi'],
         moonrise_time: '20:30:00',
         moonset_time: undefined
       });

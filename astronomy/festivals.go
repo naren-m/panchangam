@@ -7,6 +7,8 @@ import (
 
 	"github.com/naren-m/panchangam/astronomy/ephemeris"
 	"github.com/naren-m/panchangam/observability"
+	"github.com/soniakeys/meeus/v3/base"
+	"github.com/soniakeys/meeus/v3/solar"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -18,6 +20,230 @@ type Festival struct {
 	Type         string    `json:"type"` // "major", "minor", "regional"
 	Significance string    `json:"significance"`
 	Observances  []string  `json:"observances"`
+}
+
+// decidingMoment returns the instant of one panchangam day at which a festival's
+// tithi must be in force. day holds that day's sunrise and sunset; next is the
+// following day's sun times.
+type decidingMoment func(day, next *SunTimes) time.Time
+
+// daylight is the instant that lies fraction of the way from sunrise to sunset.
+func daylight(fraction float64) decidingMoment {
+	return func(day, _ *SunTimes) time.Time {
+		return day.Sunrise.Add(time.Duration(fraction * float64(day.Sunset.Sub(day.Sunrise))))
+	}
+}
+
+// night is the instant that lies fraction of the way from sunset to the next sunrise.
+func night(fraction float64) decidingMoment {
+	return func(day, next *SunTimes) time.Time {
+		return day.Sunset.Add(time.Duration(fraction * float64(next.Sunrise.Sub(day.Sunset))))
+	}
+}
+
+var atSunrise = daylight(0)
+
+// festivalRule places a tithi festival in the Amanta lunar calendar.
+type festivalRule struct {
+	name        string
+	month       string // Amanta month, never adhika; empty matches every month, adhika included
+	tithi       int    // 1-30
+	at          decidingMoment
+	dayAfter    bool // the festival is the day after the day that the rule picks
+	description string
+}
+
+// festivalTable lists the named festivals. Diwali is not here: see diwaliForDate.
+//
+// Published calendars do not always agree. Holi 2026 is 3 March in some and
+// 4 March in others. Akshaya Tritiya 2026 is 19 April in most and 20 April in
+// some; the sunrise rule below gives 20 April at Hyderabad.
+var festivalTable = []festivalRule{
+	{name: "Vasant Panchami", month: "Magha", tithi: 5, at: daylight(1.0 / 6),
+		description: "Spring festival of Saraswati: the day Magha Shukla 5 is in force in the middle of the first third of daylight."},
+	{name: "Maha Shivaratri", month: "Magha", tithi: 29, at: night(0.5),
+		description: "The great night of Shiva: the day Magha Krishna 14 is in force in the middle of the night."},
+	{name: "Holi", month: "Phalguna", tithi: 15, at: night(0.1), dayAfter: true,
+		description: "Festival of colours: the day after Phalguna Purnima is in force in the middle of the first fifth of the night."},
+	{name: "Ugadi", month: "Chaitra", tithi: 1, at: atSunrise,
+		description: "Lunar new year: the day Chaitra Shukla 1 is in force at sunrise."},
+	{name: "Rama Navami", month: "Chaitra", tithi: 9, at: daylight(0.5),
+		description: "Birth of Rama: the day Chaitra Shukla 9 is in force in the middle of daylight."},
+	{name: "Akshaya Tritiya", month: "Vaishakha", tithi: 3, at: atSunrise,
+		description: "A day of lasting good fortune: the day Vaishakha Shukla 3 is in force at sunrise."},
+	{name: "Guru Purnima", month: "Ashadha", tithi: 15, at: atSunrise,
+		description: "Day in honour of teachers: the day Ashadha Purnima is in force at sunrise."},
+	{name: "Raksha Bandhan", month: "Shravana", tithi: 15, at: atSunrise,
+		description: "Festival of the bond between brothers and sisters: the day Shravana Purnima is in force at sunrise."},
+	{name: "Krishna Janmashtami", month: "Shravana", tithi: 23, at: atSunrise,
+		description: "Birth of Krishna: the day Shravana Krishna 8 is in force at sunrise."},
+	{name: "Ganesh Chaturthi", month: "Bhadrapada", tithi: 4, at: daylight(0.5),
+		description: "Birth of Ganesha: the day Bhadrapada Shukla 4 is in force in the middle of daylight."},
+	{name: "Navaratri begins", month: "Ashwin", tithi: 1, at: atSunrise,
+		description: "First of the nine nights of the Goddess: the day Ashwin Shukla 1 is in force at sunrise."},
+	{name: "Dussehra", month: "Ashwin", tithi: 10, at: daylight(0.7),
+		description: "Victory of Rama and of Durga: the day Ashwin Shukla 10 is in force in the middle of the fourth fifth of daylight."},
+}
+
+// festivalDays answers which panchangam day a rule picks, for days near date.
+// Offsets count days from date.
+type festivalDays struct {
+	ctx      context.Context
+	months   *LunarMonthCalculator
+	manager  *ephemeris.Manager
+	location Location
+	date     time.Time
+	sun      map[int]*SunTimes
+}
+
+func (fc *FestivalCalendar) daysAround(ctx context.Context, date time.Time, location Location) *festivalDays {
+	return &festivalDays{ctx: ctx, months: fc.lunarMonths, manager: fc.lunarMonths.ephemerisManager,
+		location: location, date: date, sun: make(map[int]*SunTimes)}
+}
+
+func (d *festivalDays) sunTimes(offset int) (*SunTimes, error) {
+	if sun, ok := d.sun[offset]; ok {
+		return sun, nil
+	}
+	sun, err := CalculateSunTimesWithContext(d.ctx, d.location, d.date.AddDate(0, 0, offset))
+	if err != nil {
+		return nil, fmt.Errorf("failed to calculate sun times for festivals: %w", err)
+	}
+	d.sun[offset] = sun
+	return sun, nil
+}
+
+func (d *festivalDays) tithiAt(t time.Time) (int, error) {
+	idx, err := tithiSpec.indexAt(d.ctx, d.manager, t)
+	return idx + 1, err
+}
+
+// monthAt returns the lunar month at t and whether the rule accepts it.
+func (d *festivalDays) monthAt(t time.Time, rule festivalRule) (*LunarMonth, bool, error) {
+	month, err := d.months.LunarMonthAt(d.ctx, t)
+	if err != nil {
+		return nil, false, err
+	}
+	return month, rule.month == "" || (month.Name == rule.month && !month.IsAdhika), nil
+}
+
+// matches reports whether the rule's tithi and month are in force at the deciding moment.
+func (d *festivalDays) matches(offset int, rule festivalRule) (*LunarMonth, bool, error) {
+	day, err := d.sunTimes(offset)
+	if err != nil {
+		return nil, false, err
+	}
+	next, err := d.sunTimes(offset + 1)
+	if err != nil {
+		return nil, false, err
+	}
+	moment := rule.at(day, next)
+	tithi, err := d.tithiAt(moment)
+	if err != nil || tithi != rule.tithi {
+		return nil, false, err
+	}
+	return d.monthAt(moment, rule)
+}
+
+// picks reports whether the rule falls on the panchangam day at offset. It is the
+// first day whose deciding moment matches. When no day matches, it is the day
+// (sunrise to sunrise) in which the tithi begins.
+func (d *festivalDays) picks(offset int, rule festivalRule) (*LunarMonth, bool, error) {
+	day, err := d.sunTimes(offset)
+	if err != nil {
+		return nil, false, err
+	}
+	next, err := d.sunTimes(offset + 1)
+	if err != nil {
+		return nil, false, err
+	}
+	first, err := d.tithiAt(day.Sunrise)
+	if err != nil {
+		return nil, false, err
+	}
+	last, err := d.tithiAt(next.Sunrise)
+	if err != nil {
+		return nil, false, err
+	}
+	// The tithi must be in force at some time in this day.
+	if (rule.tithi-first+30)%30 > (last-first+30)%30 {
+		return nil, false, nil
+	}
+
+	month, ok, err := d.matches(offset, rule)
+	if err != nil {
+		return nil, false, err
+	}
+	if ok {
+		_, earlier, err := d.matches(offset-1, rule)
+		return month, !earlier, err
+	}
+	if rule.tithi == first { // began before this day
+		return nil, false, nil
+	}
+	if _, later, err := d.matches(offset+1, rule); err != nil || later {
+		return nil, false, err
+	}
+	// An instant in the same lunar month as the tithi: Amavasya ends its month,
+	// so look before it; every other tithi shares its month with the next sunrise.
+	inMonth := next.Sunrise
+	if rule.tithi == 30 {
+		inMonth = day.Sunrise
+	}
+	return d.monthAt(inMonth, rule)
+}
+
+// tableFestivals returns the festivalTable rows and Makara Sankranti that fall on date.
+func (fc *FestivalCalendar) tableFestivals(days *festivalDays) ([]Festival, error) {
+	var festivals []Festival
+	for _, rule := range festivalTable {
+		offset := 0
+		if rule.dayAfter {
+			offset = -1
+		}
+		_, ok, err := days.picks(offset, rule)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			festivals = append(festivals, Festival{Name: rule.name, Date: days.date, Type: "major", Significance: rule.description})
+		}
+	}
+
+	sankranti, err := days.isMakaraSankranti()
+	if err != nil {
+		return nil, err
+	}
+	if sankranti {
+		festivals = append(festivals, Festival{
+			Name:         "Makara Sankranti",
+			Date:         days.date,
+			Type:         "major",
+			Significance: "Harvest festival: the day the Sun enters sidereal Makara, or the next day when that is after sunset.",
+		})
+	}
+	return festivals, nil
+}
+
+// isMakaraSankranti reports whether date's sunset is the first one after the Sun
+// enters sidereal Makara (Lahiri).
+func (d *festivalDays) isMakaraSankranti() (bool, error) {
+	if d.date.Month() != time.January {
+		return false, nil
+	}
+	var past [2]bool
+	for i, offset := range []int{-1, 0} {
+		sun, err := d.sunTimes(offset)
+		if err != nil {
+			return false, err
+		}
+		positions, err := d.manager.GetPlanetaryPositions(d.ctx, ephemeris.TimeToJulianDay(sun.Sunset.Add(terrestrialTimeOffset)))
+		if err != nil {
+			return false, fmt.Errorf("failed to get planetary positions: %w", err)
+		}
+		past[i] = signedDelta(SiderealLongitude(positions.Sun.Longitude, sun.Sunset), 270) >= 0
+	}
+	return !past[0] && past[1], nil
 }
 
 // FestivalCalendar contains festival detection logic
@@ -134,8 +360,8 @@ func (fc *FestivalCalendar) initializeLunarFestivals() {
 }
 
 // GetFestivalsForDate returns festivals for a specific date. tithiNumber is the tithi at
-// sunrise (1-30). location is used for sunrise (to find the lunar month) and sunset
-// (to place Diwali).
+// sunrise (1-30). location is used for the sunrise and sunset times that decide the
+// festival days.
 func (fc *FestivalCalendar) GetFestivalsForDate(ctx context.Context, date time.Time, location Location, tithiNumber int) ([]Festival, error) {
 	observer := observability.Observer()
 	ctx, span := observer.CreateSpan(ctx, "GetFestivalsForDate")
@@ -159,33 +385,12 @@ func (fc *FestivalCalendar) GetFestivalsForDate(ctx context.Context, date time.T
 		))
 	}
 
-	// Check lunar festivals (Tithi-based)
-	if lunarFestivals, exists := fc.lunarFestivals[tithiNumber]; exists {
-		var month *LunarMonth
-		if fc.lunarMonths != nil {
-			sun, err := CalculateSunTimesWithContext(ctx, location, date)
-			if err != nil {
-				span.RecordError(err)
-				return nil, fmt.Errorf("failed to calculate sunrise for lunar month: %w", err)
-			}
-			month, err = fc.lunarMonths.LunarMonthAt(ctx, sun.Sunrise)
-			if err != nil {
-				span.RecordError(err)
-				return nil, err
-			}
-		}
-		for _, festival := range lunarFestivals {
-			festival.Date = date
-			festival.Name = lunarFestivalName(festival.Name, month, tithiNumber)
-			festivals = append(festivals, festival)
-
-			span.AddEvent("Lunar festival found", trace.WithAttributes(
-				attribute.String("festival_name", festival.Name),
-				attribute.String("festival_type", festival.Type),
-				attribute.Int("tithi", tithiNumber),
-			))
-		}
+	lunar, err := fc.lunarFestivalsForDate(ctx, date, location, tithiNumber)
+	if err != nil {
+		span.RecordError(err)
+		return nil, err
 	}
+	festivals = append(festivals, lunar...)
 
 	diwali, err := fc.diwaliForDate(ctx, date, location)
 	if err != nil {
@@ -202,6 +407,61 @@ func (fc *FestivalCalendar) GetFestivalsForDate(ctx context.Context, date time.T
 		attribute.Int("total_festivals", len(festivals)),
 	)
 
+	return festivals, nil
+}
+
+// lunarFestivalsForDate returns the tithi festivals. With an ephemeris, the named
+// festivals, Purnima, Amavasya and Ekadashi follow the rules of festivalDays.picks.
+// Without one, and for the other tithis, tithiNumber (at sunrise) decides.
+func (fc *FestivalCalendar) lunarFestivalsForDate(ctx context.Context, date time.Time, location Location, tithiNumber int) ([]Festival, error) {
+	var festivals []Festival
+	add := func(tithi int, month *LunarMonth) {
+		for _, festival := range fc.lunarFestivals[tithi] {
+			festival.Date = date
+			festival.Name = lunarFestivalName(festival.Name, month, tithi)
+			festivals = append(festivals, festival)
+
+			trace.SpanFromContext(ctx).AddEvent("Lunar festival found", trace.WithAttributes(
+				attribute.String("festival_name", festival.Name),
+				attribute.String("festival_type", festival.Type),
+				attribute.Int("tithi", tithi),
+			))
+		}
+	}
+	if fc.lunarMonths == nil {
+		add(tithiNumber, nil)
+		return festivals, nil
+	}
+
+	days := fc.daysAround(ctx, date, location)
+	named, err := fc.tableFestivals(days)
+	if err != nil {
+		return nil, err
+	}
+	festivals = named
+
+	ruled := map[int]bool{11: true, 15: true, 26: true, 30: true}
+	for _, tithi := range []int{11, 15, 26, 30} {
+		month, ok, err := days.picks(0, festivalRule{tithi: tithi, at: atSunrise})
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			add(tithi, month)
+		}
+	}
+
+	if !ruled[tithiNumber] && len(fc.lunarFestivals[tithiNumber]) > 0 {
+		sun, err := days.sunTimes(0)
+		if err != nil {
+			return nil, err
+		}
+		month, err := fc.lunarMonths.LunarMonthAt(ctx, sun.Sunrise)
+		if err != nil {
+			return nil, err
+		}
+		add(tithiNumber, month)
+	}
 	return festivals, nil
 }
 
@@ -255,8 +515,7 @@ func (fc *FestivalCalendar) diwaliForDate(ctx context.Context, date time.Time, l
 		Name:         "Diwali",
 		Date:         date,
 		Type:         "major",
-		Significance: "Festival of lights, Lakshmi Puja on the Ashwin Amavasya evening",
-		Observances:  []string{"Lakshmi Puja", "Lighting lamps", "Sharing sweets"},
+		Significance: "Festival of lights: the evening on which Ashwin Amavasya is in force at sunset.",
 	}}, nil
 }
 
@@ -266,12 +525,12 @@ var ekadashiNames = map[string][2]string{
 	"Vaishakha":    {"Mohini", "Apara"},
 	"Jyeshtha":     {"Nirjala", "Yogini"},
 	"Ashadha":      {"Devshayani", "Kamika"},
-	"Shravana":     {"Shravana Putrada", "Aja"},
+	"Shravana":     {"Putrada", "Aja"},
 	"Bhadrapada":   {"Parsva", "Indira"},
 	"Ashwin":       {"Papankusha", "Rama"},
 	"Kartik":       {"Devutthana", "Utpanna"},
 	"Margashirsha": {"Mokshada", "Saphala"},
-	"Pausha":       {"Pausha Putrada", "Shattila"},
+	"Pausha":       {"Putrada", "Shattila"},
 	"Magha":        {"Jaya", "Vijaya"},
 	"Phalguna":     {"Amalaki", "Papamochani"},
 }
@@ -301,57 +560,41 @@ func lunarFestivalName(baseName string, month *LunarMonth, tithiNumber int) stri
 	return baseName
 }
 
-// getSeasonalFestivals returns seasonal festivals for specific months
+// seasonalEvents are the solstices and equinoxes by the Sun's tropical longitude.
+var seasonalEvents = []struct {
+	longitude float64
+	festival  Festival
+}{
+	{0, Festival{Name: "Spring Equinox", Significance: "Beginning of spring season",
+		Observances: []string{"Nature worship", "Spring cleaning", "New plantings"}}},
+	{90, Festival{Name: "Summer Solstice", Significance: "Longest day of the year",
+		Observances: []string{"Sun worship", "Early morning prayers"}}},
+	{180, Festival{Name: "Autumn Equinox", Significance: "Beginning of autumn season",
+		Observances: []string{"Harvest celebrations", "Ancestor worship"}}},
+	{270, Festival{Name: "Winter Solstice", Significance: "Longest night of the year",
+		Observances: []string{"Light festivals", "Fire rituals"}}},
+}
+
+// getSeasonalFestivals returns the solstice or equinox whose exact moment falls on
+// date's calendar day in date.Location().
 func (fc *FestivalCalendar) getSeasonalFestivals(date time.Time) []Festival {
+	sunLongitude := func(t time.Time) float64 {
+		jd := float64(ephemeris.TimeToJulianDay(t.Add(terrestrialTimeOffset)))
+		return normalizeLongitude(solar.ApparentLongitude(base.J2000Century(jd)).Deg())
+	}
+	year, month, day := date.Date()
+	start := time.Date(year, month, day, 0, 0, 0, 0, date.Location())
+	from, to := sunLongitude(start), sunLongitude(start.AddDate(0, 0, 1))
+
 	var festivals []Festival
-	month := date.Month()
-
-	switch month {
-	case time.March:
-		if date.Day() >= 20 && date.Day() <= 22 {
-			festivals = append(festivals, Festival{
-				Name:         "Spring Equinox",
-				Date:         date,
-				Type:         "seasonal",
-				Significance: "Beginning of spring season",
-				Observances:  []string{"Nature worship", "Spring cleaning", "New plantings"},
-			})
-		}
-
-	case time.June:
-		if date.Day() >= 20 && date.Day() <= 22 {
-			festivals = append(festivals, Festival{
-				Name:         "Summer Solstice",
-				Date:         date,
-				Type:         "seasonal",
-				Significance: "Longest day of the year",
-				Observances:  []string{"Sun worship", "Early morning prayers"},
-			})
-		}
-
-	case time.September:
-		if date.Day() >= 22 && date.Day() <= 24 {
-			festivals = append(festivals, Festival{
-				Name:         "Autumn Equinox",
-				Date:         date,
-				Type:         "seasonal",
-				Significance: "Beginning of autumn season",
-				Observances:  []string{"Harvest celebrations", "Ancestor worship"},
-			})
-		}
-
-	case time.December:
-		if date.Day() >= 20 && date.Day() <= 22 {
-			festivals = append(festivals, Festival{
-				Name:         "Winter Solstice",
-				Date:         date,
-				Type:         "seasonal",
-				Significance: "Longest night of the year",
-				Observances:  []string{"Light festivals", "Fire rituals"},
-			})
+	for _, event := range seasonalEvents {
+		if signedDelta(from, event.longitude) < 0 && signedDelta(to, event.longitude) >= 0 {
+			festival := event.festival
+			festival.Date = date
+			festival.Type = "seasonal"
+			festivals = append(festivals, festival)
 		}
 	}
-
 	return festivals
 }
 
