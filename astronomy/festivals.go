@@ -219,10 +219,9 @@ func (fc *FestivalCalendar) diwaliForDate(ctx context.Context, date time.Time, l
 	if err != nil {
 		return nil, err
 	}
-	if tithi.Number != 30 {
+	if tithi.Number != 30 && tithi.Number != 1 {
 		return nil, nil
 	}
-	// Amavasya can cover two sunsets in a row; the first evening wins.
 	prevSun, err := CalculateSunTimesWithContext(ctx, location, date.AddDate(0, 0, -1))
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate previous sunset for Diwali: %w", err)
@@ -231,10 +230,21 @@ func (fc *FestivalCalendar) diwaliForDate(ctx context.Context, date time.Time, l
 	if err != nil {
 		return nil, err
 	}
-	if prevTithi.Number == 30 {
+	// monthAt is an instant inside the Amavasya's own lunar month.
+	var monthAt time.Time
+	switch {
+	case tithi.Number == 30 && prevTithi.Number != 30:
+		// Amavasya can cover two sunsets in a row; the first evening wins.
+		monthAt = sun.Sunset
+	case tithi.Number == 1 && prevTithi.Number == 29:
+		// Amavasya began after the previous sunset and ended before this one, so no
+		// sunset saw it. Use the day it ends on. At this sunset the month is already
+		// the next one, so take the month from the previous sunset.
+		monthAt = prevSun.Sunset
+	default:
 		return nil, nil
 	}
-	month, err := fc.lunarMonths.LunarMonthAt(ctx, sun.Sunset)
+	month, err := fc.lunarMonths.LunarMonthAt(ctx, monthAt)
 	if err != nil {
 		return nil, err
 	}

@@ -2,6 +2,7 @@ package astronomy
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
@@ -369,6 +370,28 @@ func TestLunarFestivals2026(t *testing.T) {
 			}
 			if c.notWant != "" && has(c.notWant) {
 				t.Errorf("did not want %q in %v", c.notWant, names)
+			}
+		})
+	}
+
+	// Amavasya can fall between two sunsets; Diwali must still show exactly once.
+	for _, year := range []int{2036, 2037} {
+		t.Run(fmt.Sprintf("exactly one Diwali in %d", year), func(t *testing.T) {
+			count := 0
+			for day := hyderabadTime(t, fmt.Sprintf("%d-10-10 00:00", year)); day.Before(hyderabadTime(t, fmt.Sprintf("%d-11-21 00:00", year))); day = day.AddDate(0, 0, 1) {
+				tithi := 1 // only the sunset rule is under test; the lunar-festival path is not needed
+				festivals, err := fc.GetFestivalsForDate(ctx, day, hyderabad, tithi)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, f := range festivals {
+					if f.Name == "Diwali" {
+						count++
+					}
+				}
+			}
+			if count != 1 {
+				t.Errorf("Diwali shown %d times in Oct-Nov %d, want 1", count, year)
 			}
 		})
 	}
