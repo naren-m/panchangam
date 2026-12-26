@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 
 import App from '../../App';
 import { BookPage } from './BookPage';
+import { BookChapters } from './BookChapters';
 import { SelectedTimeProvider } from '../../hooks/useSelectedTime';
 import type { Settings } from '../../types/panchangam';
 import type { DaySky } from '../../hooks/useDaySky';
@@ -21,6 +22,13 @@ const sky = vi.hoisted(() => ({ data: undefined as DaySky | undefined }));
 vi.mock('../../hooks/useDaySky', () => ({
   useDaySky: () => ({ data: sky.data, error: undefined, retry: vi.fn() }),
 }));
+
+// Counts the downloads of the full text.
+const bookLoaded = vi.hoisted(() => vi.fn());
+vi.mock('../../data/suryaSiddhantaBook.json', async importOriginal => {
+  bookLoaded();
+  return await importOriginal();
+});
 
 // The real Sun stands still and the real Moon gains 12° in the day: 0.5° an hour.
 const dayWithBookGap = (gap: number): DaySky => ({
@@ -103,5 +111,50 @@ describe('Read the book page', () => {
     expect(guess('57,753,336')).toHaveTextContent('Correct');
     expect(puzzle).toHaveTextContent('1,577,917,828 days ÷ 57,753,336 trips = 27.32167 days');
     expect(puzzle).toHaveTextContent('27.32166');
+
+    expect(page).toHaveTextContent('one copy, not a critical edition');
+    await act(() => new Promise(resolve => setTimeout(resolve, 50)));
+    expect(bookLoaded).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['12.53', ['12.53']],
+    ['क्वोर्धवं', ['12.53']],
+    ['नद्धास्', ['2.02']],
+    ['NAKSHATRA stretch', ['2.64']],
+  ])('finds "%s"', async (query, ids) => {
+    render(<BookChapters />);
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: query } });
+    expect(await screen.findByText(`Verses found: ${ids.length}`)).toBeInTheDocument();
+    expect(within(screen.getByRole('list')).getAllByRole('link').map(link => link.textContent)).toEqual(ids);
+  });
+
+  it.each(['on load', 'from another view', 'on the book'])('opens a link to verse 12.53 %s', async when => {
+    const scrolled: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.id); };
+    const follow = () => {
+      window.history.replaceState(null, '', '#book-12-53');
+      act(() => { window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    };
+    if (when === 'on load') window.history.replaceState(null, '', '#book-12-53');
+    render(<App />);
+    if (when === 'on the book') {
+      fireEvent.click(screen.getByRole('button', { name: 'Switch to Read the book view' }));
+      await screen.findByRole('region', { name: 'All chapters' });
+    }
+    if (when !== 'on load') follow();
+
+    const chapter = await screen.findByRole('button', { name: '12. The Earth and the universe' });
+    expect(chapter).toHaveAttribute('aria-expanded', 'true');
+    await vi.waitFor(() => expect(scrolled).toEqual(['book-12-53']));
+    const verses = within(screen.getByRole('region', { name: 'All chapters' }));
+    expect(verses.getAllByRole('link')).toHaveLength(90);
+    expect(document.getElementById('book-12-53')).toHaveTextContent('क्वोर्धवं');
+    expect(document.getElementById('book-12-53')).toHaveTextContent('people think their own place is on top');
+    expect(document.getElementById('book-12-52')).toHaveTextContent('No meaning yet');
+
+    fireEvent.click(verses.getByRole('button', { name: '13. Building the model' }));
+    expect(verses.getAllByRole('link')).toHaveLength(25);
+    window.history.replaceState(null, '', '/');
   });
 });
