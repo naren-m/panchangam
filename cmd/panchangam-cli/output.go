@@ -31,9 +31,6 @@ func outputTable(resp *ppb.GetPanchangamResponse, req *ppb.GetPanchangamRequest)
 		sunset, err := time.Parse("15:04:05", data.SunsetTime)
 		if err == nil {
 			dayLength := sunset.Sub(sunrise)
-			if dayLength < 0 {
-				dayLength += 24 * time.Hour
-			}
 			fmt.Printf("Day Length: %v\n", dayLength)
 		}
 	}
@@ -137,9 +134,6 @@ func outputSunTimesTable(sunTimes *astronomy.SunTimes, location astronomy.Locati
 	fmt.Printf("Sunset: %s\n", sunTimes.Sunset.Format("15:04:05"))
 
 	dayLength := sunTimes.Sunset.Sub(sunTimes.Sunrise)
-	if dayLength < 0 {
-		dayLength += 24 * time.Hour
-	}
 	fmt.Printf("Day Length: %v\n", dayLength)
 
 	if detailed {

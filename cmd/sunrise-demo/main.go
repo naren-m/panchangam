@@ -101,9 +101,6 @@ func main() {
 		sunset, err := time.Parse("15:04:05", data.SunsetTime)
 		if err == nil {
 			dayLength := sunset.Sub(sunrise)
-			if dayLength < 0 {
-				dayLength += 24 * time.Hour
-			}
 			fmt.Printf("Day Length: %v\n", dayLength)
 		}
 	}

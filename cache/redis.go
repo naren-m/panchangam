@@ -96,7 +96,7 @@ func NewRedisCache(addr, password string, db int, ttl time.Duration) (*RedisCach
 
 // cacheKeyVersion is part of every cache key. Bump it when the cached response
 // changes shape, so entries written by an older build are never served.
-const cacheKeyVersion = "v2"
+const cacheKeyVersion = "v3"
 
 // GenerateCacheKey generates a cache key for panchangam data
 func (r *RedisCache) GenerateCacheKey(date, region, method string, lat, lng float64) string {
