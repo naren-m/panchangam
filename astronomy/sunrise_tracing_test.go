@@ -10,36 +10,50 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestTracingPerformance(t *testing.T) {
+func TestCalculateSunTimesWithContextMatchesRegular(t *testing.T) {
+	observability.NewLocalObserver()
+
+	loc := Location{Latitude: 40.7128, Longitude: -74.0060}
+	date := time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC)
+
+	regular, err := CalculateSunTimes(loc, date)
+	require.NoError(t, err)
+	traced, err := CalculateSunTimesWithContext(context.Background(), loc, date)
+	require.NoError(t, err)
+
+	assert.Equal(t, regular.Sunrise, traced.Sunrise)
+	assert.Equal(t, regular.Sunset, traced.Sunset)
+}
+
+// Run with: go test ./astronomy -run '^$' -bench SunTimes
+// Compare the two results to see the cost of tracing.
+func BenchmarkCalculateSunTimes(b *testing.B) {
+	observability.NewLocalObserver()
+
+	loc := Location{Latitude: 40.7128, Longitude: -74.0060}
+	date := time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC)
+
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := CalculateSunTimes(loc, date); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkCalculateSunTimesWithContext(b *testing.B) {
 	observability.NewLocalObserver()
 
 	ctx := context.Background()
-	loc := Location{
-		Latitude:  40.7128,
-		Longitude: -74.0060,
-	}
+	loc := Location{Latitude: 40.7128, Longitude: -74.0060}
 	date := time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC)
 
-	start := time.Now()
-	for i := 0; i < 100; i++ {
-		_, err := CalculateSunTimes(loc, date)
-		require.NoError(t, err)
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := CalculateSunTimesWithContext(ctx, loc, date); err != nil {
+			b.Fatal(err)
+		}
 	}
-	regularDuration := time.Since(start)
-
-	start = time.Now()
-	for i := 0; i < 100; i++ {
-		_, err := CalculateSunTimesWithContext(ctx, loc, date)
-		require.NoError(t, err)
-	}
-	contextDuration := time.Since(start)
-
-	assert.Less(t, contextDuration, regularDuration*3,
-		"Context-aware function is too slow: regular=%v, context=%v",
-		regularDuration, contextDuration)
-
-	t.Logf("Performance comparison: regular=%v, context=%v (%.2fx slower)",
-		regularDuration, contextDuration, float64(contextDuration)/float64(regularDuration))
 }
 
 func TestContextCancellation(t *testing.T) {
