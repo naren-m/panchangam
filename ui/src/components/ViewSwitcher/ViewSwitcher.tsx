@@ -1,7 +1,7 @@
 import React from 'react';
-import { Calendar, Table2, BarChart3, Cake, Orbit } from 'lucide-react';
+import { Calendar, Table2, BarChart3, Cake, Orbit, BookOpen } from 'lucide-react';
 
-export type ViewMode = 'calendar' | 'table' | 'graph' | 'birthdays' | 'planets';
+export type ViewMode = 'calendar' | 'table' | 'graph' | 'birthdays' | 'planets' | 'book';
 
 interface ViewSwitcherProps {
   currentView: ViewMode;
@@ -44,6 +44,12 @@ export const ViewSwitcher: React.FC<ViewSwitcherProps> = ({
       icon: <Orbit className="w-5 h-5" />,
       label: 'Planets',
       description: 'Box chart of where the planets are'
+    },
+    {
+      mode: 'book',
+      icon: <BookOpen className="w-5 h-5" />,
+      label: 'Read the book',
+      description: 'Verses of the Surya Siddhanta'
     }
   ];
 

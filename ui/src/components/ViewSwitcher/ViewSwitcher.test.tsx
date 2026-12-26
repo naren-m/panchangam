@@ -16,6 +16,7 @@ describe('ViewSwitcher', () => {
     expect(screen.getByText('Table')).toBeInTheDocument();
     expect(screen.getByText('Analytics')).toBeInTheDocument();
     expect(screen.getByText('Birthdays')).toBeInTheDocument();
+    expect(screen.getByText('Read the book')).toBeInTheDocument();
   });
 
   it('highlights the current view', () => {

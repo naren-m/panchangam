@@ -19,6 +19,7 @@ const SkyVisualizationContainer = lazy(() => import('./components/SkyVisualizati
 const TableView = lazy(() => import('./components/TableView/TableView').then(module => ({ default: module.TableView })));
 const GraphView = lazy(() => import('./components/GraphView/GraphView').then(module => ({ default: module.GraphView })));
 const BirthdaysPage = lazy(() => import('./components/Birthdays/BirthdaysPage').then(module => ({ default: module.BirthdaysPage })));
+const BookPage = lazy(() => import('./components/Book/BookPage').then(module => ({ default: module.BookPage })));
 const PlanetsPage = lazy(() => import('./components/Planets/PlanetsPage').then(module => ({ default: module.PlanetsPage })));
 
 function App() {
@@ -249,6 +250,12 @@ function App() {
         {currentView === 'planets' && (
           <Suspense fallback={<p className="text-center text-gray-600">Loading planets...</p>}>
             <PlanetsPage settings={settings} />
+          </Suspense>
+        )}
+
+        {currentView === 'book' && (
+          <Suspense fallback={<p className="text-center text-gray-600">Loading the book...</p>}>
+            <BookPage />
           </Suspense>
         )}
 
