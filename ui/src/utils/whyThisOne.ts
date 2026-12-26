@@ -23,40 +23,48 @@ export function interpolateAngle(lo: number, hi: number, interval?: { startMin: 
   return Math.min(hi, Math.max(lo, lo + Math.min(1, Math.max(0, f)) * (hi - lo)));
 }
 
-/** The minute the explanation is about: now on today's date in the place's zone, otherwise sunrise. */
-function referenceMinute(data: PanchangamData, now: Date): number | null {
+/**
+ * The minute part 3 is about. It is now when now is today in the place's zone and inside one of
+ * `candidates`; otherwise it is sunrise, and `live` is false so the sentence is worded for the past.
+ */
+function pickMoment<T extends { startMin: number; endMin: number }>(
+  data: PanchangamData, now: Date, candidates: T[],
+): { interval: T | undefined; minute: number | null; live: boolean } {
   const clock = buildClock(data);
   const nowMin = minutesFromNow(now.getTime(), clock);
-  if (nowMin !== null && nowMin >= 0 && nowMin < 1440) return nowMin;
-  return minutesFromClockText(data.sunrise_time ?? '', clock);
-}
-
-function pickInterval<T extends { startMin: number; endMin: number }>(candidates: T[], minute: number | null): T | undefined {
-  if (!candidates.length) return undefined;
-  if (minute === null) return candidates[0];
-  return candidates.find(i => minute >= i.startMin && minute < i.endMin) ?? candidates[0];
+  if (nowMin !== null && nowMin >= 0 && nowMin < 1440) {
+    const inside = candidates.find(i => nowMin >= i.startMin && nowMin < i.endMin);
+    if (inside) return { interval: inside, minute: nowMin, live: true };
+  }
+  const sunrise = minutesFromClockText(data.sunrise_time ?? '', clock);
+  const interval = sunrise === null
+    ? candidates[0]
+    : candidates.find(i => sunrise >= i.startMin && sunrise < i.endMin) ?? candidates[0];
+  return { interval, minute: sunrise, live: false };
 }
 
 /** Sentence for a tithi given the Moon's distance ahead of the Sun, `angle`, in degrees (null: give the span). */
-export function tithiSentence(match: TithiMatch, angle: number | null): string {
+export function tithiSentence(match: TithiMatch, angle: number | null, live = true): string {
   const n = match.number;
   if (n === undefined || !match.paksha) {
     return `${match.entry.name} is the ${ORDINALS[match.position]} tithi of its half, so the Moon is part of the way round. The name does not say which half, so the exact angle is not worked out.`;
   }
   const lo = (n - 1) * TITHI_SPAN;
   const hi = n * TITHI_SPAN;
+  const moon = live ? 'The Moon is' : 'At sunrise the Moon was';
+  const so = live ? 'so it is' : 'so it was';
   const ahead = angle === null ? `between ${deg(lo)} and ${deg(hi)}` : `about ${deg(angle)}`;
   if (match.key === 'purnima') {
-    return `The Moon is ${ahead} ahead of the Sun, just short of 180°, so it is Purnima, the full moon.`;
+    return `${moon} ${ahead} ahead of the Sun, just short of 180°, ${so} Purnima, the full moon.`;
   }
   if (match.key === 'amavasya') {
-    return `The Moon is ${ahead} ahead of the Sun, just short of a full 360° circle, so it is Amavasya, the new moon.`;
+    return `${moon} ${ahead} ahead of the Sun, just short of a full 360° circle, ${so} Amavasya, the new moon.`;
   }
   if (match.paksha === 'shukla') {
-    return `The Moon is ${ahead} ahead of the Sun, so it is the ${ORDINALS[match.position]} tithi of the waxing half.`;
+    return `${moon} ${ahead} ahead of the Sun, ${so} the ${ORDINALS[match.position]} tithi of the waxing half.`;
   }
   const past = angle === null ? `between ${deg(lo - 180)} and ${deg(hi - 180)}` : `about ${deg(angle - 180)}`;
-  return `The Moon is ${past} past the full moon, so it is the ${ORDINALS[match.position]} tithi of the waning half.`;
+  return `${moon} ${past} past the full moon, ${so} the ${ORDINALS[match.position]} tithi of the waning half.`;
 }
 
 export interface WhyNow {
@@ -66,34 +74,43 @@ export interface WhyNow {
   angle: number | null;
 }
 
-export function whyTithiNow(data: PanchangamData, now: Date = new Date()): WhyNow | null {
-  const match = lookupTithi(data.tithi);
-  if (!match) return null;
+/**
+ * Part 3 for a tithi. `override` is an interval's own name and number, used for the "Now:" name on the card,
+ * whose name has no Shukla or Krishna; the half then comes from the number.
+ */
+export function whyTithiNow(data: PanchangamData, now: Date = new Date(), override?: { name: string; number?: number }): WhyNow | null {
+  const found = lookupTithi(override?.name ?? data.tithi);
+  if (!found) return null;
+  let match = found;
+  if (override?.number !== undefined && !found.paksha && override.number >= 1 && override.number <= 30) {
+    const paksha = override.number > 15 ? 'krishna' : 'shukla';
+    match = { ...found, paksha, number: found.position + (paksha === 'krishna' ? 15 : 0) };
+  }
   const clock = buildClock(data);
-  const minute = referenceMinute(data, now);
   const candidates = intervalsFor(data, 'tithi', clock).filter(i => lookupTithi(i.name)?.key === match.key);
-  const interval = pickInterval(candidates, minute);
-  if (!interval || match.number === undefined) return { text: tithiSentence(match, null), angle: null };
+  const { interval, minute, live } = pickMoment(data, now, candidates);
+  if (!interval || match.number === undefined) return { text: tithiSentence(match, null, live), angle: null };
   const lo = (match.number - 1) * TITHI_SPAN;
   const angle = interpolateAngle(lo, lo + TITHI_SPAN, interval, minute);
-  return { text: tithiSentence(match, angle), angle };
+  return { text: tithiSentence(match, angle, live), angle };
 }
 
-export function whyNakshatraNow(data: PanchangamData, now: Date = new Date()): WhyNow | null {
-  const entry = lookupNakshatra(data.nakshatra);
+export function whyNakshatraNow(data: PanchangamData, now: Date = new Date(), overrideName?: string): WhyNow | null {
+  const entry = lookupNakshatra(overrideName ?? data.nakshatra);
   if (!entry) return null;
   const lo = (entry.number - 1) * NAKSHATRA_SPAN;
   const hi = entry.number * NAKSHATRA_SPAN;
   const clock = buildClock(data);
-  const minute = referenceMinute(data, now);
   const candidates = intervalsFor(data, 'nakshatra', clock).filter(i => lookupNakshatra(i.name)?.number === entry.number);
-  const interval = pickInterval(candidates, minute);
-  const tail = `along the 360° circle of the sky, so it is in ${entry.name}, nakshatra number ${entry.number} of 27.`;
+  const { interval, minute, live } = pickMoment(data, now, candidates);
+  const moon = live ? 'The Moon is' : 'At sunrise the Moon was';
+  const so = live ? 'so it is' : 'so it was';
+  const tail = `along the 360° circle of the sky, ${so} in ${entry.name}, nakshatra number ${entry.number} of 27.`;
   if (!interval) {
-    return { text: `The Moon is between ${deg(lo)} and ${deg(hi)} ${tail}`, angle: null };
+    return { text: `${moon} between ${deg(lo)} and ${deg(hi)} ${tail}`, angle: null };
   }
   const angle = interpolateAngle(lo, hi, interval, minute);
-  return { text: `The Moon is about ${deg(angle)} ${tail}`, angle };
+  return { text: `${moon} about ${deg(angle)} ${tail}`, angle };
 }
 
 export function whyVaraNow(data: PanchangamData, now: Date = new Date()): WhyNow | null {

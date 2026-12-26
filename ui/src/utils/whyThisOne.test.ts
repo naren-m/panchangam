@@ -50,6 +50,23 @@ describe('whyTithiNow', () => {
     expect(result.angle).toBeCloseTo(36); // sunrise is the start of the interval
   });
 
+  it.each([
+    ['Shukla Chaturthi', 'Chaturthi', /At sunrise the Moon was about 38° ahead of the Sun, so it was the fourth tithi of the waxing half/, 38],
+    ['Krishna Chaturthi', 'Chaturthi', /At sunrise the Moon was about 38° past the full moon, so it was the fourth tithi of the waning half/, 218],
+  ])('%s: after the interval ended, uses sunrise and the past tense, not the top edge', (tithi, name, pattern, expected) => {
+    // Chaturthi runs 06:00 to 10:00; sunrise 06:30 is 12.5% in, so 1.5° into the span. Now is 12:00.
+    const data = { ...base, tithi, limb_intervals: [iv('tithi', 4, name, '2025-01-13T06:00:00', '2025-01-13T10:00:00')] };
+    const result = whyTithiNow(data, noon)!;
+    expect(result.text).toMatch(pattern);
+    expect(result.angle).toBeCloseTo(expected - 0.5, 0);
+    expect(result.angle).toBeLessThan(expected + 5);
+  });
+
+  it('keeps the present tense while now is inside the interval', () => {
+    const data = { ...base, tithi: 'Shukla Chaturthi', limb_intervals: [iv('tithi', 4, 'Chaturthi', '2025-01-13T06:00:00', '2025-01-13T18:00:00')] };
+    expect(whyTithiNow(data, noon)!.text).toContain('The Moon is about');
+  });
+
   it('gives the span when there are no intervals', () => {
     expect(whyTithiNow({ ...base, tithi: 'Shukla Chaturthi' }, noon)!.text).toContain('between 36° and 48°');
     expect(whyTithiNow({ ...base, tithi: 'Krishna Pratipada' }, noon)!.text).toContain('between 0° and 12° past the full moon');
@@ -73,6 +90,13 @@ describe('whyNakshatraNow and whyVaraNow', () => {
     expect(result.angle).toBeLessThanOrEqual(53.34);
     expect(result.angle).toBeCloseTo(46.67, 1);
     expect(result.text).toContain('Rohini');
+  });
+
+  it('uses sunrise and the past tense once the nakshatra has ended', () => {
+    const data = { ...base, nakshatra: 'Rohini', limb_intervals: [iv('nakshatra', 4, 'Rohini', '2025-01-13T06:00:00', '2025-01-13T10:00:00')] };
+    const result = whyNakshatraNow(data, noon)!;
+    expect(result.text).toContain('At sunrise the Moon was about');
+    expect(result.angle!).toBeLessThan(42);
   });
 
   it('gives the span with no intervals', () => {
