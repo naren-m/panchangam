@@ -3,6 +3,7 @@ package panchangam
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/naren-m/panchangam/astronomy"
@@ -55,6 +56,9 @@ func buildPanchangamData(
 func buildLimbIntervals(loc *time.Location, intervals []astronomy.LimbInterval) []*ppb.LimbInterval {
 	out := make([]*ppb.LimbInterval, 0, len(intervals))
 	for _, interval := range intervals {
+		if interval.Number < 0 || interval.Number > math.MaxInt32 {
+			continue
+		}
 		out = append(out, &ppb.LimbInterval{
 			Kind:   string(interval.Kind),
 			Number: int32(interval.Number),

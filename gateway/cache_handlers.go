@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"time"
 
@@ -67,7 +68,7 @@ func convertResponseToCache(data interface{}) *cache.PanchangamCacheData {
 			}
 			cacheInterval := cache.LimbInterval{}
 			cacheInterval.Kind, _ = intervalMap["kind"].(string)
-			if number, ok := intervalMap["number"].(float64); ok {
+			if number, ok := intervalMap["number"].(float64); ok && number >= 0 && number <= math.MaxInt32 {
 				cacheInterval.Number = int32(number)
 			}
 			cacheInterval.Name, _ = intervalMap["name"].(string)
