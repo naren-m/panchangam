@@ -1,5 +1,6 @@
 import type { Location } from '../types/panchangam';
 import { additionalPopularLocations } from './locationDataAdditional';
+import { abroadLocations, indiaLocations } from './locationDataIndia';
 
 export const US_UK_LOCATION_COUNT = 21;
 
@@ -159,4 +160,11 @@ export const popularLocations: Location[] = [
     region: "Texas"
   },
   ...additionalPopularLocations,
+  ...indiaLocations,
+  ...abroadLocations,
 ];
+
+/** Entries without a `country` are in India, the UK or the US, which the time zone tells apart. */
+export const countryOf = ({ country, timezone }: Location): string =>
+  country ??
+  (timezone === 'Asia/Kolkata' ? 'India' : timezone === 'Europe/London' ? 'United Kingdom' : 'United States');
