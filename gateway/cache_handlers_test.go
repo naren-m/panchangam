@@ -29,6 +29,9 @@ func TestConvertCacheToResponsePreservesEvents(t *testing.T) {
 		Events: []cache.Event{
 			{Name: "Rahu Kalam", Time: "07:30", EventType: "RAHU_KALAM"},
 		},
+		LimbIntervals: []cache.LimbInterval{
+			{Kind: "TITHI", Number: 15, Name: "Purnima", Start: "2024-01-14T09:09:00+05:30", End: "2024-01-15T09:48:00+05:30"},
+		},
 	})
 
 	responseMap, ok := response.(map[string]interface{})
@@ -54,5 +57,16 @@ func TestConvertCacheToResponsePreservesEvents(t *testing.T) {
 	}
 	if got := events[0]["event_type"]; got != "RAHU_KALAM" {
 		t.Fatalf("expected event type to be preserved, got %v", got)
+	}
+
+	intervals, ok := responseMap["limb_intervals"].([]map[string]interface{})
+	if !ok || len(intervals) != 1 {
+		t.Fatalf("expected 1 limb interval, got %v", responseMap["limb_intervals"])
+	}
+	if got := intervals[0]["start"]; got != "2024-01-14T09:09:00+05:30" {
+		t.Fatalf("expected interval start to be preserved, got %v", got)
+	}
+	if got := intervals[0]["number"]; got != int32(15) {
+		t.Fatalf("expected interval number to be preserved, got %v", got)
 	}
 }

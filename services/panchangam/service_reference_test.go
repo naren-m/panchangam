@@ -147,3 +147,40 @@ func TestHyderabadMoonEventsInResponse(t *testing.T) {
 		require.True(t, hasEvent(events, "MOONSET"))
 	})
 }
+
+func TestResponseCarriesLimbTimesAndIntervals(t *testing.T) {
+	server := NewPanchangamServer()
+
+	resp, err := server.Get(context.Background(), &ppb.GetPanchangamRequest{
+		Date:      "2026-08-28",
+		Latitude:  17.385,
+		Longitude: 78.4867,
+		Timezone:  "Asia/Kolkata",
+		Region:    "India",
+	})
+	require.NoError(t, err)
+	data := resp.PanchangamData
+
+	// Reference (PyEphem, Lahiri): nakshatra 24 from 02:14, yoga 6 from 07:54
+	// the day before, karana 30 from 21:32 the day before. Events carry clock time only.
+	wantStart := map[string]string{"NAKSHATRA": "02:14:00", "YOGA": "07:54:00", "KARANA": "21:32:00"}
+	for eventType, want := range wantStart {
+		got := panchangamEventTime(t, data.Events, eventType)
+		require.NotEqual(t, panchangamClockTime(t, "00:00:00"), got, "%s event must not use the 00:00:00 placeholder", eventType)
+		require.WithinDuration(t, panchangamClockTime(t, want), got, 3*time.Minute, "%s start", eventType)
+	}
+
+	counts := map[string]int{}
+	for _, interval := range data.LimbIntervals {
+		counts[interval.Kind]++
+		start, err := time.Parse(time.RFC3339, interval.Start)
+		require.NoError(t, err)
+		end, err := time.Parse(time.RFC3339, interval.End)
+		require.NoError(t, err)
+		require.True(t, end.After(start))
+		require.True(t, strings.HasSuffix(interval.Start, "+05:30"), "start %s must carry the local offset", interval.Start)
+		require.True(t, strings.HasSuffix(interval.End, "+05:30"), "end %s must carry the local offset", interval.End)
+		require.NotEmpty(t, interval.Name)
+	}
+	require.Equal(t, map[string]int{"TITHI": 2, "NAKSHATRA": 2, "YOGA": 2, "KARANA": 3}, counts)
+}

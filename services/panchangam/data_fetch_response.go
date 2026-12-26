@@ -3,6 +3,7 @@ package panchangam
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/naren-m/panchangam/astronomy"
@@ -15,6 +16,7 @@ func buildPanchangamData(
 	sunTimes *astronomy.SunTimes,
 	elements *panchangamElements,
 	optionalData optionalPanchangamData,
+	limbIntervals []astronomy.LimbInterval,
 ) *ppb.PanchangamData {
 	localSunrise := sunTimes.Sunrise.In(requestTime.timezoneLocation)
 	localSunset := sunTimes.Sunset.In(requestTime.timezoneLocation)
@@ -45,7 +47,27 @@ func buildPanchangamData(
 		Timezone:       requestTime.timezoneLocation.String(),
 		TimezoneOffset: requestTime.timezoneInfo.Formatted,
 		IsDst:          requestTime.timezoneInfo.IsDST,
+		LimbIntervals:  buildLimbIntervals(requestTime.timezoneLocation, limbIntervals),
 	}
+}
+
+// buildLimbIntervals converts limb intervals to proto, with RFC 3339 times in
+// the request's local zone.
+func buildLimbIntervals(loc *time.Location, intervals []astronomy.LimbInterval) []*ppb.LimbInterval {
+	out := make([]*ppb.LimbInterval, 0, len(intervals))
+	for _, interval := range intervals {
+		if interval.Number < 0 || interval.Number > math.MaxInt32 {
+			continue
+		}
+		out = append(out, &ppb.LimbInterval{
+			Kind:   string(interval.Kind),
+			Number: int32(interval.Number),
+			Name:   interval.Name,
+			Start:  interval.Start.In(loc).Format(time.RFC3339),
+			End:    interval.End.In(loc).Format(time.RFC3339),
+		})
+	}
+	return out
 }
 
 func buildPanchangamEvents(
@@ -89,7 +111,7 @@ func buildPanchangamEvents(
 		},
 		{
 			Name:      fmt.Sprintf("Nakshatra: %s", elements.nakshatra.Name),
-			Time:      "00:00:00",
+			Time:      elements.nakshatra.StartTime.In(loc).Format("15:04:05"),
 			EventType: "NAKSHATRA",
 		},
 		{
@@ -99,12 +121,12 @@ func buildPanchangamEvents(
 		},
 		{
 			Name:      fmt.Sprintf("Yoga: %s", elements.yoga.Name),
-			Time:      "00:00:00",
+			Time:      elements.yoga.StartTime.In(loc).Format("15:04:05"),
 			EventType: "YOGA",
 		},
 		{
 			Name:      fmt.Sprintf("Karana: %s", elements.karana.Name),
-			Time:      "00:00:00",
+			Time:      elements.karana.StartTime.In(loc).Format("15:04:05"),
 			EventType: "KARANA",
 		},
 		{

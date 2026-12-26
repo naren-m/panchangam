@@ -99,7 +99,7 @@ func (kc *KaranaCalculator) GetKaranaForDate(ctx context.Context, date time.Time
 	)
 
 	// Calculate Karana from Tithi information
-	karana, err := kc.calculateKaranaFromTithi(ctx, tithi, date)
+	karana, err := kc.calculateKaranaFromTithi(ctx, tithi, date, false)
 	if err != nil {
 		span.RecordError(err)
 		return nil, err
@@ -140,7 +140,7 @@ func (kc *KaranaCalculator) GetKaranaForTime(ctx context.Context, dateTime time.
 		return nil, fmt.Errorf("failed to calculate tithi for karana: %w", err)
 	}
 
-	karana, err := kc.calculateKaranaFromTithi(ctx, tithi, dateTime)
+	karana, err := kc.calculateKaranaFromTithi(ctx, tithi, dateTime, true)
 	if err != nil {
 		span.RecordError(err)
 		return nil, err
@@ -156,8 +156,10 @@ func (kc *KaranaCalculator) GetKaranaForTime(ctx context.Context, dateTime time.
 	return karana, nil
 }
 
-// calculateKaranaFromTithi calculates Karana from Tithi information
-func (kc *KaranaCalculator) calculateKaranaFromTithi(ctx context.Context, tithi *TithiInfo, referenceDate time.Time) (*KaranaInfo, error) {
+// calculateKaranaFromTithi calculates Karana from Tithi information.
+// exactTimes searches the ephemeris for the real boundaries; it needs a tithi
+// that comes from referenceDate, so callers that cannot promise that pass false.
+func (kc *KaranaCalculator) calculateKaranaFromTithi(ctx context.Context, tithi *TithiInfo, referenceDate time.Time, exactTimes bool) (*KaranaInfo, error) {
 	ctx, span := kc.observer.CreateSpan(ctx, "KaranaCalculator.calculateKaranaFromTithi")
 	defer span.End()
 
@@ -191,7 +193,11 @@ func (kc *KaranaCalculator) calculateKaranaFromTithi(ctx context.Context, tithi 
 
 	// Calculate approximate start and end times based on Tithi times
 	// Each Karana is half a Tithi, so approximately 12.395 hours
-	startTime, endTime := kc.calculateKaranaTimesFromTithi(ctx, tithi, halfTithi)
+	startTime, endTime, err := kc.calculateKaranaTimesFromTithi(ctx, tithi, halfTithi, referenceDate, exactTimes)
+	if err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
 
 	span.SetAttributes(
 		attribute.String("karana_name", karanaDetails.Name),
@@ -261,10 +267,22 @@ func (kc *KaranaCalculator) calculateKaranaNumber(tithiNumber, halfTithi int) in
 	return 1
 }
 
-// calculateKaranaTimesFromTithi estimates the start and end times of a Karana based on Tithi times
-func (kc *KaranaCalculator) calculateKaranaTimesFromTithi(ctx context.Context, tithi *TithiInfo, halfTithi int) (startTime, endTime time.Time) {
-	_, span := kc.observer.CreateSpan(ctx, "KaranaCalculator.calculateKaranaTimesFromTithi")
+// calculateKaranaTimesFromTithi finds the real start and end of a Karana, the
+// 6 degree line of Moon minus Sun. Without exactTimes it cuts the Tithi in two
+// equal halves.
+func (kc *KaranaCalculator) calculateKaranaTimesFromTithi(ctx context.Context, tithi *TithiInfo, halfTithi int, referenceDate time.Time, exactTimes bool) (startTime, endTime time.Time, err error) {
+	ctx, span := kc.observer.CreateSpan(ctx, "KaranaCalculator.calculateKaranaTimesFromTithi")
 	defer span.End()
+
+	if exactTimes {
+		halfTithiNumber := (tithi.Number-1)*2 + halfTithi
+		startTime, endTime, err = karanaSpec.bounds(ctx, kc.tithiCalculator.ephemerisManager, referenceDate, halfTithiNumber-1)
+		if err != nil {
+			span.RecordError(err)
+			return time.Time{}, time.Time{}, err
+		}
+		return startTime, endTime, nil
+	}
 
 	span.SetAttributes(
 		attribute.Int("tithi_number", tithi.Number),
@@ -298,7 +316,7 @@ func (kc *KaranaCalculator) calculateKaranaTimesFromTithi(ctx context.Context, t
 		attribute.Float64("duration_hours", endTime.Sub(startTime).Hours()),
 	))
 
-	return startTime, endTime
+	return startTime, endTime, nil
 }
 
 // GetKaranaFromLongitudes is a convenience function for direct longitude input
@@ -319,7 +337,7 @@ func (kc *KaranaCalculator) GetKaranaFromLongitudes(ctx context.Context, sunLong
 		return nil, fmt.Errorf("failed to get tithi for karana calculation: %w", err)
 	}
 
-	return kc.calculateKaranaFromTithi(ctx, tithi, date)
+	return kc.calculateKaranaFromTithi(ctx, tithi, date, false)
 }
 
 // IsAuspiciousKarana returns true if the Karana is considered auspicious

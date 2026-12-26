@@ -23,15 +23,26 @@ type RedisCache struct {
 
 // PanchangamCacheData represents cached panchangam data
 type PanchangamCacheData struct {
-	Date        string    `json:"date"`
-	Tithi       string    `json:"tithi"`
-	Nakshatra   string    `json:"nakshatra"`
-	Yoga        string    `json:"yoga"`
-	Karana      string    `json:"karana"`
-	SunriseTime string    `json:"sunrise_time"`
-	SunsetTime  string    `json:"sunset_time"`
-	Events      []Event   `json:"events"`
-	CachedAt    time.Time `json:"cached_at"`
+	Date        string  `json:"date"`
+	Tithi       string  `json:"tithi"`
+	Nakshatra   string  `json:"nakshatra"`
+	Yoga        string  `json:"yoga"`
+	Karana      string  `json:"karana"`
+	SunriseTime string  `json:"sunrise_time"`
+	SunsetTime  string  `json:"sunset_time"`
+	Events      []Event `json:"events"`
+	// LimbIntervals holds the tithi, nakshatra, yoga and karana intervals of the day.
+	LimbIntervals []LimbInterval `json:"limb_intervals,omitempty"`
+	CachedAt      time.Time      `json:"cached_at"`
+}
+
+// LimbInterval is one stretch of time with a single tithi, nakshatra, yoga or karana.
+type LimbInterval struct {
+	Kind   string `json:"kind"`
+	Number int32  `json:"number"`
+	Name   string `json:"name"`
+	Start  string `json:"start"`
+	End    string `json:"end"`
 }
 
 // Event represents a panchangam event
@@ -72,9 +83,13 @@ func NewRedisCache(addr, password string, db int, ttl time.Duration) (*RedisCach
 	}, nil
 }
 
+// cacheKeyVersion is part of every cache key. Bump it when the cached response
+// changes shape, so entries written by an older build are never served.
+const cacheKeyVersion = "v2"
+
 // GenerateCacheKey generates a cache key for panchangam data
 func (r *RedisCache) GenerateCacheKey(date, region, method string, lat, lng float64) string {
-	return fmt.Sprintf("panchangam:%s:%s:%s:%.4f:%.4f", date, region, method, lat, lng)
+	return fmt.Sprintf("panchangam:%s:%s:%s:%s:%.4f:%.4f", cacheKeyVersion, date, region, method, lat, lng)
 }
 
 // Get retrieves cached panchangam data
