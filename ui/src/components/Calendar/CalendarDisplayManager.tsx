@@ -11,6 +11,7 @@ interface CalendarProps {
   panchangamData: Record<string, PanchangamData>;
   settings: Settings;
   onDateClick: (date: Date) => void;
+  birthdayNames?: Record<string, string[]>;
 }
 
 interface ErrorState {
@@ -231,6 +232,7 @@ export const CalendarDisplayManager: React.FC<CalendarDisplayManagerProps> = ({
             panchangamData={calendarProps.panchangamData}
             settings={calendarProps.settings}
             onDateClick={calendarProps.onDateClick}
+            birthdayNames={calendarProps.birthdayNames}
           />
         </div>
       )}

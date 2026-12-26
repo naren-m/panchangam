@@ -1,7 +1,7 @@
 import React from 'react';
-import { Calendar, Table2, BarChart3 } from 'lucide-react';
+import { Calendar, Table2, BarChart3, Cake } from 'lucide-react';
 
-export type ViewMode = 'calendar' | 'table' | 'graph';
+export type ViewMode = 'calendar' | 'table' | 'graph' | 'birthdays';
 
 interface ViewSwitcherProps {
   currentView: ViewMode;
@@ -32,6 +32,12 @@ export const ViewSwitcher: React.FC<ViewSwitcherProps> = ({
       icon: <BarChart3 className="w-5 h-5" />,
       label: 'Analytics',
       description: 'Visual charts and graphs'
+    },
+    {
+      mode: 'birthdays',
+      icon: <Cake className="w-5 h-5" />,
+      label: 'Birthdays',
+      description: 'Indian birthdays saved on this device'
     }
   ];
 

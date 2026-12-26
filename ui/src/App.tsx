@@ -8,6 +8,7 @@ import { useDayDetail } from './hooks/useDayDetail';
 import { Settings, Location } from './types/panchangam';
 import { getCurrentMonthDates } from './utils/dateHelpers';
 import { exportToCSV, exportToJSON } from './utils/exportHelpers';
+import { useBirthdayResults, useSavedBirthdays } from './hooks/useBirthdays';
 
 // Lazy load heavy components to improve initial load performance
 const DayDetailModal = lazy(() => import('./components/DayDetail/DayDetailModal').then(module => ({ default: module.DayDetailModal })));
@@ -16,6 +17,7 @@ const SettingsPanel = lazy(() => import('./components/Settings/SettingsPanel').t
 const SkyVisualizationContainer = lazy(() => import('./components/SkyVisualization/SkyVisualizationContainer').then(module => ({ default: module.SkyVisualizationContainer })));
 const TableView = lazy(() => import('./components/TableView/TableView').then(module => ({ default: module.TableView })));
 const GraphView = lazy(() => import('./components/GraphView/GraphView').then(module => ({ default: module.GraphView })));
+const BirthdaysPage = lazy(() => import('./components/Birthdays/BirthdaysPage').then(module => ({ default: module.BirthdaysPage })));
 
 function App() {
   const [currentDate, setCurrentDate] = useState(new Date());
@@ -104,6 +106,25 @@ function App() {
     retry,
   });
 
+  // Birthday marks for the calendar. The API returns birthdays from today on, so ask far enough
+  // ahead to cover the visible month (the server allows 20 years).
+  const savedBirthdays = useSavedBirthdays();
+  const birthdayYears = Math.min(20, Math.max(5, year - new Date().getFullYear() + 2));
+  const birthdayMarks = useBirthdayResults(
+    currentView === 'calendar' ? savedBirthdays.people : [],
+    settings.location,
+    birthdayYears
+  );
+  const birthdayNames: Record<string, string[]> = {};
+  if (currentView === 'calendar') {
+    for (const person of savedBirthdays.people) {
+      for (const { date } of birthdayMarks.results[person.id]?.data?.birthdays ?? []) {
+        (birthdayNames[date] ??= []).push(person.name);
+      }
+    }
+  }
+  const birthdayMarksError = Object.values(birthdayMarks.results).find(result => result.error)?.error;
+
   // Export handlers
   const handleExport = (format: 'csv' | 'json') => {
     if (format === 'csv') {
@@ -149,6 +170,13 @@ function App() {
         </div>
 
         {/* View Display - Shows Calendar, Table, or Graph based on currentView */}
+        {currentView === 'calendar' && birthdayMarksError && (
+          <div role="alert" className="mb-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">
+            Birthday marks are missing. {birthdayMarksError}{' '}
+            <button type="button" onClick={birthdayMarks.retry} className="underline">Try again</button>
+          </div>
+        )}
+
         {currentView === 'calendar' && (
           <CalendarDisplayManager
             loading={loading}
@@ -167,7 +195,8 @@ function App() {
               month,
               panchangamData,
               settings,
-              onDateClick: handleDateClick
+              onDateClick: handleDateClick,
+              birthdayNames
             }}
           />
         )}
@@ -205,6 +234,12 @@ function App() {
               onDateClick={handleDateClick}
               onExport={handleExport}
             />
+          </Suspense>
+        )}
+
+        {currentView === 'birthdays' && (
+          <Suspense fallback={<p className="text-center text-gray-600">Loading birthdays...</p>}>
+            <BirthdaysPage saved={savedBirthdays} residence={settings.location} />
           </Suspense>
         )}
 

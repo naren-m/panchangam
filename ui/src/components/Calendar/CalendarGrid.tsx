@@ -9,6 +9,8 @@ interface CalendarGridProps {
   panchangamData: Record<string, PanchangamData>;
   settings: Settings;
   onDateClick: (date: Date) => void;
+  /** Saved people's Indian birthdays, keyed by YYYY-MM-DD. */
+  birthdayNames?: Record<string, string[]>;
 }
 
 export const CalendarGrid: React.FC<CalendarGridProps> = ({
@@ -16,7 +18,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   month,
   panchangamData,
   settings,
-  onDateClick
+  onDateClick,
+  birthdayNames
 }) => {
   const dates = getCurrentMonthDates(year, month);
   const weekdays = getWeekdayNames(settings.locale);
@@ -41,6 +44,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           const data = panchangamData[dateStr];
           const isCurrentMonth = isSameMonth(date, month, year);
 
+          // The cell's own calendar day; formatDateForApi is UTC and can differ from it.
+          const cellDay = [date.getFullYear(), date.getMonth() + 1, date.getDate()]
+            .map(part => String(part).padStart(2, '0'))
+            .join('-');
+
           return (
             <DateCell
               key={index}
@@ -49,6 +57,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
               isCurrentMonth={isCurrentMonth}
               settings={settings}
               onClick={() => onDateClick(date)}
+              birthdayNames={isCurrentMonth ? birthdayNames?.[cellDay] : undefined}
             />
           );
         })}
