@@ -92,7 +92,7 @@ func (vc *VaraCalculator) GetVaraForDate(ctx context.Context, date time.Time, lo
 	}
 
 	// Next day sunrise
-	nextDay := date.Add(24 * time.Hour)
+	nextDay := date.AddDate(0, 0, 1)
 	nextSunTimes, err := CalculateSunTimesWithContext(ctx, location, nextDay)
 	if err != nil {
 		sunriseSpan.RecordError(err)
@@ -229,6 +229,14 @@ func (vc *VaraCalculator) calculateCurrentHora(ctx context.Context, currentSunri
 	// Each day is divided into 24 horas (planetary hours)
 	// Each hora is 1/24 of the total day duration
 	horaDuration := totalDuration / 24
+
+	// A zero or negative day length (bad sunrise inputs) cannot be divided into
+	// horas. Fall back to the first hora of the day instead of dividing by zero.
+	if horaDuration <= 0 {
+		span.AddEvent("Non-positive hora duration, defaulting to hora 1")
+		dayPlanet := getPlanetIndex(VaraData[varaNumber].PlanetaryLord)
+		return 1, HoraPlanets[dayPlanet%7]
+	}
 
 	// Find which hora we're currently in
 	var timeFromSunrise time.Duration

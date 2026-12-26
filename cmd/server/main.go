@@ -62,7 +62,10 @@ func main() {
 
 	// Create gRPC server with observability interceptors
 	grpcServer := grpc.NewServer(
-		grpc.UnaryInterceptor(observability.UnaryServerInterceptor()),
+		grpc.ChainUnaryInterceptor(
+			observability.UnaryServerInterceptor(),
+			observability.RecoveryUnaryInterceptor(),
+		),
 	)
 
 	// Register Panchangam service
