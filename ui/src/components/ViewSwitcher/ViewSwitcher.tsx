@@ -1,7 +1,7 @@
 import React from 'react';
-import { Calendar, Table2, BarChart3, Cake } from 'lucide-react';
+import { Calendar, Table2, BarChart3, Cake, Orbit } from 'lucide-react';
 
-export type ViewMode = 'calendar' | 'table' | 'graph' | 'birthdays';
+export type ViewMode = 'calendar' | 'table' | 'graph' | 'birthdays' | 'planets';
 
 interface ViewSwitcherProps {
   currentView: ViewMode;
@@ -38,6 +38,12 @@ export const ViewSwitcher: React.FC<ViewSwitcherProps> = ({
       icon: <Cake className="w-5 h-5" />,
       label: 'Birthdays',
       description: 'Indian birthdays saved on this device'
+    },
+    {
+      mode: 'planets',
+      icon: <Orbit className="w-5 h-5" />,
+      label: 'Planets',
+      description: 'Box chart of where the planets are'
     }
   ];
 
@@ -52,7 +58,7 @@ export const ViewSwitcher: React.FC<ViewSwitcherProps> = ({
               key={mode}
               onClick={() => onViewChange(mode)}
               className={`
-                flex items-center gap-2 px-4 py-2 rounded-md transition-all duration-200
+                flex items-center gap-2 px-3 sm:px-4 py-2 rounded-md transition-all duration-200
                 ${isActive
                   ? 'bg-gradient-to-r from-orange-400 to-orange-500 text-white shadow-md'
                   : 'text-gray-700 hover:bg-orange-50'

@@ -1,0 +1,195 @@
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import App from '../../App';
+import { CHART_STYLE_KEY, PlanetsPage } from './PlanetsPage';
+import { SelectedTimeProvider } from '../../hooks/useSelectedTime';
+import { panchangamApiClient } from '../../services/api/panchangamApiClient';
+import type { PanchangamData, Settings } from '../../types/panchangam';
+
+const settings: Settings = {
+  calculation_method: 'Drik',
+  locale: 'en',
+  region: 'India',
+  time_format: '24',
+  location: { name: 'Hyderabad', latitude: 17.385, longitude: 78.4867, timezone: 'Asia/Kolkata', region: 'India' },
+};
+
+const day = {
+  muhurtas: [
+    { start: '2026-08-28T06:00:00+05:30', end: '2026-08-28T06:48:00+05:30' },
+    { start: '2026-08-29T05:12:00+05:30', end: '2026-08-29T06:00:00+05:30' },
+  ],
+} as PanchangamData;
+
+const position = (sign: number, longitude = (sign - 1) * 30 + 5) =>
+  ({ sidereal_longitude: longitude, sign, nakshatra: 1, pada: 1, retrograde: false });
+
+// Five grahas share Leo. The Moon moves from Aries to Taurus at the fourth snapshot.
+function seriesFor(url: string, lagna: boolean) {
+  const query = new URL(url).searchParams;
+  const start = Date.parse(`${query.get('date')}T${query.get('time')}Z`);
+  return Array.from({ length: Number(query.get('count')) }, (_, i) => ({
+    timestamp: new Date(start + i * Number(query.get('step_minutes')) * 60_000).toISOString(),
+    bodies: [
+      ...['sun', 'mercury', 'venus', 'mars', 'jupiter'].map(id => ({ id, ...position(5) })),
+      { id: 'saturn', ...position(12), retrograde: true },
+      { id: 'moon', ...(i < 3 ? position(1, 29.9) : { ...position(2, 30.1), nakshatra: 3 }) },
+    ],
+    nodes: { rahu: position(11), ketu: position(5) },
+    ...(lagna ? { lagna: { sidereal_longitude: 215, sign: 8 } } : { lagna_unavailable_reason: 'Too far north.' }),
+  }));
+}
+
+const fetchMock = vi.fn();
+const originalMatchMedia = window.matchMedia;
+const reducedMotion = (matches: boolean) => {
+  window.matchMedia = vi.fn().mockReturnValue({ matches, addEventListener: vi.fn(), removeEventListener: vi.fn() });
+};
+let lagna = true;
+
+beforeEach(() => {
+  lagna = true;
+  reducedMotion(false);
+  localStorage.clear();
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-08-28T00:00:00Z'));
+  fetchMock.mockReset();
+  fetchMock.mockImplementation(async (url: string) =>
+    ({ ok: true, json: async () => ({ snapshots: seriesFor(url, lagna) }) }));
+  vi.stubGlobal('fetch', fetchMock);
+  vi.spyOn(panchangamApiClient, 'getPanchangam').mockResolvedValue(day);
+});
+
+afterEach(() => {
+  window.matchMedia = originalMatchMedia;
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const open = async () => {
+  const view = render(<SelectedTimeProvider><PlanetsPage settings={settings} /></SelectedTimeProvider>);
+  const slider = await screen.findByRole<HTMLInputElement>('slider', { name: /time of day/i });
+  return { ...view, slider };
+};
+const box = (name: string | RegExp) => within(screen.getByRole('group', { name }));
+
+describe('PlanetsPage', () => {
+  // The key arrives in the same tick the slider appears, before React has run its deferred effects.
+  it('keeps a key pressed as soon as the slider appears', async () => {
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    const before = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      const { container } = render(<SelectedTimeProvider><PlanetsPage settings={settings} /></SelectedTimeProvider>);
+      const slider = await new Promise<HTMLInputElement>(resolve => {
+        const observer = new MutationObserver(() => {
+          const found = container.querySelector<HTMLInputElement>('input[type="range"]');
+          if (!found) return;
+          observer.disconnect();
+          found.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+          resolve(found);
+        });
+        observer.observe(container, { childList: true, subtree: true });
+      });
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(slider.value).toBe('1');
+    } finally {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = before;
+    }
+  });
+
+  it('moves the Moon at the API boundary by keys and dragging, with one request', async () => {
+    const { slider } = await open();
+    const url = new URL(fetchMock.mock.calls[0][0]);
+    expect(Object.fromEntries(url.searchParams)).toMatchObject(
+      { date: '2026-08-28', time: '00:30:00', count: '241', step_minutes: '6' });
+
+    const steps: [string, string, string, string][] = [
+      ['ArrowRight', '1', 'Aries', '06:06'],
+      ['ArrowUp', '2', 'Aries', '06:12'],
+      ['ArrowRight', '3', 'Taurus', '06:18'],
+      ['ArrowLeft', '2', 'Aries', '06:12'],
+      ['ArrowDown', '1', 'Aries', '06:06'],
+      ['PageUp', '11', 'Taurus', '07:06'],
+      ['PageDown', '1', 'Aries', '06:06'],
+      ['End', '240', 'Taurus', '06:00 tomorrow'],
+      ['Home', '0', 'Aries', '06:00'],
+    ];
+    for (const [key, value, sign, time] of steps) {
+      fireEvent.keyDown(slider, { key });
+      expect([slider.value, slider.getAttribute('aria-valuetext')]).toEqual([value, time]);
+      expect(box(sign).getByRole('button', { name: /Moon/ })).toBeInTheDocument();
+    }
+    expect(screen.getByText('Ashwini')).toBeInTheDocument();
+    expect(screen.getByText(/^Krishna /)).toBeInTheDocument();
+
+    fireEvent.change(slider, { target: { value: '100' } });
+    expect(screen.getByText('Krittika')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(panchangamApiClient.getPanchangam).toHaveBeenCalledTimes(1);
+  });
+
+  it('holds five grahas in one box and explains the one tapped', async () => {
+    await open();
+    const leo = box('Leo');
+    expect(leo.getAllByRole('button')).toHaveLength(6); // five planets and Ketu
+
+    fireEvent.click(leo.getByRole('button', { name: 'Ketu' }));
+    expect(screen.getByRole('status')).toHaveTextContent(/Leo, 5° .*Ashwini.*Moon's path crosses the Sun's path/);
+    fireEvent.click(screen.getByRole('button', { name: /Saturn/ }));
+    expect(screen.getByRole('status')).toHaveTextContent(/move backwards/);
+  });
+
+  it('switches to the North Indian chart and remembers the choice', async () => {
+    const first = await open();
+    expect(box('Scorpio, lagna').getByText('Lagna')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'North Indian' }));
+    expect(box('House 1, Scorpio, lagna').queryByRole('button')).not.toBeInTheDocument();
+    expect(box('House 10, Leo').getAllByRole('button')).toHaveLength(6);
+    expect(localStorage.getItem(CHART_STYLE_KEY)).toBe('north');
+
+    first.unmount();
+    await open();
+    expect(screen.getByRole('button', { name: 'North Indian' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('group', { name: 'House 10, Leo' })).toBeInTheDocument();
+  });
+
+  it('plays the day from the loaded data and pauses', async () => {
+    const { slider } = await open();
+    fireEvent.click(screen.getByRole('button', { name: 'Play the day' }));
+    await waitFor(() => expect(Number(slider.value)).toBeGreaterThanOrEqual(2));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+    expect(screen.getByRole('button', { name: 'Play the day' })).toBeInTheDocument();
+
+    // At the end, Play starts again from sunrise.
+    fireEvent.keyDown(slider, { key: 'End' });
+    fireEvent.click(screen.getByRole('button', { name: 'Play the day' }));
+    expect(Number(slider.value)).toBeLessThan(240);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not play when the device asks for reduced motion', async () => {
+    reducedMotion(true);
+    await open();
+    expect(screen.getByRole('button', { name: 'Play the day' })).toBeDisabled();
+    expect(screen.getByText(/asks for reduced motion/)).toBeInTheDocument();
+  });
+
+  it('shows a failed load, retries, and says why there is no lagna', async () => {
+    lagna = false;
+    localStorage.setItem(CHART_STYLE_KEY, 'north');
+    fetchMock.mockResolvedValueOnce({ ok: false, status: 503, json: async () => ({ error: { message: 'Sky is busy' } }) });
+    render(<SelectedTimeProvider><PlanetsPage settings={settings} /></SelectedTimeProvider>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Sky is busy');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Too far north/)).toHaveTextContent('North Indian chart cannot be drawn');
+  });
+
+  it('opens from the app view switcher', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to Planets view' }));
+    expect(await screen.findByRole('slider')).toBeInTheDocument();
+  });
+});
