@@ -56,6 +56,7 @@ func TestHandleIndianBirthday(t *testing.T) {
 		name         string
 		now          time.Time // clock for this case; zero keeps the fixed one
 		wantAfter    string    // every returned date is later than this
+		wantFirst    string    // first returned date
 		method       string
 		query        string
 		body         string
@@ -77,6 +78,9 @@ func TestHandleIndianBirthday(t *testing.T) {
 			now: time.Date(2020, 3, 1, 0, 0, 0, 0, time.UTC), wantStatus: 200, wantDates: sfDates, wantRule: "tithi_at_sunrise"},
 		{name: "from a set day, clock after it", body: inSF(withFrom(`"2027-01-01"`, "5")),
 			now: time.Date(2040, 11, 30, 0, 0, 0, 0, time.UTC), wantStatus: 200, wantDates: sfDates, wantRule: "tithi_at_sunrise"},
+		{name: "from 1 January keeps the previous year's January birthday",
+			body:       strings.Replace(withFrom(`"2027-01-01"`, "2"), "2016-08-20", "2014-12-22", 1),
+			wantStatus: 200, wantFirst: "2027-01-08"},
 		{name: "from before the birth date", body: withFrom(`"2015-01-01"`, "3"), wantStatus: 200, wantAfter: "2016-08-20"},
 		{name: "from on the birth date", body: withFrom(`"2016-08-20"`, "3"), wantStatus: 200, wantAfter: "2016-08-20"},
 		{name: "from in the wrong format", body: withFrom(`"03/04/2027"`, "1"),
@@ -156,6 +160,10 @@ func TestHandleIndianBirthday(t *testing.T) {
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &resp))
 			assert.Equal(t, "no-store", w.Header().Get("Cache-Control"))
 			assert.Len(t, resp.Warnings, c.wantWarnings)
+			if c.wantFirst != "" {
+				require.NotEmpty(t, resp.Birthdays)
+				assert.Equal(t, c.wantFirst, resp.Birthdays[0].Date)
+			}
 			if c.wantAfter != "" {
 				require.NotEmpty(t, resp.Birthdays)
 				for _, b := range resp.Birthdays {
