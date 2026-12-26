@@ -55,7 +55,7 @@ const change = (sky: string, book: string): TithiChange => ({
 });
 
 describe('Read the book page', () => {
-  it.each<[string, number, TithiChange[] | null, string[], string]>([
+  it.each<[string, number, TithiChange[] | null, string[], string, string?]>([
     ['a later book', -0.75, [change('29T03:44', '29T09:23')],
       ["Today the sky's tithi changes at 03:44 tomorrow. The book says 09:23 tomorrow, 5 h 39 min later."],
       "The book's Moon is 0.8° behind the sky's."],
@@ -66,7 +66,9 @@ describe('Read the book page', () => {
       'The two Moons are less than 0.1° apart.'],
     ['unknown changes', 1, null, ['The tithi change times are not available right now.'],
       "The book's Moon is 1.0° ahead of the sky's."],
-  ])('shows the change times and the two Moons for %s', (_, gap, changes, lines, apart) => {
+    ['a line at the right edge', 8, [], [], "The book's Moon is 8.0° ahead of the sky's.", 'tithi 10'],
+    ['a line at the left edge', -8, [], [], "The book's Moon is 8.0° behind the sky's.", 'tithi 7'],
+  ])('shows the change times and the two Moons for %s', (_, gap, changes, lines, apart, nearEdge) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2020-08-28T06:00:00Z'));
     sky.data = dayWith(gap, changes);
@@ -97,9 +99,26 @@ describe('Read the book page', () => {
     const edge = edges.find(e => e.textContent === 'tithi 9')!;
     expect(parseFloat(edge.style.left) - left('sky-moon')).toBeCloseTo((6 / 30) * 100, 3);
 
+    if (nearEdge) {
+      const at = parseFloat(edges.find(e => e.textContent === nearEdge)!.style.left);
+      expect(Math.min(at, 100 - at)).toBeLessThan(5);
+    }
+
+    // The 4rem track holds the 3rem line and the 1rem label.
+    expect(within(compare).getByRole('img')).toHaveClass('h-16');
+
     for (const position of ['0', '1', '2']) {
       fireEvent.change(within(compare).getByRole('slider'), { target: { value: position } });
       for (const line of lines) expect(compare).toHaveTextContent(line);
+      for (const tithi of within(compare).getAllByTestId('tithi-edge')) {
+        const [line, label] = Array.from(tithi.children) as HTMLElement[];
+        expect(line).toHaveClass('h-12');
+        expect(label).toHaveClass('block', 'leading-4');
+        expect(label).toHaveTextContent(/^tithi \d+$/);
+        // A shift of (50 - left)% of its own width keeps the label inside the track at any position.
+        const shift = parseFloat(label.style.transform.replace('translateX(', ''));
+        expect(shift + parseFloat(tithi.style.left)).toBeCloseTo(50, 3);
+      }
     }
     sky.data = undefined;
     vi.useRealTimers();
