@@ -272,7 +272,7 @@ function App() {
           <p className="text-sm">
             Calculated using {settings.calculation_method} method for {settings.location.name}
           </p>
-          <p className="text-xs mt-2">May each day guide you through auspicious times.</p>
+          <p className="text-xs mt-2">Look up tonight and check it yourself.</p>
         </div>
       </div>
 

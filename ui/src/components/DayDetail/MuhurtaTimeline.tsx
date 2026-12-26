@@ -2,6 +2,7 @@ import React from 'react';
 import { Clock } from 'lucide-react';
 import { Event, Muhurta, Settings } from '../../types/panchangam';
 import { formatTimeRange } from '../../utils/dateHelpers';
+import { customLabel } from '../../utils/customLabel';
 import { describeTime, minutesFromIso, formatDayMinutes, offsetMinutesOf } from '../../utils/placeTime';
 
 interface MuhurtaTimelineProps {
@@ -105,7 +106,7 @@ export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settin
                   event.quality === 'inauspicious' ? 'bg-red-100 text-red-800' :
                   'bg-yellow-100 text-yellow-800'}
               `}>
-                {event.quality}
+                {customLabel(event.quality)}
               </div>
             </div>
           </div>

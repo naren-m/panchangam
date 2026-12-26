@@ -123,13 +123,14 @@ describe('limbContent', () => {
   const moonIs = (name: string, deg: string, where = 'ahead of the Sun') =>
     `${name} starts at 3:44 AM tomorrow, when the Moon is ${deg} ${where}.`;
   const sky = 'along the 360° circle of the sky';
+  const past = 'past the full moon';
 
   it.each([
     ['tithi', 'Shukla Pratipada', 1, noon, moonIs('Pratipada', '0°')],
     ['tithi', 'Panchami', 5, noon, moonIs('Panchami', '48°')],
     ['tithi', 'Purnima', 15, noon, moonIs('Purnima', '168°')],
-    ['tithi', 'Krishna Pratipada', 16, noon, moonIs('Pratipada', '180°')],
-    ['tithi', 'Panchami', 20, noon, moonIs('Panchami', '228°')],
+    ['tithi', 'Krishna Pratipada', 16, noon, moonIs('Pratipada', '0°', past)],
+    ['tithi', 'Panchami', 20, noon, moonIs('Panchami', '48°', past)],
     ['tithi', 'Amavasya', 30, noon, moonIs('Amavasya', '348°')],
     ['nakshatra', 'Ashwini', 1, noon, moonIs('Ashwini', '0°', sky)],
     ['nakshatra', 'Rohini', 4, noon, moonIs('Rohini', '40°', sky)],

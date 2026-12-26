@@ -1,6 +1,7 @@
 import React from 'react';
 import { Event, Settings } from '../../types/panchangam';
 import { formatTime } from '../../utils/dateHelpers';
+import { customLabel } from '../../utils/customLabel';
 import { AlertTriangle, CheckCircle, Clock } from 'lucide-react';
 
 interface TraditionalPeriodsProps {
@@ -56,14 +57,15 @@ export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, 
     return titles[eventType as keyof typeof titles] || eventType;
   };
 
-  const getEventAdvice = (eventType: string) => {
-    const advice = {
-      RAHU_KALAM: 'Avoid starting new ventures, traveling, or important activities',
-      YAMAGANDAM: 'Not suitable for auspicious activities or new beginnings',
-      GULIKA_KALAM: 'Generally avoided for important work or ceremonies',
-      ABHIJIT_MUHURTA: 'Most favorable time for all activities, ceremonies, and new ventures'
+  const getEventExplanation = (eventType: string) => {
+    const eighth = 'One of eight equal parts of the daylight. Which part depends on the weekday. By custom, many people do not begin new things in it.';
+    const explanations = {
+      RAHU_KALAM: eighth,
+      YAMAGANDAM: eighth,
+      GULIKA_KALAM: eighth,
+      ABHIJIT_MUHURTA: 'The middle one of 15 equal parts of the daylight, around solar noon. By custom, many people see it as a good time.'
     };
-    return advice[eventType as keyof typeof advice] || '';
+    return explanations[eventType as keyof typeof explanations] || '';
   };
 
   return (
@@ -92,7 +94,7 @@ export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, 
             </div>
             
             <p className="text-sm opacity-90">
-              {getEventAdvice(event.event_type)}
+              {getEventExplanation(event.event_type)}
             </p>
             
             <div className="mt-2">
@@ -102,19 +104,11 @@ export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, 
                   event.quality === 'inauspicious' ? 'bg-red-100 text-red-700' :
                   'bg-gray-100 text-gray-700'}
               `}>
-                {event.quality}
+                {customLabel(event.quality)}
               </span>
             </div>
           </div>
         ))}
-      </div>
-      
-      <div className="mt-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
-        <p className="text-sm text-blue-800">
-          <strong>Note:</strong> Traditional periods are calculated based on sunrise/sunset times and day of the week. 
-          Abhijit Muhurta is considered the most auspicious time, while Rahu Kalam, Yamagandam, and Gulika Kalam 
-          are traditionally avoided for important activities.
-        </p>
       </div>
     </div>
   );
