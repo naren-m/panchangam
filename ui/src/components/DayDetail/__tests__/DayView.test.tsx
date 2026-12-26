@@ -67,8 +67,9 @@ describe('FiveAngas change times', () => {
   });
 
   it('uses the place time zone, not the runner zone', () => {
-    const prev = process.env.TZ;
-    process.env.TZ = 'Pacific/Auckland';
+    const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
+    const prev = env.TZ;
+    env.TZ = 'Pacific/Auckland';
     try {
       const ny: PanchangamData = {
         ...base,
@@ -81,7 +82,8 @@ describe('FiveAngas change times', () => {
       render(<FiveAngas data={ny} settings={settings} now={NOT_TODAY} />);
       expect(screen.getByRole('list', { name: 'Tithi changes' })).toHaveTextContent('until 9:48 AM, then');
     } finally {
-      process.env.TZ = prev;
+      if (prev === undefined) delete env.TZ;
+      else env.TZ = prev;
     }
   });
 
