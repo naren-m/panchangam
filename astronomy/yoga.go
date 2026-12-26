@@ -207,8 +207,8 @@ func (yc *YogaCalculator) calculateYogaFromLongitudes(ctx context.Context, sunLo
 	)
 
 	// Panchangam yoga uses sidereal sun and moon longitudes.
-	normalizedSunLong := siderealLongitude(sunLong, referenceDate)
-	normalizedMoonLong := siderealLongitude(moonLong, referenceDate)
+	normalizedSunLong := SiderealLongitude(sunLong, referenceDate)
+	normalizedMoonLong := SiderealLongitude(moonLong, referenceDate)
 
 	// Calculate the sum of Sun and Moon longitudes
 	combinedValue := normalizedSunLong + normalizedMoonLong
@@ -221,7 +221,7 @@ func (yc *YogaCalculator) calculateYogaFromLongitudes(ctx context.Context, sunLo
 	span.SetAttributes(
 		attribute.Float64("normalized_sun_longitude", normalizedSunLong),
 		attribute.Float64("normalized_moon_longitude", normalizedMoonLong),
-		attribute.Float64("ayanamsha", lahiriAyanamsha(referenceDate)),
+		attribute.Float64("ayanamsha", LahiriAyanamsha(referenceDate)),
 		attribute.Float64("combined_value", combinedValue),
 	)
 

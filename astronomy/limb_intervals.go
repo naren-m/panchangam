@@ -47,10 +47,10 @@ var (
 		return normalizeLongitude(moon - sun)
 	}}
 	nakshatraSpec = limbSpec{LimbNakshatra, 360.0 / 27.0, func(_, moon float64, t time.Time) float64 {
-		return siderealLongitude(moon, t)
+		return SiderealLongitude(moon, t)
 	}}
 	yogaSpec = limbSpec{LimbYoga, 360.0 / 27.0, func(sun, moon float64, t time.Time) float64 {
-		return normalizeLongitude(siderealLongitude(sun, t) + siderealLongitude(moon, t))
+		return normalizeLongitude(SiderealLongitude(sun, t) + SiderealLongitude(moon, t))
 	}}
 )
 

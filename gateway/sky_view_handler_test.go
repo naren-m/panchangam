@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/naren-m/panchangam/astronomy/ephemeris"
+	"github.com/naren-m/panchangam/services/skyview"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -56,6 +57,62 @@ func TestHandleSkyView_InvalidParameters(t *testing.T) {
 			expectedValue:  "12:00:00",
 			expectedStatus: http.StatusBadRequest,
 		},
+		{
+			name:           "count over the limit",
+			target:         "/api/v1/sky-view?lat=12.9716&lng=77.5946&count=289&step_minutes=5",
+			expectedMsg:    "Invalid count. Must be a whole number between 1 and 288",
+			expectedParam:  "count",
+			expectedValue:  "289",
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "zero count",
+			target:         "/api/v1/sky-view?lat=12.9716&lng=77.5946&count=0&step_minutes=5",
+			expectedMsg:    "Invalid count. Must be a whole number between 1 and 288",
+			expectedParam:  "count",
+			expectedValue:  "0",
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "step without count",
+			target:         "/api/v1/sky-view?lat=12.9716&lng=77.5946&step_minutes=5",
+			expectedMsg:    "Invalid count. Must be a whole number between 1 and 288",
+			expectedParam:  "count",
+			expectedValue:  "",
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "count without step",
+			target:         "/api/v1/sky-view?lat=12.9716&lng=77.5946&count=5",
+			expectedMsg:    "Invalid step_minutes. Must be a whole number between 1 and 1440",
+			expectedParam:  "step_minutes",
+			expectedValue:  "",
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "negative step",
+			target:         "/api/v1/sky-view?lat=12.9716&lng=77.5946&count=5&step_minutes=-10",
+			expectedMsg:    "Invalid step_minutes. Must be a whole number between 1 and 1440",
+			expectedParam:  "step_minutes",
+			expectedValue:  "-10",
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "step over the limit",
+			target:         "/api/v1/sky-view?lat=12.9716&lng=77.5946&count=5&step_minutes=1441",
+			expectedMsg:    "Invalid step_minutes. Must be a whole number between 1 and 1440",
+			expectedParam:  "step_minutes",
+			expectedValue:  "1441",
+			expectedStatus: http.StatusBadRequest,
+		},
+		{
+			name:           "step not a number",
+			target:         "/api/v1/sky-view?lat=12.9716&lng=77.5946&count=5&step_minutes=ten",
+			expectedMsg:    "Invalid step_minutes. Must be a whole number between 1 and 1440",
+			expectedParam:  "step_minutes",
+			expectedValue:  "ten",
+			expectedStatus: http.StatusBadRequest,
+		},
 	}
 
 	for _, tt := range tests {
@@ -85,6 +142,50 @@ func TestHandleSkyView_InvalidParameters(t *testing.T) {
 			}
 			assert.Equal(t, tt.expectedParam, errResp.Error.Details["parameter"])
 			assert.Equal(t, tt.expectedValue, errResp.Error.Details["value"])
+		})
+	}
+}
+
+func TestHandleSkyView_Snapshots(t *testing.T) {
+	start := time.Date(2026, time.August, 28, 6, 30, 0, 0, time.UTC)
+	tests := []struct {
+		name  string
+		query string
+		count int // 0 means a single-moment response
+		step  int
+	}{
+		{name: "single moment"},
+		{name: "three steps", query: "&count=3&step_minutes=10", count: 3, step: 10},
+		{name: "at the limit", query: "&count=288&step_minutes=5", count: 288, step: 5},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			server := &GatewayServer{ephemerisProvider: ephemeris.NewSwissProvider()}
+			req := httptest.NewRequest(http.MethodGet,
+				"/api/v1/sky-view?lat=17.385&lng=78.4867&date=2026-08-28&time=06:30:00"+tt.query, nil)
+			w := httptest.NewRecorder()
+			server.handleSkyView()(w, req)
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+
+			var got struct {
+				skyview.SkyViewResponse
+				StepMinutes int                       `json:"step_minutes"`
+				Snapshots   []skyview.SkyViewResponse `json:"snapshots"`
+			}
+			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &got))
+			require.Len(t, got.Snapshots, tt.count)
+			assert.Equal(t, tt.step, got.StepMinutes)
+			if tt.count == 0 {
+				assert.True(t, start.Equal(got.Timestamp))
+				assert.NotEmpty(t, got.Bodies)
+				return
+			}
+			for i, snapshot := range got.Snapshots {
+				want := start.Add(time.Duration(i*tt.step) * time.Minute)
+				assert.True(t, want.Equal(snapshot.Timestamp), "snapshot %d at %s", i, snapshot.Timestamp)
+				assert.NotEmpty(t, snapshot.Bodies)
+			}
 		})
 	}
 }

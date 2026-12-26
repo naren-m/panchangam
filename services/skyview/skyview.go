@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/naren-m/panchangam/astronomy"
 	"github.com/naren-m/panchangam/astronomy/ephemeris"
 )
 
@@ -34,6 +35,7 @@ type CelestialBody struct {
 	SetTime          *time.Time             `json:"set_time,omitempty"`
 	TransitTime      *time.Time             `json:"transit_time,omitempty"`
 	Metadata         map[string]interface{} `json:"metadata,omitempty"`
+	SiderealPosition
 }
 
 // EclipticCoordinates represents ecliptic coordinates
@@ -65,6 +67,13 @@ type SkyViewResponse struct {
 	VisibleBodies     []CelestialBody `json:"visible_bodies"`
 	JulianDay         float64         `json:"julian_day"`
 	LocalSiderealTime float64         `json:"local_sidereal_time"`
+	// Ayanamsa is the offset used for every sidereal value in the response.
+	Ayanamsa Ayanamsa `json:"ayanamsa"`
+	// Nodes holds Rahu and Ketu. They are points, so they are not listed in Bodies.
+	Nodes LunarNodes `json:"nodes"`
+	// Lagna is absent when it is not defined; LagnaUnavailableReason then says why.
+	Lagna                  *Lagna `json:"lagna,omitempty"`
+	LagnaUnavailableReason string `json:"lagna_unavailable_reason,omitempty"`
 	// AccuracyNote is set when some planet positions are lower accuracy for this date.
 	AccuracyNote string `json:"accuracy_note,omitempty"`
 }
@@ -88,7 +97,8 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 	}
 
 	// Convert time to Julian day
-	jd := ephemeris.JulianDay(DateToJulianDay(t))
+	utc := t.UTC()
+	jd := ephemeris.JulianDay(DateToJulianDay(utc))
 
 	// Get planetary positions from ephemeris
 	positions, err := s.ephemerisProvider.GetPlanetaryPositions(ctx, jd)
@@ -102,8 +112,18 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 		return nil, fmt.Errorf("failed to get moon position: %w", err)
 	}
 
+	// Positions half a day either side give the direction of motion.
+	before, err := s.ephemerisProvider.GetPlanetaryPositions(ctx, jd-retrogradeHalfStepDays)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get planetary positions: %w", err)
+	}
+	after, err := s.ephemerisProvider.GetPlanetaryPositions(ctx, jd+retrogradeHalfStepDays)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get planetary positions: %w", err)
+	}
+
 	// Calculate Local Sidereal Time
-	lst := GetLocalSiderealTime(observer.Longitude, t)
+	lst := GetLocalSiderealTime(observer.Longitude, utc)
 
 	// Create celestial bodies list
 	bodies := []CelestialBody{}
@@ -113,9 +133,6 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 	sun := s.createCelestialBody("sun", "Sun", "Surya", "सूर्य", "sun",
 		positions.Sun, -26.7, "#ffee00", observer, lst)
 	bodies = append(bodies, sun)
-	if sun.IsVisible {
-		visibleBodies = append(visibleBodies, sun)
-	}
 
 	// Add Moon
 	moon := s.createCelestialBody("moon", "Moon", "Chandra", "चन्द्र", "moon",
@@ -127,9 +144,6 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 		"angular_diameter": moonPos.AngularDiameter,
 	}
 	bodies = append(bodies, moon)
-	if moon.IsVisible {
-		visibleBodies = append(visibleBodies, moon)
-	}
 
 	// Add planets
 	planetData := []struct {
@@ -140,24 +154,36 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 		position     ephemeris.Position
 		magnitude    float64
 		color        string
+		before       float64
+		after        float64
 	}{
-		{"mercury", "Mercury", "Budha", "बुध", positions.Mercury, -0.4, "#b8b8b8"},
-		{"venus", "Venus", "Shukra", "शुक्र", positions.Venus, -4.4, "#ffc649"},
-		{"mars", "Mars", "Mangala", "मङ्गल", positions.Mars, -1.5, "#ff6347"},
-		{"jupiter", "Jupiter", "Guru", "गुरु", positions.Jupiter, -2.5, "#daa520"},
-		{"saturn", "Saturn", "Shani", "शनि", positions.Saturn, 0.5, "#f4e0b8"},
-		{"uranus", "Uranus", "Arun", "अरुण", positions.Uranus, 5.7, "#4fd0e0"},
-		{"neptune", "Neptune", "Varun", "वरुण", positions.Neptune, 7.8, "#4169e1"},
+		{"mercury", "Mercury", "Budha", "बुध", positions.Mercury, -0.4, "#b8b8b8", before.Mercury.Longitude, after.Mercury.Longitude},
+		{"venus", "Venus", "Shukra", "शुक्र", positions.Venus, -4.4, "#ffc649", before.Venus.Longitude, after.Venus.Longitude},
+		{"mars", "Mars", "Mangala", "मङ्गल", positions.Mars, -1.5, "#ff6347", before.Mars.Longitude, after.Mars.Longitude},
+		{"jupiter", "Jupiter", "Guru", "गुरु", positions.Jupiter, -2.5, "#daa520", before.Jupiter.Longitude, after.Jupiter.Longitude},
+		{"saturn", "Saturn", "Shani", "शनि", positions.Saturn, 0.5, "#f4e0b8", before.Saturn.Longitude, after.Saturn.Longitude},
+		{"uranus", "Uranus", "Arun", "अरुण", positions.Uranus, 5.7, "#4fd0e0", before.Uranus.Longitude, after.Uranus.Longitude},
+		{"neptune", "Neptune", "Varun", "वरुण", positions.Neptune, 7.8, "#4169e1", before.Neptune.Longitude, after.Neptune.Longitude},
 	}
 
 	for _, p := range planetData {
 		body := s.createCelestialBody(p.id, p.name, p.sanskritName, p.hindiName, "planet",
 			p.position, p.magnitude, p.color, observer, lst)
+		body.Retrograde = isRetrograde(p.before, p.after)
 		bodies = append(bodies, body)
+	}
+
+	// The Sun and Moon are never retrograde, so only the planets set the flag above.
+	for i := range bodies {
+		bodies[i].setSidereal(bodies[i].EclipticCoords.Longitude, utc)
+	}
+	for _, body := range bodies {
 		if body.IsVisible {
 			visibleBodies = append(visibleBodies, body)
 		}
 	}
+
+	lagna, lagnaReason := calculateLagna(lst, observer.Latitude, utc)
 
 	response := &SkyViewResponse{
 		Timestamp:         t,
@@ -166,7 +192,12 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 		VisibleBodies:     visibleBodies,
 		JulianDay:         float64(jd),
 		LocalSiderealTime: lst,
+		Ayanamsa:          Ayanamsa{Name: ayanamsaName, Degrees: astronomy.LahiriAyanamsha(utc)},
+		Nodes:             lunarNodes(float64(jd), utc),
 		AccuracyNote:      positions.PlanetAccuracyNote,
+
+		Lagna:                  lagna,
+		LagnaUnavailableReason: lagnaReason,
 	}
 
 	return response, nil

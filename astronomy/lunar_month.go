@@ -117,8 +117,8 @@ func (c *LunarMonthCalculator) LunarMonthAt(ctx context.Context, t time.Time) (*
 		return nil, err
 	}
 
-	sign := int(siderealLongitude(sun, nm) / 30)
-	nextSign := int(siderealLongitude(nextSun, next) / 30)
+	sign := int(SiderealLongitude(sun, nm) / 30)
+	nextSign := int(SiderealLongitude(nextSun, next) / 30)
 
 	e, _, err := c.elongation(ctx, t)
 	if err != nil {
