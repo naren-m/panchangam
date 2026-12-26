@@ -3,7 +3,9 @@ package skyview
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/naren-m/panchangam/astronomy"
@@ -79,11 +81,18 @@ type SkyViewResponse struct {
 	AccuracyNote string `json:"accuracy_note,omitempty"`
 	// SuryaSiddhanta is the old book's Sun and Moon, for comparison only.
 	SuryaSiddhanta *suryasiddhanta.Positions `json:"surya_siddhanta,omitempty"`
+	// TithiChanges are the sky's tithi changes from the sunrise before Timestamp to
+	// the next one, each with the book's time. Null means they could not be found.
+	TithiChanges []TithiChange `json:"tithi_changes"`
 }
 
 // SkyViewService provides sky visualization data
 type SkyViewService struct {
 	ephemerisProvider ephemeris.EphemerisProvider
+
+	// The last day's tithi changes: a series asks for the same day many times.
+	mu  sync.Mutex
+	day tithiDay
 }
 
 // NewSkyViewService creates a new sky view service
@@ -205,7 +214,23 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 		SuryaSiddhanta:         &book,
 	}
 
+	// The comparison is extra: without it the rest of the sky view is still right.
+	response.TithiChanges, err = s.tithiChanges(ctx, observer, utc)
+	if err != nil {
+		slog.WarnContext(ctx, "Tithi changes are not available", "error", err, "time", utc)
+	}
+
 	return response, nil
+}
+
+// The book is never this far from the sky, and a boundary comes back only after
+// 29 days, so searching from here finds the matching one.
+const bookSearchLead = 3 * 24 * time.Hour
+
+// bookTime is when the book reaches the boundary the sky reaches at sky. It is
+// here because only this file may import the book (guard_test.go).
+func bookTime(sky time.Time, boundary int) time.Time {
+	return suryasiddhanta.NextElongation(sky.Add(-bookSearchLead), float64(boundary)).UTC()
 }
 
 // createCelestialBody creates a celestial body with all calculated coordinates

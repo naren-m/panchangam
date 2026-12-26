@@ -163,6 +163,15 @@ export interface SkySnapshot {
     mean_sun_longitude: number;
     mean_moon_longitude: number;
   };
+  /** This day's tithi changes in the sky, each with the book's time. Null when they could not be found. */
+  tithi_changes?: TithiChange[] | null;
+}
+
+export interface TithiChange {
+  /** The multiple of 12° that the Moon minus Sun passes. */
+  boundary_degrees: number;
+  sky_time: string;
+  book_time: string;
 }
 
 export interface SkyViewSeriesRequest {

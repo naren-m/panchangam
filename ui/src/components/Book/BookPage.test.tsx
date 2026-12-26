@@ -7,6 +7,7 @@ import { BookChapters } from './BookChapters';
 import { SelectedTimeProvider } from '../../hooks/useSelectedTime';
 import type { Settings } from '../../types/panchangam';
 import type { DaySky } from '../../hooks/useDaySky';
+import type { TithiChange } from '../../services/skyViewApi';
 import { VERSES } from '../../data/suryaSiddhanta';
 
 vi.mock('../../hooks/useProgressivePanchangam', () => ({
@@ -30,12 +31,12 @@ vi.mock('../../data/suryaSiddhantaBook.json', async importOriginal => {
   return await importOriginal();
 });
 
-// The real Sun stands still and the real Moon gains 12° in the day: 0.5° an hour.
-const dayWithBookGap = (gap: number): DaySky => ({
+// The real Sun stands still. The real Moon starts 90° ahead of it and gains 6° in each of two steps.
+const dayWith = (gap: number, changes: TithiChange[] | null): DaySky => ({
   sunrise: '2020-08-28T00:00:00Z',
   nextSunrise: '2020-08-29T00:00:00Z',
-  snapshots: [0, 12].map((moved, i) => ({
-    timestamp: `2020-08-${28 + i}T00:00:00Z`,
+  snapshots: [0, 6, 12].map((moved, i) => ({
+    timestamp: ['2020-08-28T00:00:00Z', '2020-08-28T12:00:00Z', '2020-08-29T00:00:00Z'][i],
     ayanamsa: { name: 'Lahiri', degrees: 24 },
     bodies: [
       { id: 'sun', sidereal_longitude: 90 } as DaySky['snapshots'][number]['bodies'][number],
@@ -45,17 +46,30 @@ const dayWithBookGap = (gap: number): DaySky => ({
     surya_siddhanta: {
       sun_longitude: 90, moon_longitude: 180 + moved + gap, mean_sun_longitude: 90, mean_moon_longitude: 180,
     },
+    tithi_changes: changes,
   })),
 });
 
+const change = (sky: string, book: string): TithiChange => ({
+  boundary_degrees: 96, sky_time: `2020-08-${sky}:30Z`, book_time: `2020-08-${book}:10Z`,
+});
+
 describe('Read the book page', () => {
-  it.each([
-    [1, "The book's tithi changes 2 h 0 min earlier than the sky's today."],
-    [-0.75, "The book's tithi changes 1 h 30 min later than the sky's today."],
-    [0.25, "The book's tithi changes 30 min earlier than the sky's today."],
-    [0, "The book's tithi changes at the same time as the sky's today."],
-  ])('shows both Moons, the rebuild note and the change line for a gap of %s°', (gap, line) => {
-    sky.data = dayWithBookGap(gap);
+  it.each<[string, number, TithiChange[] | null, string[], string]>([
+    ['a later book', -0.75, [change('29T03:44', '29T09:23')],
+      ["Today the sky's tithi changes at 03:44 tomorrow. The book says 09:23 tomorrow, 5 h 39 min later."],
+      "The book's Moon is 0.8° behind the sky's."],
+    ['two changes', 3, [change('28T09:49', '28T08:53'), change('28T20:00', '28T20:00')],
+      ["changes at 09:49. The book says 08:53, 56 min earlier.", "changes at 20:00. The book says 20:00, the same time."],
+      "The book's Moon is 3.0° ahead of the sky's."],
+    ['no change', 0, [], ["The sky's tithi does not change from today's sunrise to the next one."],
+      'The two Moons are less than 0.1° apart.'],
+    ['unknown changes', 1, null, ['The tithi change times are not available right now.'],
+      "The book's Moon is 1.0° ahead of the sky's."],
+  ])('shows the change times and the two Moons for %s', (_, gap, changes, lines, apart) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2020-08-28T06:00:00Z'));
+    sky.data = dayWith(gap, changes);
     render(
       <SelectedTimeProvider>
         <BookPage settings={{
@@ -70,13 +84,25 @@ describe('Read the book page', () => {
     expect(compare).toHaveTextContent('77.28°');
     expect(compare).toHaveTextContent('come from tradition, not from a verse we quote');
     expect(compare).toHaveTextContent('Some small corrections are left out');
-    expect(compare).toHaveTextContent(line);
-    expect(within(compare).getByTestId('sky-moon')).toHaveStyle({ left: '50%' });
-    expect(parseFloat(within(compare).getByTestId('book-moon').style.left)).toBeCloseTo(((180 + gap) / 360) * 100, 3);
+    expect(compare).toHaveTextContent(apart);
 
-    fireEvent.change(within(compare).getByRole('slider'), { target: { value: '1' } });
-    expect(parseFloat(within(compare).getByTestId('sky-moon').style.left)).toBeCloseTo((192 / 360) * 100, 3);
+    // The close-up is 30° wide, centred between the Moons, and never under 8 px for each degree.
+    const left = (testId: string) => parseFloat(within(compare).getByTestId(testId).style.left);
+    expect(within(compare).getByRole('img')).toHaveStyle({ minWidth: '240px' });
+    expect(left('book-moon') - left('sky-moon')).toBeCloseTo((gap / 30) * 100, 3);
+    expect((left('book-moon') + left('sky-moon')) / 2).toBeCloseTo(50, 3);
+    const edges = within(compare).getAllByTestId('tithi-edge');
+    expect(edges.map(edge => edge.textContent)).toContain('tithi 9');
+    // Tithi 9 starts at 96°, and the sky's Moon is at 90°.
+    const edge = edges.find(e => e.textContent === 'tithi 9')!;
+    expect(parseFloat(edge.style.left) - left('sky-moon')).toBeCloseTo((6 / 30) * 100, 3);
+
+    for (const position of ['0', '1', '2']) {
+      fireEvent.change(within(compare).getByRole('slider'), { target: { value: position } });
+      for (const line of lines) expect(compare).toHaveTextContent(line);
+    }
     sky.data = undefined;
+    vi.useRealTimers();
   });
 
   it('opens from the navigation and accepts only the correct number in the puzzle', async () => {

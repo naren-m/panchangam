@@ -58,6 +58,40 @@ func At(t time.Time) Positions {
 	}
 }
 
+// NextElongation returns the first time at or after from when the book's Moon
+// minus Sun reaches degrees, to within a second. The book's Moon always gains on
+// its Sun, by less than 180 degrees in one search step, and laps it in under 31
+// days, so the search always finds it.
+func NextElongation(from time.Time, degrees float64) time.Time {
+	const step = 6 * time.Hour
+	past := func(t time.Time) float64 {
+		p := At(t)
+		return math.Remainder(p.Moon-p.Sun-degrees, 360)
+	}
+	lo, before := from, past(from)
+	if before == 0 {
+		return from
+	}
+	hi := lo.Add(step)
+	for {
+		after := past(hi)
+		// The jump from +180 to -180 goes the other way, so it does not match.
+		if before < 0 && after >= 0 {
+			break
+		}
+		lo, before, hi = hi, after, hi.Add(step)
+	}
+	for hi.Sub(lo) > time.Second {
+		mid := lo.Add(hi.Sub(lo) / 2)
+		if past(mid) < 0 {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return hi
+}
+
 // correct moves a mean longitude to the true one. The circle shrinks from its
 // even size to its odd size as the distance from the apsis nears 90 degrees.
 func correct(mean, apsis, even, odd float64) float64 {

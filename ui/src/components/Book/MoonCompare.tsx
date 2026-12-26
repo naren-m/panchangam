@@ -3,63 +3,110 @@ import React from 'react';
 import { useDaySky, type DaySky } from '../../hooks/useDaySky';
 import { todayAt, useDayMoment } from '../../hooks/useDayMoment';
 import { useSelectedTime } from '../../hooks/useSelectedTime';
-import { SIGNS } from '../../utils/jyotishaChart';
-import { describeTime, offsetMinutesOf } from '../../utils/placeTime';
-import type { SkySnapshot } from '../../services/skyViewApi';
+import { describeTime, offsetMinutesOf, type PlaceClock } from '../../utils/placeTime';
+import type { SkySnapshot, TithiChange } from '../../services/skyViewApi';
 import type { Settings } from '../../types/panchangam';
 
-/** The book's and the sky's Moon, and each one's lead over its own Sun. */
-function moonsOf(snapshot: SkySnapshot) {
+/** How far the book's and the sky's Moon are each ahead of their own Sun, in degrees. */
+function leadsOf(snapshot: SkySnapshot) {
   const book = snapshot.surya_siddhanta;
   const sun = snapshot.bodies.find(b => b.id === 'sun');
   const moon = snapshot.bodies.find(b => b.id === 'moon');
   if (!book || !sun || !moon) return null;
   return {
-    book: book.moon_longitude,
-    sky: moon.sidereal_longitude,
-    bookLead: book.moon_longitude - book.sun_longitude,
-    skyLead: moon.sidereal_longitude - sun.sidereal_longitude,
+    book: turn(book.moon_longitude - book.sun_longitude),
+    sky: turn(moon.sidereal_longitude - sun.sidereal_longitude),
   };
 }
 
 const turn = (degrees: number) => ((degrees % 360) + 360) % 360;
+/** The short way round, from -180 to 180. */
+const around = (degrees: number) => turn(degrees + 180) - 180;
 
-// Method: an estimate from the Moon - Sun gap, not from two solved change times. A tithi changes
-// when the Moon's lead over the Sun passes a multiple of 12°, so the gap between the two leads,
-// divided by how fast the real lead grows over this day, is how far apart the changes are.
-function changeLine(snapshots: SkySnapshot[], index: number, when: string): string | null {
-  const first = snapshots[0];
-  const final = snapshots[snapshots.length - 1];
-  const now = moonsOf(snapshots[index]);
-  const start = moonsOf(first);
-  const end = moonsOf(final);
-  if (!now || !start || !end) return null;
-  const perMinute = turn(end.skyLead - start.skyLead)
-    / ((Date.parse(final.timestamp) - Date.parse(first.timestamp)) / 60_000);
-  if (!(perMinute > 0)) return null;
-  const gap = turn(now.bookLead - now.skyLead + 180) - 180;
-  const total = Math.round(Math.abs(gap) / perMinute);
-  if (total === 0) return `The book's tithi changes at the same time as the sky's ${when}.`;
+// The server solves both times, so the sentence is one per change and the slider does not move it.
+function changeLine(change: TithiChange, today: boolean, clock: PlaceClock, format: '12' | '24'): string {
+  // Whole minutes, so the difference agrees with the two times shown.
+  const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
+  const late = minute(change.book_time) - minute(change.sky_time);
+  const total = Math.abs(late);
   const length = total < 60 ? `${total} min` : `${Math.floor(total / 60)} h ${total % 60} min`;
-  // A book Moon that is ahead reaches the next tithi first.
-  return `The book's tithi changes ${length} ${gap > 0 ? 'earlier' : 'later'} than the sky's ${when}.`;
+  const difference = late === 0 ? 'the same time' : `${length} ${late > 0 ? 'later' : 'earlier'}`;
+  return `${today ? 'Today' : 'On this day'} the sky's tithi changes at ${describeTime(change.sky_time, clock, format)}. `
+    + `The book says ${describeTime(change.book_time, clock, format)}, ${difference}.`;
 }
 
-const Marker: React.FC<{ name: string; longitude: number; className: string }> = ({ name, longitude, className }) => (
+/** Degrees of the track in the close-up. At 375 px it is over 240 px wide, so 1° is at least 8 px. */
+const WINDOW = 30;
+const TRACK_MIN_PX = WINDOW * 8;
+
+const Marker: React.FC<{ name: string; left: number; className: string }> = ({ name, left, className }) => (
   <span
     data-testid={name}
     className={`absolute h-4 w-4 -translate-x-1/2 rounded-full border-2 ${className}`}
-    style={{ left: `${(longitude / 360) * 100}%` }}
+    style={{ left: `${left}%` }}
   />
 );
 
-const place = (longitude: number) => `${longitude.toFixed(1)}° (${SIGNS[Math.floor(longitude / 30) % 12]})`;
+/** The close-up of the track around the two Moons, with the places where a tithi starts. */
+const CloseUp: React.FC<{ book: number; sky: number }> = ({ book, sky }) => {
+  const gap = around(book - sky);
+  const middle = sky + gap / 2;
+  const left = (lead: number) => ((around(lead - middle) + WINDOW / 2) / WINDOW) * 100;
+  const edges: number[] = [];
+  for (let edge = Math.ceil((middle - WINDOW / 2) / 12) * 12; edge <= middle + WINDOW / 2; edge += 12) {
+    edges.push(turn(edge));
+  }
+  const apart = Math.abs(gap).toFixed(1);
+  const words = apart === '0.0'
+    ? "The two Moons are less than 0.1° apart."
+    : `The book's Moon is ${apart}° ${gap > 0 ? 'ahead of' : 'behind'} the sky's.`;
+
+  return (
+    <>
+      <div
+        role="img"
+        aria-label={`${WINDOW}° of the track. ${words}`}
+        className="relative mx-2 h-16 overflow-hidden"
+        style={{ minWidth: TRACK_MIN_PX }}
+      >
+        <div className="absolute top-6 h-1 w-full rounded bg-orange-200" />
+        {edges.map(edge => (
+          <div key={edge} data-testid="tithi-edge" className="absolute top-0 -translate-x-1/2 text-center" style={{ left: `${left(edge)}%` }}>
+            <span className="mx-auto block h-12 w-0.5 bg-gray-500" />
+            <span className="whitespace-nowrap text-xs text-gray-600">tithi {edge / 12 + 1}</span>
+          </div>
+        ))}
+        <Marker name="book-moon" left={left(book)} className="top-1 border-orange-700 bg-orange-400" />
+        <Marker name="sky-moon" left={left(sky)} className="top-7 border-indigo-700 bg-indigo-300" />
+      </div>
+      <p className="text-center text-sm">
+        <span className="text-orange-700">Top: the book&apos;s Moon.</span>{' '}
+        <span className="text-indigo-700">Bottom: the sky&apos;s Moon.</span>{' '}
+        Each is measured from its own Sun. A new tithi starts at each upright line.
+      </p>
+      <p className="text-center font-semibold">{words}</p>
+      <div className="flex items-center justify-center gap-2 text-xs text-gray-600">
+        <WholeCircle book={book} sky={sky} />
+        <span>The whole circle of 360°. The track above is only {WINDOW}° of it.</span>
+      </div>
+    </>
+  );
+};
+
+const WholeCircle: React.FC<{ book: number; sky: number }> = ({ book, sky }) => (
+  <svg width="56" height="56" viewBox="-28 -28 56 56" aria-hidden="true" className="shrink-0">
+    <circle r="22" fill="none" strokeWidth="3" className="stroke-orange-200" />
+    {[{ lead: book, color: 'fill-orange-500' }, { lead: sky, color: 'fill-indigo-500' }].map(({ lead, color }) => (
+      <circle key={color} r="4" className={color} cx={22 * Math.sin((lead * Math.PI) / 180)} cy={-22 * Math.cos((lead * Math.PI) / 180)} />
+    ))}
+  </svg>
+);
 
 const DayTrack: React.FC<{ day: DaySky; date: string; settings: Settings }> = ({ day, date, settings }) => {
   const { snapshots } = day;
   const { index, last, times, setTimeMs } = useDayMoment(snapshots);
-  const moons = moonsOf(snapshots[index]);
-  if (!moons) return <p className="text-sm text-amber-700">The book&apos;s Moon is not available right now.</p>;
+  const leads = leadsOf(snapshots[index]);
+  if (!leads) return <p className="text-sm text-amber-700">The book&apos;s Moon is not available right now.</p>;
 
   const clock = {
     timeZone: settings.location.timezone,
@@ -67,10 +114,23 @@ const DayTrack: React.FC<{ day: DaySky; date: string; settings: Settings }> = ({
     baseDate: date,
   };
   const now = describeTime(snapshots[index].timestamp, clock, settings.time_format) ?? '';
-  const line = changeLine(snapshots, index, date === todayAt(settings.location.timezone) ? 'today' : 'on this day');
+  const today = date === todayAt(settings.location.timezone);
+  // The first snapshot is at this day's sunrise, so its list is this day's.
+  const changes = snapshots[0].tithi_changes;
 
   return (
     <div className="mt-3 space-y-2">
+      {changes?.map(change => (
+        <p key={change.sky_time} className="text-center font-semibold text-orange-800">
+          {changeLine(change, today, clock, settings.time_format)}
+        </p>
+      ))}
+      {changes?.length === 0 && (
+        <p className="text-center font-semibold text-orange-800">
+          The sky&apos;s tithi does not change from {today ? "today's" : "this day's"} sunrise to the next one.
+        </p>
+      )}
+      {!changes && <p className="text-center text-sm text-amber-700">The tithi change times are not available right now.</p>}
       <p className="text-center font-semibold">{date}, {now}</p>
       <input
         type="range"
@@ -82,21 +142,7 @@ const DayTrack: React.FC<{ day: DaySky; date: string; settings: Settings }> = ({
         aria-valuetext={now}
         className="h-8 w-full accent-orange-500"
       />
-      <div
-        role="img"
-        aria-label={`Zodiac track. Book's Moon at ${place(moons.book)}, sky's Moon at ${place(moons.sky)}.`}
-        className="relative mx-2 h-10"
-      >
-        <div className="absolute top-1/2 h-1 w-full -translate-y-1/2 rounded bg-orange-200" />
-        <Marker name="book-moon" longitude={moons.book} className="top-0 border-orange-700 bg-orange-400" />
-        <Marker name="sky-moon" longitude={moons.sky} className="bottom-0 border-indigo-700 bg-indigo-300" />
-      </div>
-      <div className="flex justify-between text-xs text-gray-500"><span>0° Aries</span><span>360°</span></div>
-      <p className="text-center text-sm">
-        <span className="text-orange-700">Top, the book&apos;s Moon: {place(moons.book)}.</span>{' '}
-        <span className="text-indigo-700">Bottom, the sky&apos;s Moon: {place(moons.sky)}.</span>
-      </p>
-      {line && <p className="text-center font-semibold text-orange-800">{line}</p>}
+      <CloseUp book={leads.book} sky={leads.sky} />
     </div>
   );
 };
