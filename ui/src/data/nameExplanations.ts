@@ -154,12 +154,13 @@ const MW = [SOURCE_MW];
 const UNSURE = 'Traditions differ on which stars mark it, so treat this as one common choice.';
 
 // Symbols and deities follow astronomy/nakshatra.go (NakshatraData) so the page and the API agree.
+// One difference is on purpose: Bharani's symbol is reworded for a ten-year-old reader.
 export const NAKSHATRA_EXPLANATIONS: NakshatraExplanation[] = [
   nak(1, 'Ashwini', 'Having horses ("ashva" means horse).',
     `Usually two stars in the head of Aries, Beta and Gamma Arietis. ${UNSURE}`, "Horse's Head", 'Ashwini Kumaras', MW,
     'The Ashwini Kumaras are twin horse-headed healers in old stories.'),
   nak(2, 'Bharani', 'Often explained as "the bearer", one who carries. The origin is not certain.',
-    `Often a small triangle of faint stars in Aries, around 35, 39 and 41 Arietis. ${UNSURE}`, 'Yoni (Vagina)', 'Yama', []),
+    `Often a small triangle of faint stars in Aries, around 35, 39 and 41 Arietis. ${UNSURE}`, 'Yoni (womb, the place where life begins)', 'Yama', []),
   nak(3, 'Krittika', 'The origin of this word is not certain. It is also the old name for a group of stars.',
     `Usually the Pleiades, a tight cluster of stars in Taurus. ${UNSURE}`, 'Razor/Knife', 'Agni', [],
     'In one traditional story, the six Krittikas are the foster mothers of the war god Kartikeya.'),

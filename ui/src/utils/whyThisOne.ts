@@ -96,8 +96,11 @@ export function whyNakshatraNow(data: PanchangamData, now: Date = new Date()): W
   return { text: `The Moon is about ${deg(angle)} ${tail}`, angle };
 }
 
-export function whyVaraNow(data: PanchangamData): WhyNow | null {
+export function whyVaraNow(data: PanchangamData, now: Date = new Date()): WhyNow | null {
   const match = lookupVara(data.vara);
   if (!match) return null;
-  return { text: `Today is ${match.entry.name} (${match.key[0].toUpperCase()}${match.key.slice(1)}).`, angle: null };
+  const nowMin = minutesFromNow(now.getTime(), buildClock(data));
+  const isToday = nowMin !== null && nowMin >= 0 && nowMin < 1440;
+  const day = `${match.key[0].toUpperCase()}${match.key.slice(1)}`;
+  return { text: `${isToday ? 'Today' : 'This day'} is ${match.entry.name} (${day}).`, angle: null };
 }

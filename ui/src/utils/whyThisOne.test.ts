@@ -80,8 +80,14 @@ describe('whyNakshatraNow and whyVaraNow', () => {
   });
 
   it('says today is the weekday, with no angle', () => {
-    const result = whyVaraNow(base)!;
+    const result = whyVaraNow(base, noon)!;
     expect(result.text).toContain('Today is Somavara');
     expect(result.angle).toBeNull();
+  });
+
+  it('does not say "Today" for a date that is not today', () => {
+    const text = whyVaraNow(base, new Date('2030-06-01T12:00:00Z'))!.text;
+    expect(text).toContain('This day is Somavara');
+    expect(text).not.toContain('Today');
   });
 });

@@ -53,7 +53,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
     }
     if (name === 'Vara') {
       const match = lookupVara(data.vara);
-      return match ? { entry: match.entry, why: whyVaraNow(data)?.text ?? null } : null;
+      return match ? { entry: match.entry, why: whyVaraNow(data, when)?.text ?? null } : null;
     }
     return null;
   };

@@ -55,7 +55,8 @@ const ExplanationDialog: React.FC<DialogProps> = ({ entry, why, onClose }) => {
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-md max-h-[90vh] overflow-y-auto overflow-x-hidden rounded-lg bg-white p-4 text-gray-800 shadow-xl break-words"
+        tabIndex={-1}
+        className="w-full max-w-md outline-none max-h-[90vh] overflow-y-auto overflow-x-hidden rounded-lg bg-white p-4 text-gray-800 shadow-xl break-words"
         onClick={event => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-2">

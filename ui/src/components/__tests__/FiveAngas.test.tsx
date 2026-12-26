@@ -117,6 +117,13 @@ describe('FiveAngas Component', () => {
       expect(button).toHaveFocus();
     });
 
+    it('still closes with Escape after the user clicks inside the dialog text', async () => {
+      const { user } = await open('Chaturthi (4)');
+      await user.click(screen.getByText('What does the word mean?'));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
     it('does not link yoga or karana', () => {
       render(<FiveAngas data={mockData} settings={mockSettings} />);
       expect(screen.queryByRole('button', { name: 'Siddha (21)' })).toBeNull();
