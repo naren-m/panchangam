@@ -2,10 +2,19 @@ import React from 'react';
 import { PanchangamData, Settings } from '../../types/panchangam';
 import { Moon, Star, Sun, Zap, Calendar } from 'lucide-react';
 import { buildClock, describeTime, minutesFromNow } from '../../utils/placeTime';
-import { currentIndex, intervalsFor, LimbKind } from '../../utils/limbs';
+import { currentIndex, intervalsFor, LimbKind, type TimedInterval } from '../../utils/limbs';
 import { lookupNakshatra, lookupTithi, lookupVara } from '../../utils/nameLookup';
-import { whyNakshatraNow, whyTithiNow, whyVaraNow } from '../../utils/whyThisOne';
+import { limbContent, whyNakshatraNow, whyTithiNow, whyVaraNow } from '../../utils/whyThisOne';
 import { ExplainableName, type ExplanationContent } from './NameExplanationDialog';
+
+/** A change line; `named` is the interval whose name it shows, between `before` and `after`. */
+interface ChangeLine {
+  before: string;
+  named: TimedInterval | null;
+  namedIsNow: boolean;
+  after: string;
+  isNow: boolean;
+}
 
 interface FiveAngasProps {
   data: PanchangamData;
@@ -24,15 +33,23 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
   const changesFor = (kind: LimbKind) => {
     const intervals = intervalsFor(data, kind, clock);
     const current = currentIndex(intervals, todayMin);
-    const lines = intervals.flatMap((interval, i) => {
+    const lines = intervals.flatMap((interval, i): ChangeLine[] => {
       const end = describeTime(interval.end, clock, format);
       if (!end) return [];
+      const isNow = i === current;
       const next = intervals[i + 1];
-      const text = next ? `until ${end}, then ${next.name}` : intervals.length > 1 ? `${interval.name} until ${end}` : `until ${end}`;
-      return [{ text, isNow: i === current }];
+      if (next) {
+        const before = isNow ? `Now, until ${end}. Then ` : `until ${end}, then `;
+        return [{ before, named: next, namedIsNow: i + 1 === current, after: isNow ? '.' : '', isNow }];
+      }
+      const before = isNow ? 'Now, ' : '';
+      const after = isNow ? '.' : '';
+      return intervals.length > 1
+        ? [{ before, named: interval, namedIsNow: isNow, after: ` until ${end}${after}`, isNow }]
+        : [{ before: `${isNow ? 'Now, u' : 'u'}ntil ${end}${after}`, named: null, namedIsNow: false, after: '', isNow }];
     });
     const now = current >= 0 ? intervals[current] : null;
-    return { lines, nowName: now ? now.name : null, nowNumber: now?.number };
+    return { lines, now };
   };
 
   // Prefer direct API fields, then fall back to event data.
@@ -55,20 +72,6 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
     if (name === 'Vara') {
       const match = lookupVara(data.vara);
       return match ? { entry: match.entry, why: whyVaraNow(data, when)?.text ?? null } : null;
-    }
-    return null;
-  };
-
-  // The "Now:" name is an interval's own name, so its part 3 is worked out for that interval.
-  const nowContent = (kind: LimbKind | undefined, name: string | null, number?: number): ExplanationContent | null => {
-    if (!name) return null;
-    if (kind === 'tithi') {
-      const match = lookupTithi(name);
-      return match ? { entry: match.entry, why: whyTithiNow(data, when, { name, number })?.text ?? null } : null;
-    }
-    if (kind === 'nakshatra') {
-      const entry = lookupNakshatra(name);
-      return entry ? { entry, why: whyNakshatraNow(data, when, name)?.text ?? null } : null;
     }
     return null;
   };
@@ -146,7 +149,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
       <div className="space-y-3">
         {angas.map((anga) => {
           const Icon = anga.icon;
-          const changes = anga.kind ? changesFor(anga.kind) : { lines: [], nowName: null, nowNumber: undefined };
+          const changes = anga.kind ? changesFor(anga.kind) : { lines: [], now: null };
           return (
             <div
               key={anga.name}
@@ -164,18 +167,32 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
                   <div className="font-bold">
                     <ExplainableName label={anga.value} content={explanationFor(anga.name)} />
                   </div>
-                  {changes.nowName && (
-                    <div className="text-xs font-semibold">Now: <ExplainableName label={changes.nowName} content={nowContent(anga.kind, changes.nowName, changes.nowNumber)} /></div>
+                  {changes.now && anga.kind && (
+                    <div className="text-xs font-semibold">
+                      Now:{' '}
+                      <ExplainableName
+                        label={changes.now.name}
+                        content={limbContent(data, anga.kind, changes.now, true, when, format)}
+                        className="inline-block min-h-6 leading-6 font-bold text-right break-words"
+                      />
+                    </div>
                   )}
                   {changes.lines.length > 0 && (
                     <ul className="mt-1 space-y-0.5 text-sm" aria-label={`${anga.name} changes`}>
-                      {changes.lines.map(line => (
+                      {changes.lines.map((line, i) => (
                         <li
-                          key={line.text}
+                          key={i}
                           aria-current={line.isNow ? 'true' : undefined}
                           className={line.isNow ? 'font-semibold underline decoration-2' : ''}
                         >
-                          {line.isNow ? '▶ ' : ''}{line.text}{line.isNow ? ' (current)' : ''}
+                          {line.isNow ? '▶ ' : ''}{line.before}
+                          {line.named && anga.kind && (
+                            <ExplainableName
+                              label={line.named.name}
+                              content={limbContent(data, anga.kind, line.named, line.namedIsNow, when, format)}
+                            />
+                          )}
+                          {line.after}
                         </li>
                       ))}
                     </ul>

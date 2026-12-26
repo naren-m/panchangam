@@ -116,8 +116,18 @@ const ExplanationDialog: React.FC<DialogProps> = ({ entry, why, onClose }) => {
   );
 };
 
-/** A name that is a button; opening it shows the three-part explanation in a dialog. */
-export const ExplainableName: React.FC<{ label: string; content: ExplanationContent | null }> = ({ label, content }) => {
+type ExplainableNameProps = Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'content'> & {
+  label: string;
+  content: ExplanationContent | null;
+};
+
+/**
+ * A name that is a button; opening it shows the three-part explanation in a dialog.
+ * Other button attributes go to the button; `children` replaces the label as its text.
+ */
+export const ExplainableName: React.FC<ExplainableNameProps> = ({
+  label, content, children, className = 'font-bold text-right break-words', ...buttonProps
+}) => {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -131,13 +141,14 @@ export const ExplainableName: React.FC<{ label: string; content: ExplanationCont
   return (
     <>
       <button
+        {...buttonProps}
         ref={triggerRef}
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        className="font-bold underline decoration-dotted underline-offset-2 text-right break-words"
+        className={`underline decoration-dotted underline-offset-2 ${className}`}
       >
-        {label}
+        {children ?? label}
       </button>
       {open && <ExplanationDialog {...content} onClose={close} />}
     </>
