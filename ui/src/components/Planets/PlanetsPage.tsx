@@ -1,10 +1,11 @@
-import React, { useEffect, useLayoutEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NorthIndianChart, SouthIndianChart } from './BoxCharts';
 import { SkyVisualizationContainer } from '../SkyVisualization/SkyVisualizationContainer';
 import { useDaySky, type DaySky } from '../../hooks/useDaySky';
 import { useSelectedTime } from '../../hooks/useSelectedTime';
+import { todayAt, useDayMoment } from '../../hooks/useDayMoment';
 import {
-  SIGNS, grahasOf, nakshatraName, snapshotIndexAt, tithiName, tithiNumber, type Graha, type GrahaId,
+  SIGNS, grahasOf, nakshatraName, tithiName, tithiNumber, type Graha, type GrahaId,
 } from '../../utils/jyotishaChart';
 import { describeTime, offsetMinutesOf } from '../../utils/placeTime';
 import type { Settings } from '../../types/panchangam';
@@ -36,9 +37,6 @@ function useReducedMotion(): boolean {
   return reduced;
 }
 
-const todayAt = (timeZone: string) =>
-  new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-
 const Details: React.FC<{ graha: Graha }> = ({ graha }) => (
   <div role="status" className="rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm text-gray-800">
     <h3 className="font-semibold text-orange-800">{graha.name}</h3>
@@ -52,20 +50,9 @@ const Details: React.FC<{ graha: Graha }> = ({ graha }) => (
 );
 
 const DayChart: React.FC<{ day: DaySky; date: string; settings: Settings }> = ({ day, date, settings }) => {
-  const { timeMs, setTimeMs } = useSelectedTime();
   const { snapshots } = day;
-  const last = snapshots.length - 1;
-  const times = (i: number) => Date.parse(snapshots[i].timestamp);
-
-  // A time from another day (or none yet) becomes now, if now is in this day, else sunrise.
-  const inDay = (ms: number) => ms >= times(0) && ms <= times(last);
-  const effective = timeMs !== null && inDay(timeMs) ? timeMs : inDay(Date.now()) ? Date.now() : times(0);
-  const index = snapshotIndexAt(snapshots, effective);
+  const { index, last, times, setTimeMs } = useDayMoment(snapshots);
   const snapshot = snapshots[index];
-  // A layout effect runs before any input can arrive, so this never overwrites what the person just chose.
-  useLayoutEffect(() => {
-    if (timeMs !== times(index)) setTimeMs(times(index));
-  });
 
   const [style, setStyle] = useState<ChartStyle>(savedStyle);
   const [selected, setSelected] = useState<GrahaId | null>(null);

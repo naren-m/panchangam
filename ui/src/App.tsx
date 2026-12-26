@@ -253,7 +253,7 @@ function App() {
 
         {currentView === 'book' && (
           <Suspense fallback={<p className="text-center text-gray-600">Loading the book...</p>}>
-            <BookPage />
+            <BookPage settings={settings} />
           </Suspense>
         )}
 

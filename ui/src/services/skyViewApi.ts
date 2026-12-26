@@ -156,6 +156,13 @@ export interface SkySnapshot {
   nodes: { rahu: SiderealPosition; ketu: SiderealPosition };
   lagna?: { sidereal_longitude: number; sign: number };
   lagna_unavailable_reason?: string;
+  /** The Sun and Moon by the old book's method, sidereal degrees. For comparison only. */
+  surya_siddhanta?: {
+    sun_longitude: number;
+    moon_longitude: number;
+    mean_sun_longitude: number;
+    mean_moon_longitude: number;
+  };
 }
 
 export interface SkyViewSeriesRequest {
