@@ -238,7 +238,8 @@ describe('DayDetailModal with events as the API sends them', () => {
     ['with limb_intervals', base, false],
     ['without limb_intervals', noIntervals, true],
   ])('opens and lists the right rows %s', (_n, data, limbRowsStay) => {
-    const { container } = modal({ ...data, events: apiEvents });
+    const { container } = modal({ ...data, events: apiEvents, festivals: ['Ugadi'] });
+    expect(screen.getByText('Families and regions can keep a different day.')).toBeInTheDocument();
     expect(screen.getByText('Daily Events & Timings')).toBeInTheDocument();
     expect(screen.getByText('7:20 AM')).toBeInTheDocument();
     for (const name of ['Tithi: Purnima', 'Nakshatra: Shatabhisha', 'Yoga: Siddhi', 'Karana: Bava']) {

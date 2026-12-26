@@ -12,6 +12,10 @@ interface DateCellProps {
   birthdayNames?: string[];
 }
 
+// The plain lunar days that every month has. Anything else is a named festival.
+const PLAIN_LUNAR_DAY =
+  /Ekadashi$|^((Adhika )?(Chaitra|Vaishakha|Jyeshtha|Ashadha|Shravana|Bhadrapada|Ashwin|Kartik|Margashirsha|Pausha|Magha|Phalguna) )?(Purnima|Amavasya|Chaturthi|Navami)$/;
+
 export const DateCell: React.FC<DateCellProps> = ({
   date,
   data,
@@ -22,6 +26,8 @@ export const DateCell: React.FC<DateCellProps> = ({
 }) => {
   const today = isToday(date);
   const hasFestival = data?.festivals && data.festivals.length > 0;
+  // The cell has room for one name: a named festival beats a plain lunar day.
+  const headline = data?.festivals?.find(f => !PLAIN_LUNAR_DAY.test(f)) ?? data?.festivals?.[0];
 
   return (
     <div
@@ -105,7 +111,7 @@ export const DateCell: React.FC<DateCellProps> = ({
           {/* Festival indicator */}
           {hasFestival && (
             <div className="text-xs text-red-600 font-medium truncate">
-              {data.festivals![0]}
+              {headline}
             </div>
           )}
 

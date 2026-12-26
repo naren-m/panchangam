@@ -161,7 +161,10 @@ function transformApiResponse(apiData: ApiPanchangamData, requestDate: string): 
       event_type: event.event_type as PanchangamEvent['event_type'],
       quality: getEventQuality(event.event_type)
     })),
-    festivals: [], // Not provided by current API
+    // The API sends each festival as an event named "Festival: <name>".
+    festivals: apiData.events
+      .filter(e => e.event_type === 'FESTIVAL')
+      .map(e => e.name.replace(/^Festival: /, '')),
     moonrise_time: moonriseEvent?.time,
     moonset_time: moonsetEvent?.time,
     ...(typeof apiData.timezone === 'string' && apiData.timezone ? { timezone: apiData.timezone } : {}),

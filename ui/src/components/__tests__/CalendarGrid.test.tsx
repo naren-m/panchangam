@@ -108,4 +108,21 @@ describe('CalendarGrid Component', () => {
     expect(dateCells.length).toBeGreaterThanOrEqual(28); // At least 4 weeks
     expect(dateCells.length).toBeLessThanOrEqual(42); // At most 6 weeks
   });
+
+  it.each([
+    [['Chaitra Kamada Ekadashi', 'Rama Navami'], 'Rama Navami'],
+    [['Ashadha Purnima', 'Guru Purnima'], 'Guru Purnima'],
+    [['Adhika Jyeshtha Purnima', 'Republic Day'], 'Republic Day'],
+    [['Navami', 'Rama Navami'], 'Rama Navami'],
+    [['Ashwin Amavasya', 'Diwali'], 'Diwali'],
+    [['Magha Purnima'], 'Magha Purnima'],
+  ])('shows one festival name from %j', (festivals, shown) => {
+    const data = { ...mockPanchangamData['2024-01-15'], festivals };
+    render(<CalendarGrid {...defaultProps} panchangamData={{ '2024-01-15': data }} />);
+
+    expect(screen.getByText(shown)).toBeInTheDocument();
+    for (const other of festivals.filter(f => f !== shown)) {
+      expect(screen.queryByText(other)).not.toBeInTheDocument();
+    }
+  });
 });
