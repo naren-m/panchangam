@@ -13,6 +13,29 @@ export interface PanchangamData {
   festivals?: string[];
   vara: string;
   planetary_ruler: string;
+  /** IANA name of the place's time zone, when the API sends it. */
+  timezone?: string;
+  /** When each tithi, nakshatra, yoga and karana changes. Absent on older APIs. */
+  limb_intervals?: LimbInterval[];
+  /** The 30 muhurtas of the day. Absent on older APIs. */
+  muhurtas?: Muhurta[];
+}
+
+export interface LimbInterval {
+  kind: string;
+  number: number;
+  name: string;
+  /** RFC 3339 with the place's local offset. */
+  start: string;
+  end: string;
+}
+
+export interface Muhurta {
+  number: number;
+  name: string;
+  is_night: boolean;
+  start: string;
+  end: string;
 }
 
 export interface Event {

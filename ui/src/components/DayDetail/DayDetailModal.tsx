@@ -2,6 +2,7 @@ import React from 'react';
 import { X, Calendar, MapPin, Clock } from 'lucide-react';
 import { PanchangamData, Settings } from '../../types/panchangam';
 import { FiveAngas } from './FiveAngas';
+import { DayBar } from './DayBar';
 import { MuhurtaTimeline } from './MuhurtaTimeline';
 import { EventsList } from './EventsList';
 import { LunarTimings } from './LunarTimings';
@@ -89,6 +90,9 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
               {/* Five Angas */}
               <FiveAngas data={data} settings={settings} />
 
+              {/* Day bar: when each limb changes */}
+              <DayBar data={data} settings={settings} />
+
               {/* Enhanced Lunar & Solar Timings */}
               <LunarTimings data={data} settings={settings} />
 
@@ -116,7 +120,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                   )}
 
                   {/* Muhurta Timeline */}
-                  <MuhurtaTimeline events={data.events} settings={settings} />
+                  <MuhurtaTimeline events={data.events} settings={settings} muhurtas={data.muhurtas} date={data.date} timezone={data.timezone} />
                 </div>
 
                 {/* Right Column */}

@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { FiveAngas } from '../FiveAngas';
+import { DayBar } from '../DayBar';
+import { MuhurtaTimeline } from '../MuhurtaTimeline';
+import type { LimbInterval, Muhurta, PanchangamData, Settings } from '../../../types/panchangam';
+
+const settings: Settings = {
+  calculation_method: 'Drik',
+  locale: 'en',
+  region: 'IN',
+  time_format: '12',
+  location: { name: 'Chennai', latitude: 13, longitude: 80, timezone: 'Asia/Kolkata', region: 'IN' },
+};
+
+const iv = (kind: string, name: string, start: string, end: string): LimbInterval =>
+  ({ kind, number: 1, name, start, end });
+
+const IST = '+05:30';
+const base: PanchangamData = {
+  date: '2025-01-13',
+  tithi: 'Purnima',
+  nakshatra: 'Shatabhisha',
+  yoga: 'Siddhi',
+  karana: 'Bava',
+  sunrise_time: '06:30:00',
+  sunset_time: '18:00:00',
+  events: [
+    { name: 'Rahu Kalam', time: '08:00:00', event_type: 'RAHU_KALAM', quality: 'inauspicious' },
+    { name: 'Yamagandam', time: '10:00:00-11:00:00', event_type: 'YAMAGANDAM', quality: 'inauspicious' },
+    { name: 'Abhijit', time: '11:45:00', event_type: 'ABHIJIT_MUHURTA', quality: 'auspicious' },
+  ],
+  vara: 'Monday',
+  planetary_ruler: 'Moon',
+  timezone: 'Asia/Kolkata',
+  limb_intervals: [
+    iv('tithi', 'Purnima', `2025-01-13T06:30:00${IST}`, `2025-01-13T09:48:00${IST}`),
+    iv('tithi', 'Krishna Pratipada', `2025-01-13T09:48:00${IST}`, `2025-01-14T06:30:00${IST}`),
+    iv('nakshatra', 'Shatabhisha', `2025-01-13T06:30:00${IST}`, `2025-01-14T03:12:00${IST}`),
+    iv('nakshatra', 'Purva Bhadrapada', `2025-01-14T03:12:00${IST}`, `2025-01-14T06:30:00${IST}`),
+    iv('yoga', 'Siddhi', `2025-01-13T06:30:00${IST}`, `2025-01-13T11:00:00${IST}`),
+    iv('yoga', 'Vyatipata', `2025-01-13T11:00:00${IST}`, `2025-01-13T20:00:00${IST}`),
+    iv('yoga', 'Variyan', `2025-01-13T20:00:00${IST}`, `2025-01-14T06:30:00${IST}`),
+    iv('karana', 'Bava', `2025-01-13T06:30:00${IST}`, `2025-01-14T06:30:00${IST}`),
+  ],
+};
+const noIntervals: PanchangamData = { ...base, limb_intervals: undefined };
+const NOT_TODAY = new Date('2025-01-20T00:00:00Z');
+
+describe('FiveAngas change times', () => {
+  it.each([
+    ['one change', 'Tithi changes', 'until 9:48 AM, then Krishna Pratipada'],
+    ['two changes', 'Yoga changes', 'until 11:00 AM, then Vyatipata'],
+    ['two changes, second', 'Yoga changes', 'until 8:00 PM, then Variyan'],
+    ['end on the next date', 'Nakshatra changes', 'until 3:12 AM tomorrow, then Purva Bhadrapada'],
+  ])('%s', (_n, list, text) => {
+    render(<FiveAngas data={base} settings={settings} now={NOT_TODAY} />);
+    const items = screen.getByRole('list', { name: list });
+    expect(items).toHaveTextContent(text);
+  });
+
+  it('shows all five limbs, vara included', () => {
+    render(<FiveAngas data={base} settings={settings} now={NOT_TODAY} />);
+    for (const n of ['Tithi', 'Nakshatra', 'Yoga', 'Karana', 'Vara']) {
+      expect(screen.getByText(n)).toBeInTheDocument();
+    }
+  });
+
+  it('uses the place time zone, not the runner zone', () => {
+    const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } }).process.env;
+    const prev = env.TZ;
+    env.TZ = 'Pacific/Auckland';
+    try {
+      const ny: PanchangamData = {
+        ...base,
+        timezone: 'America/New_York',
+        limb_intervals: [
+          iv('tithi', 'Purnima', '2025-01-13T11:00:00Z', '2025-01-13T14:48:00Z'),
+          iv('tithi', 'Krishna Pratipada', '2025-01-13T14:48:00Z', '2025-01-14T11:00:00Z'),
+        ],
+      };
+      render(<FiveAngas data={ny} settings={settings} now={NOT_TODAY} />);
+      expect(screen.getByRole('list', { name: 'Tithi changes' })).toHaveTextContent('until 9:48 AM, then');
+    } finally {
+      if (prev === undefined) delete env.TZ;
+      else env.TZ = prev;
+    }
+  });
+
+  it('reads the offset when there is no zone name', () => {
+    render(
+      <FiveAngas data={{ ...base, timezone: undefined }} settings={settings} now={NOT_TODAY} />,
+    );
+    expect(screen.getByRole('list', { name: 'Tithi changes' })).toHaveTextContent('until 9:48 AM');
+  });
+
+  it('shows values with no times and no 00:00:00 when intervals are missing', () => {
+    const { container } = render(<FiveAngas data={noIntervals} settings={settings} />);
+    expect(screen.getByText('Purnima')).toBeInTheDocument();
+    expect(screen.queryByText(/until/)).toBeNull();
+    expect(container.textContent).not.toMatch(/00:00:00|Invalid Date/);
+  });
+
+  it('marks the current interval when the date is today in the place zone', () => {
+    // 05:00 UTC is 10:30 in Kolkata, inside the second tithi.
+    render(<FiveAngas data={base} settings={settings} now={new Date('2025-01-13T05:00:00Z')} />);
+    expect(screen.getByText('Now: Krishna Pratipada')).toBeInTheDocument();
+    const current = within(screen.getByRole('list', { name: 'Tithi changes' })).getByText(/\(current\)/);
+    expect(current).toHaveAttribute('aria-current', 'true');
+    expect(current).toHaveTextContent('Krishna Pratipada until 6:30 AM tomorrow');
+    // Nakshatra, yoga and karana are current too: four lines in all, each marked.
+    const all = screen.getAllByText(/\(current\)/);
+    expect(all).toHaveLength(4);
+    all.forEach(li => expect(li).toHaveAttribute('aria-current', 'true'));
+  });
+
+  it('does not mark a current value when it is another date at the place', () => {
+    // 20:00 UTC on the 12th is already the 13th at 01:30 IST... use a date well away instead.
+    render(<FiveAngas data={base} settings={settings} now={new Date('2025-01-12T10:00:00Z')} />);
+    expect(screen.queryByText(/^Now:/)).toBeNull();
+  });
+});
+
+describe('DayBar', () => {
+  it('gives every mark and period an accessible name', () => {
+    render(<DayBar data={base} settings={settings} now={NOT_TODAY} />);
+    expect(screen.getByRole('img', { name: /Tithi Krishna Pratipada, 9:48 AM to 6:30 AM/ })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Rahu Kalam, 8:00 AM to 9:26 AM' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Abhijit, 11:45 AM to 12:31 PM' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Yamagandam, 10:00 AM to 11:00 AM' })).toBeInTheDocument();
+    expect(screen.getByText('Yoga changes to Vyatipata at 11:00 AM')).toBeInTheDocument();
+  });
+
+  it('uses the 8th day muhurta for Abhijit when the API sends muhurtas', () => {
+    const withMuhurtas: PanchangamData = {
+      ...base,
+      muhurtas: [{ number: 8, name: 'Abhijit', is_night: false, start: `2025-01-13T11:40:00${IST}`, end: `2025-01-13T12:28:00${IST}` }],
+    };
+    render(<DayBar data={withMuhurtas} settings={settings} now={NOT_TODAY} />);
+    expect(screen.getByRole('img', { name: 'Abhijit, 11:40 AM to 12:28 PM' })).toBeInTheDocument();
+  });
+
+  it('marks the current time and current interval, with text', () => {
+    render(<DayBar data={base} settings={settings} now={new Date('2025-01-13T05:00:00Z')} />);
+    expect(screen.getByRole('img', { name: 'Current time 10:30 AM' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Tithi Krishna Pratipada.*, current/ })).toHaveAttribute('aria-current', 'true');
+  });
+
+  it('drops limb rows but keeps periods when intervals are missing', () => {
+    const { container } = render(<DayBar data={noIntervals} settings={settings} now={NOT_TODAY} />);
+    expect(screen.queryByText('Tithi')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Rahu Kalam, 8:00 AM to 9:26 AM' })).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/00:00:00|Invalid Date/);
+  });
+});
+
+describe('MuhurtaTimeline', () => {
+  // Each muhurta is 24 minutes, starting at 06:30, so every range is different.
+  const at = (minutes: number) => {
+    const h = String(Math.floor(minutes / 60) % 24).padStart(2, '0');
+    return `2025-01-13T${h}:${String(minutes % 60).padStart(2, '0')}:00${IST}`;
+  };
+  const muhurtas: Muhurta[] = Array.from({ length: 30 }, (_, i) => ({
+    number: i + 1,
+    name: `Muhurta ${i + 1}`,
+    is_night: i >= 15,
+    start: at(390 + 24 * i),
+    end: at(390 + 24 * (i + 1)),
+  }));
+
+  it('hides the muhurtas until the user taps', () => {
+    render(<MuhurtaTimeline events={[]} settings={settings} muhurtas={muhurtas} date="2025-01-13" timezone="Asia/Kolkata" />);
+    expect(screen.queryByText(/Muhurta 1$/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
+    expect(screen.getAllByRole('listitem')).toHaveLength(30);
+    expect(screen.getByText('6:30 AM to 6:54 AM')).toBeInTheDocument();
+    // Muhurta 16 is the first night one: 390 + 24 * 15 = 750 minutes = 12:30 PM.
+    expect(screen.getByText('12:30 PM to 12:54 PM')).toBeInTheDocument();
+  });
+});
