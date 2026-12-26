@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { popularLocations } from '../../services/locationData';
+import React, { useId, useState } from 'react';
+import { countryOf, popularLocations } from '../../services/locationData';
 import { personProblem, SavedPerson } from '../../services/birthdayStorage';
 
 const MANUAL = 'manual';
@@ -19,6 +19,25 @@ const bundledIndex = (person: SavedPerson) =>
     location.latitude === person.place.latitude &&
     location.longitude === person.place.longitude &&
     location.timezone === person.place.timezone);
+
+// Option values stay the index into popularLocations, whatever order they are shown in.
+const placeGroups = Array.from(new Set(popularLocations.map(countryOf)))
+  .sort((a, b) => Number(b === 'India') - Number(a === 'India') || a.localeCompare(b))
+  .map(country => ({
+    country,
+    places: popularLocations
+      .map((location, index) => ({ location, index }))
+      .filter(({ location }) => countryOf(location) === country)
+      .sort((a, b) => a.location.name.localeCompare(b.location.name)),
+  }));
+
+/** Time zones to suggest, or none when the browser cannot list them. */
+function timeZoneList(): string[] {
+  const { supportedValuesOf } = Intl as { supportedValuesOf?: (key: 'timeZone') => string[] };
+  if (!supportedValuesOf) return [];
+  // Some browsers list only the old name Asia/Calcutta, so add the zones of the bundled places.
+  return Array.from(new Set([...supportedValuesOf('timeZone'), ...popularLocations.map(l => l.timezone)])).sort();
+}
 
 function initialFields(person: SavedPerson | null) {
   const index = person ? bundledIndex(person) : -1;
@@ -41,6 +60,8 @@ const toNumber = (text: string) => (text.trim() ? Number(text) : NaN);
 export const PersonForm: React.FC<PersonFormProps> = ({ person, disabled, onSubmit, onCancel }) => {
   const [fields, setFields] = useState(() => initialFields(person));
   const [problem, setProblem] = useState<string | null>(null);
+  const [timeZones] = useState(timeZoneList);
+  const timeZonesId = useId();
 
   const bind = (key: keyof typeof fields) => ({
     value: fields[key],
@@ -93,8 +114,12 @@ export const PersonForm: React.FC<PersonFormProps> = ({ person, disabled, onSubm
           <select className={INPUT} {...bind('choice')}>
             <option value="">Choose a place</option>
             <option value={MANUAL}>Enter coordinates by hand</option>
-            {popularLocations.map((location, index) => (
-              <option key={location.name} value={index}>{location.name}</option>
+            {placeGroups.map(({ country, places }) => (
+              <optgroup key={country} label={country}>
+                {places.map(({ location, index }) => (
+                  <option key={location.name} value={index}>{location.name}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </label>
@@ -110,8 +135,14 @@ export const PersonForm: React.FC<PersonFormProps> = ({ person, disabled, onSubm
               <input type="text" inputMode="text" className={INPUT} {...bind('longitude')} />
             </label>
             <label className="min-w-0 text-sm text-gray-700">Time zone
-              <input type="text" placeholder="Asia/Kolkata" className={INPUT} {...bind('timezone')} />
+              <input type="text" placeholder="Asia/Kolkata" className={INPUT}
+                list={timeZones.length ? timeZonesId : undefined} {...bind('timezone')} />
             </label>
+            {timeZones.length > 0 && (
+              <datalist id={timeZonesId}>
+                {timeZones.map(zone => <option key={zone} value={zone} />)}
+              </datalist>
+            )}
           </>
         )}
       </div>

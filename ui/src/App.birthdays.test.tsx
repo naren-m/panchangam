@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 
 import App from './App';
 import { STORAGE_KEY } from './services/birthdayStorage';
+import { popularLocations } from './services/locationData';
 
 // Keep the panchangam data loader off the network, so every fetch below is a birthday request.
 vi.mock('./hooks/useProgressivePanchangam', () => ({
@@ -192,6 +193,56 @@ describe('Birthdays', () => {
     fetchMock.mockImplementation(async () => ok());
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/Next Indian birthday/)).toBeInTheDocument();
+  });
+
+  it('groups birth places by country, India first, sorted by name', async () => {
+    await openBirthdays();
+    const select = screen.getByLabelText('Birth place');
+    const groups = within(select).getAllByRole('group') as HTMLOptGroupElement[];
+
+    expect(groups.map(group => group.label)).toEqual([
+      'India', 'Australia', 'Canada', 'New Zealand', 'Singapore',
+      'United Arab Emirates', 'United Kingdom', 'United States',
+    ]);
+    for (const group of groups) {
+      const options = within(group).getAllByRole('option') as HTMLOptionElement[];
+      const names = options.map(option => option.text);
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+      for (const option of options) expect(popularLocations[Number(option.value)].name).toBe(option.text);
+    }
+  });
+
+  // Browsers list the old name Asia/Calcutta, not Asia/Kolkata.
+  const listsZones = () => ['Asia/Calcutta', 'Europe/London'];
+  const chennai = popularLocations.find(location => location.name === 'Chennai, Tamil Nadu')!;
+
+  it.each([
+    ['a bundled place', chennai, listsZones],
+    ['a place typed by hand', saved.place, listsZones],
+    ['a place typed by hand, with no zone list', saved.place, undefined],
+  ])('opens a saved person with %s', async (_case, place, supportedValuesOf) => {
+    vi.stubGlobal('Intl', Object.assign(Object.create(Intl), { supportedValuesOf }));
+    const { name, latitude, longitude, timezone } = place;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(
+      { version: 1, people: [{ ...saved, place: { name, latitude, longitude, timezone } }] }));
+    await openBirthdays();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Lakshmi' }));
+
+    const select = screen.getByLabelText<HTMLSelectElement>('Birth place');
+    if (place === chennai) {
+      expect(select.selectedOptions[0]).toHaveTextContent(chennai.name);
+      expect(screen.queryByLabelText('Time zone')).not.toBeInTheDocument();
+      return;
+    }
+    expect(select).toHaveValue('manual');
+    const zone = screen.getByLabelText<HTMLInputElement>('Time zone');
+    expect(zone).toHaveValue('Asia/Kolkata');
+    if (supportedValuesOf) {
+      const suggested = Array.from(zone.list!.options, option => option.value);
+      expect(suggested).toEqual(expect.arrayContaining(['Asia/Calcutta', 'Asia/Kolkata']));
+    } else {
+      expect(zone).not.toHaveAttribute('list');
+    }
   });
 
   it('marks a saved birthday on the visible month only', async () => {

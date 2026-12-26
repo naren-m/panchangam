@@ -57,6 +57,7 @@ export interface Location {
   longitude: number;
   timezone: string;
   region: string;
+  country?: string;
 }
 
 export interface Settings {
