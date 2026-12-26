@@ -2,10 +2,12 @@ import React from 'react';
 import { NotCheckedNote } from '../common/NotCheckedNote';
 import { LICENCE_URL, MOON_VERSE, VERSES, WIKISOURCE_URL } from '../../data/suryaSiddhanta';
 import { NumberCodePuzzle } from './NumberCodePuzzle';
+import { MoonCompare } from './MoonCompare';
+import type { Settings } from '../../types/panchangam';
 
 const LINK = 'underline text-orange-700';
 
-export const BookPage: React.FC = () => (
+export const BookPage: React.FC<{ settings: Settings }> = ({ settings }) => (
   <section aria-label="Read the book" className="space-y-4 break-words text-gray-800">
     <div className="rounded-lg bg-white p-4 shadow-lg">
       <h2 className="text-2xl font-bold text-orange-800">Read the book</h2>
@@ -18,6 +20,8 @@ export const BookPage: React.FC = () => (
         <a href={LICENCE_URL} target="_blank" rel="noreferrer" className={LINK}>CC BY-SA 4.0</a>.
       </p>
     </div>
+
+    <MoonCompare settings={settings} />
 
     {VERSES.map(verse => (
       <article key={verse.id} aria-label={`Verse ${verse.id}`} className="rounded-lg bg-white p-4 shadow-lg">

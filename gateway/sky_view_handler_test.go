@@ -179,12 +179,16 @@ func TestHandleSkyView_Snapshots(t *testing.T) {
 			if tt.count == 0 {
 				assert.True(t, start.Equal(got.Timestamp))
 				assert.NotEmpty(t, got.Bodies)
+				require.NotNil(t, got.SuryaSiddhanta)
+				assert.InDelta(t, 311.651, got.SuryaSiddhanta.Moon, 0.01)
+				assert.Contains(t, w.Body.String(), `"surya_siddhanta":{"sun_longitude":`)
 				return
 			}
 			for i, snapshot := range got.Snapshots {
 				want := start.Add(time.Duration(i*tt.step) * time.Minute)
 				assert.True(t, want.Equal(snapshot.Timestamp), "snapshot %d at %s", i, snapshot.Timestamp)
 				assert.NotEmpty(t, snapshot.Bodies)
+				require.NotNil(t, snapshot.SuryaSiddhanta, "snapshot %d", i)
 			}
 		})
 	}

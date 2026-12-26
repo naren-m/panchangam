@@ -8,6 +8,7 @@ import (
 
 	"github.com/naren-m/panchangam/astronomy"
 	"github.com/naren-m/panchangam/astronomy/ephemeris"
+	"github.com/naren-m/panchangam/astronomy/suryasiddhanta"
 )
 
 // Observer represents the observer's location on Earth
@@ -76,6 +77,8 @@ type SkyViewResponse struct {
 	LagnaUnavailableReason string `json:"lagna_unavailable_reason,omitempty"`
 	// AccuracyNote is set when some planet positions are lower accuracy for this date.
 	AccuracyNote string `json:"accuracy_note,omitempty"`
+	// SuryaSiddhanta is the old book's Sun and Moon, for comparison only.
+	SuryaSiddhanta *suryasiddhanta.Positions `json:"surya_siddhanta,omitempty"`
 }
 
 // SkyViewService provides sky visualization data
@@ -184,6 +187,7 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 	}
 
 	lagna, lagnaReason := calculateLagna(lst, observer.Latitude, utc)
+	book := suryasiddhanta.At(utc)
 
 	response := &SkyViewResponse{
 		Timestamp:         t,
@@ -198,6 +202,7 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 
 		Lagna:                  lagna,
 		LagnaUnavailableReason: lagnaReason,
+		SuryaSiddhanta:         &book,
 	}
 
 	return response, nil
