@@ -34,7 +34,7 @@ func TestCalculateSunTimes(t *testing.T) {
 				Latitude:  40.7128,
 				Longitude: -74.0060,
 			},
-			date: time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC),
+			date: time.Date(2024, 6, 21, 0, 0, 0, 0, time.FixedZone("EDT", -4*3600)),
 			desc: "Should have long day (>12 hours)",
 		},
 		{
@@ -61,7 +61,7 @@ func TestCalculateSunTimes(t *testing.T) {
 				Latitude:  -33.8688,
 				Longitude: 151.2093,
 			},
-			date: time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC),
+			date: time.Date(2024, 1, 15, 0, 0, 0, 0, time.FixedZone("AEDT", 11*3600)),
 			desc: "Southern hemisphere summer",
 		},
 	}
@@ -78,8 +78,8 @@ func TestCalculateSunTimes(t *testing.T) {
 
 			// Sunrise and sunset should be on the same day (allowing for timezone differences)
 			// For locations crossing UTC boundaries, day may differ by 1
-			sunriseDay := sunTimes.Sunrise.Day()
-			sunsetDay := sunTimes.Sunset.Day()
+			sunriseDay := sunTimes.Sunrise.In(tt.date.Location()).Day()
+			sunsetDay := sunTimes.Sunset.In(tt.date.Location()).Day()
 			targetDay := tt.date.Day()
 
 			assert.True(t, sunriseDay == targetDay || sunriseDay == targetDay-1 || sunriseDay == targetDay+1,
@@ -91,10 +91,6 @@ func TestCalculateSunTimes(t *testing.T) {
 			if tt.location.Latitude < 70 && tt.location.Latitude > -70 {
 				// Skip polar regions
 				dayLength := sunTimes.Sunset.Sub(sunTimes.Sunrise)
-				// Handle case where sunset is on next day (crossing midnight)
-				if dayLength < 0 {
-					dayLength = dayLength + 24*time.Hour
-				}
 				assert.Positive(t, dayLength.Minutes())
 				t.Logf("Location: %s, Sunrise: %s, Sunset: %s, Day length: %v",
 					tt.name, sunTimes.Sunrise.Format("15:04:05"), sunTimes.Sunset.Format("15:04:05"), dayLength)
@@ -183,7 +179,7 @@ func TestPolarConditions(t *testing.T) {
 				Latitude:  71.0, // North of Arctic Circle
 				Longitude: 0.0,
 			},
-			date: time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC),
+			date: time.Date(2024, 6, 21, 0, 0, 0, 0, time.FixedZone("EDT", -4*3600)),
 			desc: "Should handle polar day",
 		},
 		{

@@ -37,9 +37,6 @@ func CalculateTraditionalPeriodsWithContext(ctx context.Context, loc Location, d
 	}
 	sunrise := sunTimes.Sunrise.In(date.Location())
 	sunset := sunTimes.Sunset.In(date.Location())
-	if !sunset.After(sunrise) {
-		sunset = sunset.Add(24 * time.Hour)
-	}
 	sunTimesSpan.SetAttributes(
 		attribute.String("sunrise", sunrise.Format("15:04:05")),
 		attribute.String("sunset", sunset.Format("15:04:05")),

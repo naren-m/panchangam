@@ -75,9 +75,6 @@ func main() {
 
 	// Calculate day length
 	dayLength := sunTimes.Sunset.Sub(sunTimes.Sunrise)
-	if dayLength < 0 {
-		dayLength += 24 * time.Hour
-	}
 	fmt.Printf("Day Length: %v\n", dayLength)
 
 	// Show full timestamps

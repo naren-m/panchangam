@@ -36,7 +36,9 @@ func CalculateSunTimes(loc Location, date time.Time) (*SunTimes, error) {
 	return CalculateSunTimesWithContext(context.Background(), loc, date)
 }
 
-// CalculateSunTimesWithContext calculates sunrise and sunset times for a given location and date with OpenTelemetry tracing
+// CalculateSunTimesWithContext calculates sunrise and sunset times for a given location and date with OpenTelemetry tracing.
+// The returned sunrise and sunset are the ones that fall on the calendar date of date in date.Location(),
+// expressed in UTC. The UTC date that holds them can be the day before or after, so the neighbours are tried.
 func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.Time) (*SunTimes, error) {
 	// Create span for the entire calculation
 	observer := observability.Observer()
@@ -52,6 +54,50 @@ func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.T
 	)
 
 	year, month, day := date.Date()
+	result, polar, err := sunTimesForUTCDate(ctx, span, loc, date, year, month, day)
+	if err != nil || polar {
+		return result, err
+	}
+
+	wantY, wantM, wantD := year, month, day
+	sameDay := func(t time.Time) bool {
+		y, m, d := t.In(date.Location()).Date()
+		return y == wantY && m == wantM && d == wantD
+	}
+	if sameDay(result.Sunrise) && sameDay(result.Sunset) {
+		return result, nil
+	}
+	found := &SunTimes{}
+	var haveRise, haveSet bool
+	for _, off := range []int{-1, 0, 1} {
+		cand := result
+		if off != 0 {
+			d := time.Date(year, month, day+off, 0, 0, 0, 0, time.UTC)
+			var p bool
+			cand, p, err = sunTimesForUTCDate(ctx, span, loc, date, d.Year(), d.Month(), d.Day())
+			if err != nil || p {
+				continue
+			}
+		}
+		if !haveRise && sameDay(cand.Sunrise) {
+			found.Sunrise, haveRise = cand.Sunrise, true
+		}
+		if !haveSet && sameDay(cand.Sunset) {
+			found.Sunset, haveSet = cand.Sunset, true
+		}
+	}
+	if haveRise && haveSet {
+		span.SetAttributes(attribute.String("final_sunrise", found.Sunrise.Format("15:04:05")),
+			attribute.String("final_sunset", found.Sunset.Format("15:04:05")))
+		return found, nil
+	}
+	return result, nil
+}
+
+// sunTimesForUTCDate computes sunrise and sunset from 0:00 UTC of the given UTC date.
+// The times can fall on the previous or next UTC date. polar is true when the sun does not rise or set.
+func sunTimesForUTCDate(ctx context.Context, span trace.Span, loc Location, date time.Time, year int, month time.Month, day int) (*SunTimes, bool, error) {
+	observer := observability.Observer()
 
 	// Convert to Julian day number
 	ctx, julianSpan := observer.CreateSpan(ctx, "calculateJulianDay")
@@ -133,7 +179,7 @@ func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.T
 			attribute.String("sunrise", result.Sunrise.Format("15:04:05")),
 			attribute.String("sunset", result.Sunset.Format("15:04:05")),
 		))
-		return result, nil
+		return result, true, nil
 	} else if cosH < -1 {
 		// Polar day - sun never sets
 		hourAngleSpan.SetAttributes(attribute.String("condition", "polar_day"))
@@ -149,7 +195,7 @@ func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.T
 			attribute.String("sunrise", result.Sunrise.Format("15:04:05")),
 			attribute.String("sunset", result.Sunset.Format("15:04:05")),
 		))
-		return result, nil
+		return result, true, nil
 	}
 
 	// Hour angle in degrees
@@ -193,9 +239,6 @@ func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.T
 
 	// Calculate day length for metrics
 	dayLength := sunsetTime.Sub(sunriseTime)
-	if dayLength < 0 {
-		dayLength = dayLength + 24*time.Hour
-	}
 
 	span.SetAttributes(
 		attribute.String("result_type", "normal"),
@@ -209,7 +252,7 @@ func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.T
 		attribute.Float64("day_length_hours", dayLength.Hours()),
 	))
 
-	return result, nil
+	return result, false, nil
 }
 
 // julianDate calculates Julian date for noon of the given date
@@ -433,14 +476,9 @@ func julianDayNumber(year, month, day int) float64 {
 	return jd
 }
 
-// decimalHoursToTime converts decimal hours to time.Time
+// decimalHoursToTime converts decimal hours from 0:00 UTC of the given date to a time.
+// The hours may be negative or above 24, so the result can be on the previous or next date.
 func decimalHoursToTime(decimalHours float64, year int, month time.Month, day int, loc *time.Location) time.Time {
-	// Ensure the decimal hours is within 0-24 range
-	decimalHours = math.Mod(decimalHours+24, 24)
-
-	hours := int(decimalHours)
-	minutes := int((decimalHours - float64(hours)) * 60)
-	seconds := int(((decimalHours-float64(hours))*60 - float64(minutes)) * 60)
-
-	return time.Date(year, month, day, hours, minutes, seconds, 0, loc)
+	midnight := time.Date(year, month, day, 0, 0, 0, 0, loc)
+	return midnight.Add(time.Duration(math.Floor(decimalHours*3600)) * time.Second)
 }
