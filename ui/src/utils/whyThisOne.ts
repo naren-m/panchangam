@@ -152,9 +152,13 @@ export function limbContent(
     const match = lookupTithi(name);
     if (!match) return null;
     const n = match.number ?? number;
+    // The waning half counts from the full moon, as in tithiSentence. Amavasya, the new moon, counts from the Sun.
+    const waning = !!n && n > 15 && n < 30;
     const why = isNow
       ? whyTithiNow(data, now, { name, number })?.text
-      : time && n ? starts(match.entry.name, (n - 1) * TITHI_SPAN, 'ahead of the Sun') : null;
+      : time && n
+        ? starts(match.entry.name, (n - 1) * TITHI_SPAN - (waning ? 180 : 0), waning ? 'past the full moon' : 'ahead of the Sun')
+        : null;
     return { entry: match.entry, why: why ?? null };
   }
   if (kind === 'nakshatra') {

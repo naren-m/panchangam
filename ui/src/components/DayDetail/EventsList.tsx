@@ -12,9 +12,13 @@ interface EventsListProps {
 
 const LIMB_EVENT_TYPES = new Set(['TITHI', 'TITHI_START', 'TITHI_END', 'NAKSHATRA', 'YOGA', 'KARANA']);
 const UNTIMED_EVENT_TYPES = new Set(['RAASI', 'MOON_PHASE']);
+/** TraditionalPeriods shows and explains these, so the list leaves them out. */
+const PERIOD_EVENT_TYPES = new Set(['RAHU_KALAM', 'YAMAGANDAM', 'GULIKA_KALAM', 'ABHIJIT_MUHURTA']);
 
 export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLimbIntervals = false }) => {
-  const shown = hasLimbIntervals ? events.filter(e => !LIMB_EVENT_TYPES.has(e.event_type)) : events;
+  const shown = events.filter(e =>
+    !PERIOD_EVENT_TYPES.has(e.event_type) && !(hasLimbIntervals && LIMB_EVENT_TYPES.has(e.event_type))
+  );
   const getEventIcon = (eventType: string, quality: string) => {
     // Specific icons for different event types
     switch (eventType) {
@@ -27,11 +31,6 @@ export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLim
         return <Moon className="w-4 h-4 text-blue-400" />;
       case 'MOON_PHASE':
         return <Star className="w-4 h-4 text-purple-400" />;
-      case 'RAHU_KALAM':
-      case 'YAMAGANDAM':
-      case 'GULIKA_KALAM':
-        return <AlertTriangle className="w-4 h-4 text-red-600" />;
-      case 'ABHIJIT_MUHURTA':
       case 'BRAHMA_MUHURTA':
         return <CheckCircle className="w-4 h-4 text-green-600" />;
       case 'FESTIVAL':
@@ -52,38 +51,31 @@ export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLim
   const getEventDescription = (eventType: string) => {
     const descriptions = {
       // Solar events
-      SUNRISE: 'Beginning of the day, time for prayers and new beginnings',
-      SUNSET: 'End of the day, time for reflection and evening prayers',
+      SUNRISE: 'The Sun comes up over the horizon. The panchangam day starts here.',
+      SUNSET: 'The Sun goes down below the horizon. Daylight ends here.',
       
       // Lunar events
-      MOONRISE: 'Moon rises above the horizon, influences tides and emotions',
-      MOONSET: 'Moon sets below the horizon, time for rest and introspection',
-      MOON_PHASE: 'Current lunar phase, affects spiritual and material activities',
+      MOONRISE: 'The Moon comes up over the horizon.',
+      MOONSET: 'The Moon goes down below the horizon.',
+      MOON_PHASE: 'How much of the Moon we see lit.',
       
-      // Traditional inauspicious periods
-      RAHU_KALAM: 'Inauspicious period ruled by Rahu, avoid starting new activities',
-      YAMAGANDAM: 'Inauspicious time period ruled by Yama, Lord of Death',
-      GULIKA_KALAM: 'Period ruled by Gulika (son of Saturn), generally avoided for new ventures',
-      
-      // Auspicious periods
-      ABHIJIT_MUHURTA: 'Most auspicious period of the day, excellent for all activities',
-      BRAHMA_MUHURTA: 'Time of Brahma, ideal for meditation and spiritual practices',
+      BRAHMA_MUHURTA: 'A named period before sunrise.',
       
       // Panchangam elements
-      TITHI: 'Lunar day, influences emotional and spiritual activities',
-      NAKSHATRA: 'Lunar mansion, affects personal characteristics and timing',
-      YOGA: 'Auspicious combination of Sun and Moon positions',
-      KARANA: 'Half of a Tithi, influences daily activities',
-      VARA: 'Day of the week, ruled by specific planetary energy',
+      TITHI: 'Lunar day: the time the Moon takes to gain 12° on the Sun.',
+      NAKSHATRA: 'Lunar mansion: one of 27 equal parts of the circle of the sky.',
+      YOGA: 'One of 27 parts, found by adding the positions of the Sun and the Moon.',
+      KARANA: 'Half of a tithi.',
+      VARA: 'Day of the week.',
       
       // General
-      MUHURTA: 'Auspicious time period for specific activities',
-      GODHULI: 'Twilight period, sacred time for prayers and rituals',
+      MUHURTA: 'A named part of the day or night.',
+      GODHULI: 'A named period at twilight.',
       
       // Festivals
-      FESTIVAL: 'Traditional festival or observance day, significant in Hindu calendar'
+      FESTIVAL: 'A festival or observance day.'
     };
-    return descriptions[eventType as keyof typeof descriptions] || 'Special time period with traditional significance';
+    return descriptions[eventType as keyof typeof descriptions] || 'A time marked in the panchangam.';
   };
 
   return (

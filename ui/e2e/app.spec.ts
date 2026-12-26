@@ -214,11 +214,11 @@ test.describe('Panchangam Application - Footer', () => {
     await expect(page.getByText(/Milpitas/i).first()).toBeVisible();
   });
 
-  test('should display blessing message', async ({ page }) => {
+  test('should display the footer line', async ({ page }) => {
     await page.goto('/');
     await page.waitForTimeout(1000);
 
-    await expect(page.getByText(/divine blessings|auspicious/i)).toBeVisible();
+    await expect(page.getByText(/Look up tonight/i)).toBeVisible();
   });
 });
 

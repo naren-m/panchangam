@@ -230,6 +230,10 @@ describe('DayDetailModal with events as the API sends them', () => {
     { name: 'Karana: Bava', time: '02:00:00', event_type: 'KARANA', quality: 'neutral' },
     { name: 'Raasi: Kumbha', time: '00:00:00', event_type: 'RAASI' as never, quality: 'neutral' },
     { name: 'Moon Phase: Full', time: '00:00:00', event_type: 'MOON_PHASE', quality: 'neutral' },
+    { name: 'Rahu Kalam', time: '08:47:00', event_type: 'RAHU_KALAM', quality: 'inauspicious' },
+    { name: 'Yamagandam', time: '11:41:00', event_type: 'YAMAGANDAM', quality: 'inauspicious' },
+    { name: 'Gulika Kalam', time: '14:35:00', event_type: 'GULIKA_KALAM', quality: 'inauspicious' },
+    { name: 'Abhijit Muhurta', time: '12:14:00', event_type: 'ABHIJIT_MUHURTA', quality: 'auspicious' },
   ];
   const modal = (data: PanchangamData) =>
     render(<DayDetailModal date={new Date(2025, 0, 13)} data={data} settings={settings} onClose={() => {}} />);
@@ -252,5 +256,25 @@ describe('DayDetailModal with events as the API sends them', () => {
     expect(raasi.textContent).toBe('Raasi: Kumbha');
     expect(moon.textContent).toBe('Moon Phase: Full');
     expect(container.textContent).not.toMatch(/12:00 AM/);
+    // Each period is in one list only, with its explanation, its custom in words and its time.
+    const periods = screen.getByText('Traditional Time Periods').parentElement as HTMLElement;
+    const events = screen.getByText('Daily Events & Timings').parentElement as HTMLElement;
+    for (const [name, time, how, custom] of [
+      ['Rahu Kalam', '8:47 AM', 'One of eight equal parts', 'by custom: a time to wait'],
+      ['Yamagandam', '11:41 AM', 'One of eight equal parts', 'by custom: a time to wait'],
+      ['Gulika Kalam', '2:35 PM', 'One of eight equal parts', 'by custom: a time to wait'],
+      ['Abhijit Muhurta', '12:14 PM', 'The middle one of 15 equal parts', 'by custom: a good time'],
+    ]) {
+      const card = within(periods).getByRole('heading', { name }).closest('.border') as HTMLElement;
+      expect(card).toHaveTextContent(time);
+      expect(card).toHaveTextContent(how);
+      expect(card).toHaveTextContent(custom);
+      expect(events).not.toHaveTextContent(name);
+    }
+    expect(events).toHaveTextContent('The Sun comes up over the horizon.');
+    // With no muhurtas, the timeline lists the events and uses the same words.
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
+    expect(screen.getAllByText('by custom: a time to wait')).toHaveLength(6);
+    expect(container.textContent).not.toMatch(/auspicious|avoid|time for|influences|affects/i);
   });
 });
