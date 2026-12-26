@@ -113,13 +113,13 @@ const vara = (name: string, meaning: string, body: string): NameExplanation => (
 });
 
 export const VARA_EXPLANATIONS: Record<VaraKey, NameExplanation> = {
-  sunday: vara('Ravivara', 'Day of Ravi, a name of the Sun.', 'Today belongs to the Sun.'),
-  monday: vara('Somavara', 'Day of Soma, a name of the Moon.', 'Today belongs to the Moon.'),
-  tuesday: vara('Mangalavara', 'Day of Mangala, the name for the planet Mars.', 'Today belongs to Mars, the red planet.'),
-  wednesday: vara('Budhavara', 'Day of Budha, the name for the planet Mercury.', 'Today belongs to Mercury, the planet closest to the Sun.'),
-  thursday: vara('Guruvara', 'Day of Guru ("teacher"), a name for the planet Jupiter. Brihaspati is another name for it.', 'Today belongs to Jupiter, the biggest planet.'),
-  friday: vara('Shukravara', 'Day of Shukra, the name for the planet Venus. "Shukra" means "bright".', 'Today belongs to Venus, the brightest planet in our sky.'),
-  saturday: vara('Shanivara', 'Day of Shani, the name for the planet Saturn.', 'Today belongs to Saturn, the planet with the famous rings.'),
+  sunday: vara('Ravivara', 'Day of Ravi, a name of the Sun.', 'This day belongs to the Sun.'),
+  monday: vara('Somavara', 'Day of Soma, a name of the Moon.', 'This day belongs to the Moon.'),
+  tuesday: vara('Mangalavara', 'Day of Mangala, the name for the planet Mars.', 'This day belongs to Mars, the red planet.'),
+  wednesday: vara('Budhavara', 'Day of Budha, the name for the planet Mercury.', 'This day belongs to Mercury, the planet closest to the Sun.'),
+  thursday: vara('Guruvara', 'Day of Guru ("teacher"), a name for the planet Jupiter. Brihaspati is another name for it.', 'This day belongs to Jupiter, the biggest planet.'),
+  friday: vara('Shukravara', 'Day of Shukra, the name for the planet Venus. "Shukra" means "bright".', 'This day belongs to Venus, the brightest planet in our sky.'),
+  saturday: vara('Shanivara', 'Day of Shani, the name for the planet Saturn.', 'This day belongs to Saturn, the planet with the famous rings.'),
 };
 
 // ---------- Nakshatras ----------

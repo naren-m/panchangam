@@ -121,6 +121,9 @@ describe('FiveAngas change times', () => {
     const label = screen.getAllByText(/^Now:/)[0]; // the tithi card comes first
     fireEvent.click(within(label as HTMLElement).getByRole('button', { name: 'Krishna Pratipada' }));
     const dialog = screen.getByRole('dialog');
+    // Portalled to the body, so it does not inherit the card's bold, right-aligned text.
+    expect(label.closest('div.p-3')!.contains(dialog)).toBe(false);
+    expect(dialog.parentElement!.parentElement).toBe(document.body);
     expect(dialog).toHaveTextContent('first tithi of the waning half');
     expect(dialog).toHaveTextContent('The Moon is');
   });

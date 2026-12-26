@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ORIGIN_NOT_CERTAIN, type NakshatraExplanation, type NameExplanation } from '../../data/nameExplanations';
 
 export interface ExplanationContent {
@@ -44,7 +45,7 @@ const ExplanationDialog: React.FC<DialogProps> = ({ entry, why, onClose }) => {
     }
   };
 
-  return (
+  return createPortal(
     <div
       className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-3"
       onClick={onClose}
@@ -110,7 +111,8 @@ const ExplanationDialog: React.FC<DialogProps> = ({ entry, why, onClose }) => {
           Sources: {entry.sources.length > 0 ? entry.sources.join('; ') : ORIGIN_NOT_CERTAIN}
         </p>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 
