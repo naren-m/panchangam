@@ -115,6 +115,7 @@ func TestPanchangamDataIntegrity(t *testing.T) {
 			assert.NotEmpty(t, data.Deity, "Nakshatra %d deity should not be empty", i)
 			assert.NotEmpty(t, data.PlanetaryLord, "Nakshatra %d planetary lord should not be empty", i)
 		}
+		assert.Equal(t, "Womb (yoni)", NakshatraData[2].Symbol, "Bharani symbol")
 	})
 
 	t.Run("Yoga Data", func(t *testing.T) {

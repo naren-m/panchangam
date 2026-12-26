@@ -151,32 +151,33 @@ const nak = (
 });
 
 const MW = [SOURCE_MW];
+// Only for meanings that someone has checked on that page.
+const mwPage = (page: number) => [`${SOURCE_MW}, p. ${page}`];
 const UNSURE = 'Traditions differ on which stars mark it, so treat this as one common choice.';
 
 // Symbols and deities follow astronomy/nakshatra.go (NakshatraData) so the page and the API agree.
-// One difference is on purpose: Bharani's symbol is reworded for a ten-year-old reader.
 export const NAKSHATRA_EXPLANATIONS: NakshatraExplanation[] = [
   nak(1, 'Ashwini', 'Having horses ("ashva" means horse).',
-    `Usually two stars in the head of Aries, Beta and Gamma Arietis. ${UNSURE}`, "Horse's Head", 'Ashwini Kumaras', MW,
+    `Usually two stars in the head of Aries, Beta and Gamma Arietis. ${UNSURE}`, "Horse's Head", 'Ashwini Kumaras', mwPage(116),
     'The Ashwini Kumaras are twin horse-headed healers in old stories.'),
   nak(2, 'Bharani', 'Often explained as "the bearer", one who carries. The origin is not certain.',
-    `Often a small triangle of faint stars in Aries, around 35, 39 and 41 Arietis. ${UNSURE}`, 'Yoni (womb, the place where life begins)', 'Yama', []),
+    `Often a small triangle of faint stars in Aries, around 35, 39 and 41 Arietis. ${UNSURE}`, 'Womb (yoni)', 'Yama', []),
   nak(3, 'Krittika', 'The origin of this word is not certain. It is also the old name for a group of stars.',
     `Usually the Pleiades, a tight cluster of stars in Taurus. ${UNSURE}`, 'Razor/Knife', 'Agni', [],
     'In one traditional story, the six Krittikas are the foster mothers of the war god Kartikeya.'),
-  nak(4, 'Rohini', 'The red one, or the growing one ("rohita" is red, "ruh" is to grow).',
-    `Usually Aldebaran, the bright orange-red star in Taurus. ${UNSURE}`, 'Cart/Chariot', 'Brahma', MW,
+  nak(4, 'Rohini', 'The growing or rising one (from "ruh", to grow). It is also read as "the red one", from the related word "rohita" (red).',
+    `Usually Aldebaran, the bright orange-red star in Taurus. ${UNSURE}`, 'Cart/Chariot', 'Brahma', mwPage(890),
     'In a well-known story the Moon is married to the 27 nakshatras, and loves Rohini most.'),
   nak(5, 'Mrigashira', 'Deer\'s head ("mriga" is deer, "shiras" is head).',
-    `Usually a small group of faint stars in the head of Orion, such as Lambda Orionis. ${UNSURE}`, "Deer's Head", 'Soma', MW),
+    `Usually a small group of faint stars in the head of Orion, such as Lambda Orionis. ${UNSURE}`, "Deer's Head", 'Soma', mwPage(828)),
   nak(6, 'Ardra', 'Wet or moist.',
-    `Usually Betelgeuse, the red star at Orion's shoulder. ${UNSURE}`, 'Teardrop/Diamond', 'Rudra', MW),
+    `Usually Betelgeuse, the red star at Orion's shoulder. ${UNSURE}`, 'Teardrop/Diamond', 'Rudra', mwPage(152)),
   nak(7, 'Punarvasu', 'Good things returning again ("punar" is again, "vasu" is good or wealth).',
-    `Usually Castor and Pollux, the twin bright stars of Gemini. ${UNSURE}`, 'Bow and Quiver', 'Aditi', MW),
+    `Usually Castor and Pollux, the twin bright stars of Gemini. ${UNSURE}`, 'Bow and Quiver', 'Aditi', mwPage(634)),
   nak(8, 'Pushya', 'Nourishing, the one that feeds and helps things grow.',
-    `Usually stars in Cancer, such as Delta Cancri. ${UNSURE}`, "Cow's Udder", 'Brihaspati', MW),
+    `Usually stars in Cancer, such as Delta Cancri. ${UNSURE}`, "Cow's Udder", 'Brihaspati', mwPage(640)),
   nak(9, 'Ashlesha', 'Embracing or clinging.',
-    `Usually a curl of stars in Hydra, the water snake. ${UNSURE}`, 'Serpent', 'Nagas', MW),
+    `Usually a curl of stars in Hydra, the water snake. ${UNSURE}`, 'Serpent', 'Nagas', mwPage(159)),
   nak(10, 'Magha', 'The origin of this word is not certain. It is often linked to ideas of "great" or "gift".',
     `Usually Regulus, the bright star in the heart of Leo. ${UNSURE}`, 'Throne', 'Pitrs (Ancestors)', []),
   nak(11, 'Purva Phalguni', '"Purva" means earlier. Phalguni is the name of a pair of nakshatras. What Phalguni itself means is not certain.',
