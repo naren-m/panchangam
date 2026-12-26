@@ -18,21 +18,20 @@ const AbhijitMuhurtaNumber = 8
 
 // muhurtaNames lists the 30 muhurtas: 15 of the day, then 15 of the night.
 //
-// SOURCE NOT VERIFIED. This is the list as commonly reproduced in secondary
-// references on the muhurta (day: Rudra, Ahi, Mitra, Pitri, Vasu, Vara,
-// Vishvedeva, Abhijit/Vidhi, Satamukhi, Puruhuta, Vahini, Naktanakara, Varuna,
-// Aryaman, Bhaga; night: Girisha, Ajapada, Ahirbudhnya, Pushya, Ashvini, Yama,
-// Agni, Vidhatri, Chanda, Aditi, Jiva, Vishnu, Yumigadyuti, Brahma, Samudra).
-// It was written from memory, and no author, title, verse or page was checked
-// against it. Do not read this as a citation. Names and spellings vary between
-// texts; replace this list once it is checked against a published edition.
-// What was fixed against the earlier list: every name is now unique ("Vasu"
-// appeared twice before).
+// Source: Varahamihira, The Brihat Samhita, translated by N. Chidambaram Iyer
+// (1884), Appendix 9, "Note on the thirty Muhurtas", taken from chapter 99.
+// https://www.wisdomlib.org/hinduism/book/brihat-samhita/d/doc229363.html
+// The names are the presiding deities of the muhurtas, in the order given
+// there. Other texts use other names. Two points differ from the web copy:
+//   - The source calls the 8th muhurta Vidhi. We name it "Abhijit", because the
+//     Abhijit event uses that name.
+//   - The web copy prints number 19 as "Puṣya" and number 23 as "Dhālā". We read
+//     them as Pushan and Dhata; this reading is ours, not the source's.
 var muhurtaNames = [2 * MuhurtasPerHalf]string{
-	"Rudra", "Ahi", "Mitra", "Pitri", "Vasu", "Vara", "Vishvedeva", "Abhijit",
-	"Satamukhi", "Puruhuta", "Vahini", "Naktanakara", "Varuna", "Aryaman", "Bhaga",
-	"Girisha", "Ajapada", "Ahirbudhnya", "Pushya", "Ashvini", "Yama", "Agni", "Vidhatri",
-	"Chanda", "Aditi", "Jiva", "Vishnu", "Yumigadyuti", "Brahma", "Samudra",
+	"Rudra", "Sarpa", "Mitra", "Pitri", "Vasu", "Vara", "Vishvedeva", "Abhijit",
+	"Brahma", "Indra", "Indragni", "Daitya", "Varuna", "Aryaman", "Bhaga",
+	"Ishvara", "Ajapada", "Ahirbudhnya", "Pushan", "Nasatya", "Yama", "Vahni", "Dhata",
+	"Shashi", "Aditya", "Guru", "Achyuta", "Arka", "Tvashta", "Vayu",
 }
 
 // Muhurta is one of the 30 divisions of the day. Number runs 1-30: 1-15 are
