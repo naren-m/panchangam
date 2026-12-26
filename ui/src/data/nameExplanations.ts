@@ -1,0 +1,216 @@
+// "Why is it called that?" content for tithis, nakshatras and weekdays.
+//
+// Word meaning, sky and story are separate fields on purpose: the page shows them under separate headings.
+// Every entry starts with `reviewed: false`. Only a person who knows Sanskrit should change that.
+// Text is written for a ten-year-old. Where an origin or a star match is uncertain, the text says so.
+
+export interface NameExplanation {
+  /** Display name, e.g. "Chaturthi". */
+  name: string;
+  /** 1. What does the word mean? */
+  meaning: string;
+  /** 2. What is happening in the sky? */
+  sky: string;
+  /** Traditional story, kept apart from the facts above. */
+  story?: string;
+  /** Named works that back the meaning. Empty means "origin not certain". */
+  sources: string[];
+  /** Set to true by a person, after a check by someone who knows Sanskrit. */
+  reviewed: boolean;
+}
+
+export interface NakshatraExplanation extends NameExplanation {
+  number: number;
+  stars: string;
+  symbol: string;
+  deity: string;
+}
+
+export const SOURCE_MW = 'Monier-Williams, A Sanskrit-English Dictionary';
+export const SOURCE_SS = 'Surya Siddhanta (Sanskrit astronomy text)';
+export const ORIGIN_NOT_CERTAIN = 'origin not certain';
+
+// ---------- Tithis ----------
+
+/** Tithi names in order of the 15 steps of a half-month. Position 15 is Purnima (waxing) or Amavasya (waning). */
+export const TITHI_KEYS = [
+  'pratipada', 'dwitiya', 'tritiya', 'chaturthi', 'panchami',
+  'shashthi', 'saptami', 'ashtami', 'navami', 'dashami',
+  'ekadashi', 'dwadashi', 'trayodashi', 'chaturdashi', 'purnima',
+] as const;
+export type TithiKey = (typeof TITHI_KEYS)[number] | 'amavasya';
+
+const TITHI_SKY =
+  'A tithi lasts while the Moon pulls 12° further ahead of the Sun, as we see them from Earth. ' +
+  'There are 30 tithis in a lunar month: 15 while the Moon grows and 15 while it shrinks.';
+
+const tithi = (name: string, meaning: string, sky: string, story?: string): NameExplanation => ({
+  name, meaning, sky, story, sources: [SOURCE_MW, SOURCE_SS], reviewed: false,
+});
+
+export const TITHI_EXPLANATIONS: Record<TithiKey, NameExplanation> = {
+  pratipada: tithi('Pratipada',
+    'The first one: the first step after the new moon or the full moon. The word comes from "prati" (towards) and "pad" (step); the exact link to "first" is explained in different ways.',
+    `${TITHI_SKY} Pratipada is the first step: the Moon has just started to move away from the Sun, or from the full moon.`),
+  dwitiya: tithi('Dwitiya',
+    'The second one. "Dwi" means two. You will also see it spelled Dvitiya or Dvithiya.',
+    `${TITHI_SKY} Dwitiya is the second step of the half-month.`),
+  tritiya: tithi('Tritiya',
+    'The third one. "Tri" means three.',
+    `${TITHI_SKY} Tritiya is the third step of the half-month.`),
+  chaturthi: tithi('Chaturthi',
+    'The fourth one. "Chatur" means four.',
+    `${TITHI_SKY} Chaturthi is the fourth step of the half-month.`),
+  panchami: tithi('Panchami',
+    'The fifth one. "Pancha" means five.',
+    `${TITHI_SKY} Panchami is the fifth step of the half-month.`),
+  shashthi: tithi('Shashthi',
+    'The sixth one. "Shash" means six.',
+    `${TITHI_SKY} Shashthi is the sixth step of the half-month.`),
+  saptami: tithi('Saptami',
+    'The seventh one. "Sapta" means seven.',
+    `${TITHI_SKY} Saptami is the seventh step of the half-month.`),
+  ashtami: tithi('Ashtami',
+    'The eighth one. "Ashta" means eight.',
+    `${TITHI_SKY} Ashtami is the eighth step. The Moon looks like a half circle.`),
+  navami: tithi('Navami',
+    'The ninth one. "Nava" means nine here. (The same word also means "new", but the number is meant in a tithi name.)',
+    `${TITHI_SKY} Navami is the ninth step of the half-month.`),
+  dashami: tithi('Dashami',
+    'The tenth one. "Dasha" means ten.',
+    `${TITHI_SKY} Dashami is the tenth step of the half-month.`),
+  ekadashi: tithi('Ekadashi',
+    'The eleventh one. "Eka" means one and "dasha" means ten, so one-and-ten.',
+    `${TITHI_SKY} Ekadashi is the eleventh step of the half-month.`),
+  dwadashi: tithi('Dwadashi',
+    'The twelfth one. "Dwa" means two, so two-and-ten.',
+    `${TITHI_SKY} Dwadashi is the twelfth step of the half-month.`),
+  trayodashi: tithi('Trayodashi',
+    'The thirteenth one. "Trayas" means three, so three-and-ten.',
+    `${TITHI_SKY} Trayodashi is the thirteenth step of the half-month.`),
+  chaturdashi: tithi('Chaturdashi',
+    'The fourteenth one. "Chatur" means four, so four-and-ten.',
+    `${TITHI_SKY} Chaturdashi is the fourteenth step. The Moon is almost full, or almost gone.`),
+  purnima: tithi('Purnima',
+    'The full one. "Purna" means full or complete. You will also see it spelled Pournima or Poornima.',
+    `${TITHI_SKY} Purnima ends the growing half: the Moon is about 180° ahead of the Sun, on the opposite side of the sky from it. We see the whole bright face.`),
+  amavasya: tithi('Amavasya',
+    'Most books explain it as "ama" (together) and "vasya" (living): the day the Moon and Sun "live together". Some scholars suggest other roots, so this is not fully settled.',
+    `${TITHI_SKY} Amavasya ends the shrinking half: the Moon has come back round to the Sun's side of the sky, so its lit side faces away from us. This is the new moon.`),
+};
+
+// ---------- Weekdays ----------
+
+export const VARA_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+export type VaraKey = (typeof VARA_KEYS)[number];
+
+const vara = (name: string, meaning: string, body: string): NameExplanation => ({
+  name,
+  meaning: `${meaning} "Vara" (or "vasara") means "day".`,
+  sky: `The seven days of the week are named after the seven bright things that move across the sky against the stars: the Sun, the Moon and five planets you can see without a telescope. ${body}`,
+  sources: [SOURCE_MW],
+  reviewed: false,
+});
+
+export const VARA_EXPLANATIONS: Record<VaraKey, NameExplanation> = {
+  sunday: vara('Ravivara', 'Day of Ravi, a name of the Sun.', 'This day belongs to the Sun.'),
+  monday: vara('Somavara', 'Day of Soma, a name of the Moon.', 'This day belongs to the Moon.'),
+  tuesday: vara('Mangalavara', 'Day of Mangala, the name for the planet Mars.', 'This day belongs to Mars, the red planet.'),
+  wednesday: vara('Budhavara', 'Day of Budha, the name for the planet Mercury.', 'This day belongs to Mercury, the planet closest to the Sun.'),
+  thursday: vara('Guruvara', 'Day of Guru ("teacher"), a name for the planet Jupiter. Brihaspati is another name for it.', 'This day belongs to Jupiter, the biggest planet.'),
+  friday: vara('Shukravara', 'Day of Shukra, the name for the planet Venus. "Shukra" means "bright".', 'This day belongs to Venus, the brightest planet in our sky.'),
+  saturday: vara('Shanivara', 'Day of Shani, the name for the planet Saturn.', 'This day belongs to Saturn, the planet with the famous rings.'),
+};
+
+// ---------- Nakshatras ----------
+
+const FULL_CIRCLE_NOTE =
+  'The Moon goes once round the sky in about 27 days. Old astronomers cut that path into 27 equal parts of 13°20′, ' +
+  'and gave each part the name of a star group near it. ';
+
+const nak = (
+  number: number,
+  name: string,
+  meaning: string,
+  stars: string,
+  symbol: string,
+  deity: string,
+  sources: string[],
+  story?: string,
+): NakshatraExplanation => ({
+  number,
+  name,
+  meaning,
+  sky: `${FULL_CIRCLE_NOTE}${name} is part ${number} of 27.`,
+  story,
+  stars,
+  symbol,
+  deity,
+  sources,
+  reviewed: false,
+});
+
+const MW = [SOURCE_MW];
+const UNSURE = 'Traditions differ on which stars mark it, so treat this as one common choice.';
+
+// Symbols and deities follow astronomy/nakshatra.go (NakshatraData) so the page and the API agree.
+// One difference is on purpose: Bharani's symbol is reworded for a ten-year-old reader.
+export const NAKSHATRA_EXPLANATIONS: NakshatraExplanation[] = [
+  nak(1, 'Ashwini', 'Having horses ("ashva" means horse).',
+    `Usually two stars in the head of Aries, Beta and Gamma Arietis. ${UNSURE}`, "Horse's Head", 'Ashwini Kumaras', MW,
+    'The Ashwini Kumaras are twin horse-headed healers in old stories.'),
+  nak(2, 'Bharani', 'Often explained as "the bearer", one who carries. The origin is not certain.',
+    `Often a small triangle of faint stars in Aries, around 35, 39 and 41 Arietis. ${UNSURE}`, 'Yoni (womb, the place where life begins)', 'Yama', []),
+  nak(3, 'Krittika', 'The origin of this word is not certain. It is also the old name for a group of stars.',
+    `Usually the Pleiades, a tight cluster of stars in Taurus. ${UNSURE}`, 'Razor/Knife', 'Agni', [],
+    'In one traditional story, the six Krittikas are the foster mothers of the war god Kartikeya.'),
+  nak(4, 'Rohini', 'The red one, or the growing one ("rohita" is red, "ruh" is to grow).',
+    `Usually Aldebaran, the bright orange-red star in Taurus. ${UNSURE}`, 'Cart/Chariot', 'Brahma', MW,
+    'In a well-known story the Moon is married to the 27 nakshatras, and loves Rohini most.'),
+  nak(5, 'Mrigashira', 'Deer\'s head ("mriga" is deer, "shiras" is head).',
+    `Usually a small group of faint stars in the head of Orion, such as Lambda Orionis. ${UNSURE}`, "Deer's Head", 'Soma', MW),
+  nak(6, 'Ardra', 'Wet or moist.',
+    `Usually Betelgeuse, the red star at Orion's shoulder. ${UNSURE}`, 'Teardrop/Diamond', 'Rudra', MW),
+  nak(7, 'Punarvasu', 'Good things returning again ("punar" is again, "vasu" is good or wealth).',
+    `Usually Castor and Pollux, the twin bright stars of Gemini. ${UNSURE}`, 'Bow and Quiver', 'Aditi', MW),
+  nak(8, 'Pushya', 'Nourishing, the one that feeds and helps things grow.',
+    `Usually stars in Cancer, such as Delta Cancri. ${UNSURE}`, "Cow's Udder", 'Brihaspati', MW),
+  nak(9, 'Ashlesha', 'Embracing or clinging.',
+    `Usually a curl of stars in Hydra, the water snake. ${UNSURE}`, 'Serpent', 'Nagas', MW),
+  nak(10, 'Magha', 'The origin of this word is not certain. It is often linked to ideas of "great" or "gift".',
+    `Usually Regulus, the bright star in the heart of Leo. ${UNSURE}`, 'Throne', 'Pitrs (Ancestors)', []),
+  nak(11, 'Purva Phalguni', '"Purva" means earlier. Phalguni is the name of a pair of nakshatras. What Phalguni itself means is not certain.',
+    `Usually stars in the back of Leo, such as Delta Leonis. ${UNSURE}`, 'Front Legs of Bed', 'Bhaga', MW),
+  nak(12, 'Uttara Phalguni', '"Uttara" means later. It is the second of the Phalguni pair. What Phalguni itself means is not certain.',
+    `Usually Denebola, the star at the tail of Leo. ${UNSURE}`, 'Back Legs of Bed', 'Aryaman', MW),
+  nak(13, 'Hasta', 'Hand. The word names the hand, and the five stars are pictured as its fingers.',
+    `Usually five stars in Corvus, the crow, that look a bit like fingers. ${UNSURE}`, 'Hand', 'Savitar', MW),
+  nak(14, 'Chitra', 'Bright, shining, or wonderful.',
+    `Usually Spica, the bright blue-white star in Virgo. ${UNSURE}`, 'Bright Jewel', 'Tvashtar', MW),
+  nak(15, 'Swati', 'The origin of this word is not certain. Some explain it as a young plant shoot swaying in the wind.',
+    `Usually Arcturus, the bright orange star in Bootes. ${UNSURE}`, 'Young Shoot of Plant', 'Vayu', []),
+  nak(16, 'Vishakha', 'Forked or branching ("vi" is apart, "shakha" is branch).',
+    `Usually the bright stars of Libra, around Alpha and Beta Librae. ${UNSURE}`, 'Triumphal Arch', 'Indra-Agni', MW),
+  nak(17, 'Anuradha', 'Often explained as "following success" ("anu" is after, "radha" is success). The exact reading is debated.',
+    `Usually stars in the head of Scorpius, such as Delta Scorpii. ${UNSURE}`, 'Lotus', 'Mitra', MW),
+  nak(18, 'Jyeshtha', 'The eldest, or the most senior.',
+    `Usually Antares, the red star at the heart of Scorpius. ${UNSURE}`, 'Circular Amulet', 'Indra', MW),
+  nak(19, 'Mula', 'Root, like the root of a plant.',
+    `Usually stars in the tail of Scorpius, such as Lambda Scorpii. ${UNSURE}`, 'Bunch of Roots', 'Nirriti', MW),
+  nak(20, 'Purva Ashadha', '"Purva" means earlier. "Ashadha" means unconquered.',
+    `Usually stars in Sagittarius, such as Delta Sagittarii. ${UNSURE}`, 'Elephant Tusk', 'Apas', MW),
+  nak(21, 'Uttara Ashadha', '"Uttara" means later. "Ashadha" means unconquered.',
+    `Usually stars in Sagittarius, such as Sigma Sagittarii. ${UNSURE}`, 'Elephant Tusk', 'Vishve Devas', MW),
+  nak(22, 'Shravana', 'Hearing, from "shru", to hear.',
+    `Usually Altair and two stars beside it in Aquila, the eagle. ${UNSURE}`, 'Ear/Three Footprints', 'Vishnu', MW),
+  nak(23, 'Dhanishta', 'Often explained as "most wealthy" (from "dhana", wealth). The origin is not certain, because scholars explain it in different ways.',
+    `Usually a few stars in Delphinus, the small dolphin-shaped group. ${UNSURE}`, 'Drum', 'Vasus', []),
+  nak(24, 'Shatabhisha', 'A hundred healers ("shata" is hundred, "bhishaj" is healer).',
+    `Usually faint stars in Aquarius, around Lambda Aquarii. ${UNSURE}`, 'Empty Circle', 'Varuna', MW),
+  nak(25, 'Purva Bhadrapada', '"Purva" means earlier. "Bhadra-pada" is usually read as "lucky feet".',
+    `Usually Markab and Scheat, two stars of the Great Square of Pegasus. ${UNSURE}`, 'Front Legs of Funeral Cot', 'Aja Ekapada', MW),
+  nak(26, 'Uttara Bhadrapada', '"Uttara" means later. "Bhadra-pada" is usually read as "lucky feet".',
+    `Usually Algenib and Alpheratz, two more stars of the Great Square of Pegasus. ${UNSURE}`, 'Back Legs of Funeral Cot', 'Ahir Budhnya', MW),
+  nak(27, 'Revati', 'The origin of this word is not certain. It is often read as "wealthy".',
+    `Usually Zeta Piscium, a faint star in Pisces. ${UNSURE}`, 'Fish/Pair of Fish', 'Pushan', []),
+];

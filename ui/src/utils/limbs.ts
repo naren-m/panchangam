@@ -6,6 +6,7 @@ export type LimbKind = (typeof LIMB_KINDS)[number];
 
 export interface TimedInterval {
   name: string;
+  number?: number;
   start: LimbInterval['start'];
   end: LimbInterval['end'];
   startMin: number;
@@ -20,7 +21,7 @@ export function intervalsFor(data: PanchangamData, kind: LimbKind, clock: PlaceC
     const startMin = minutesFromIso(i.start, clock);
     const endMin = minutesFromIso(i.end, clock);
     if (startMin === null || endMin === null) continue;
-    out.push({ name: i.name, start: i.start, end: i.end, startMin, endMin });
+    out.push({ name: i.name, number: i.number, start: i.start, end: i.end, startMin, endMin });
   }
   return out.sort((a, b) => a.startMin - b.startMin);
 }

@@ -105,7 +105,7 @@ describe('FiveAngas change times', () => {
   it('marks the current interval when the date is today in the place zone', () => {
     // 05:00 UTC is 10:30 in Kolkata, inside the second tithi.
     render(<FiveAngas data={base} settings={settings} now={new Date('2025-01-13T05:00:00Z')} />);
-    expect(screen.getByText('Now: Krishna Pratipada')).toBeInTheDocument();
+    expect(screen.getAllByText(/^Now:/)[0]).toHaveTextContent('Now: Krishna Pratipada');
     const current = within(screen.getByRole('list', { name: 'Tithi changes' })).getByText(/\(current\)/);
     expect(current).toHaveAttribute('aria-current', 'true');
     expect(current).toHaveTextContent('Krishna Pratipada until 6:30 AM tomorrow');
@@ -113,6 +113,19 @@ describe('FiveAngas change times', () => {
     const all = screen.getAllByText(/\(current\)/);
     expect(all).toHaveLength(4);
     all.forEach(li => expect(li).toHaveAttribute('aria-current', 'true'));
+  });
+
+  it('makes the "Now:" name a button that opens its own explanation', () => {
+    // 05:00 UTC is 10:30 IST: Purnima ended at 09:48, so Krishna Pratipada is the current tithi.
+    render(<FiveAngas data={base} settings={settings} now={new Date('2025-01-13T05:00:00Z')} />);
+    const label = screen.getAllByText(/^Now:/)[0]; // the tithi card comes first
+    fireEvent.click(within(label as HTMLElement).getByRole('button', { name: 'Krishna Pratipada' }));
+    const dialog = screen.getByRole('dialog');
+    // Portalled to the body, so it does not inherit the card's bold, right-aligned text.
+    expect(label.closest('div.p-3')!.contains(dialog)).toBe(false);
+    expect(dialog.parentElement!.parentElement).toBe(document.body);
+    expect(dialog).toHaveTextContent('first tithi of the waning half');
+    expect(dialog).toHaveTextContent('The Moon is');
   });
 
   it('does not mark a current value when it is another date at the place', () => {

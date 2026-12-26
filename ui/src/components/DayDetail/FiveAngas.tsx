@@ -3,6 +3,9 @@ import { PanchangamData, Settings } from '../../types/panchangam';
 import { Moon, Star, Sun, Zap, Calendar } from 'lucide-react';
 import { buildClock, describeTime, minutesFromNow } from '../../utils/placeTime';
 import { currentIndex, intervalsFor, LimbKind } from '../../utils/limbs';
+import { lookupNakshatra, lookupTithi, lookupVara } from '../../utils/nameLookup';
+import { whyNakshatraNow, whyTithiNow, whyVaraNow } from '../../utils/whyThisOne';
+import { ExplainableName, type ExplanationContent } from './NameExplanationDialog';
 
 interface FiveAngasProps {
   data: PanchangamData;
@@ -28,7 +31,8 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
       const text = next ? `until ${end}, then ${next.name}` : intervals.length > 1 ? `${interval.name} until ${end}` : `until ${end}`;
       return [{ text, isNow: i === current }];
     });
-    return { lines, nowName: current >= 0 ? intervals[current].name : null };
+    const now = current >= 0 ? intervals[current] : null;
+    return { lines, nowName: now ? now.name : null, nowNumber: now?.number };
   };
 
   // Prefer direct API fields, then fall back to event data.
@@ -36,6 +40,38 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
   const varaName = data.vara && data.planetary_ruler
     ? `${data.vara} (${data.planetary_ruler})`
     : data.vara || varaEvent?.name?.replace('Vara: ', '') || 'Not available';
+
+  // Tithi, nakshatra and vara names open an explanation. Yoga and karana do not yet.
+  const when = now ?? new Date();
+  const explanationFor = (name: string): ExplanationContent | null => {
+    if (name === 'Tithi') {
+      const match = lookupTithi(data.tithi);
+      return match ? { entry: match.entry, why: whyTithiNow(data, when)?.text ?? null } : null;
+    }
+    if (name === 'Nakshatra') {
+      const entry = lookupNakshatra(data.nakshatra);
+      return entry ? { entry, why: whyNakshatraNow(data, when)?.text ?? null } : null;
+    }
+    if (name === 'Vara') {
+      const match = lookupVara(data.vara);
+      return match ? { entry: match.entry, why: whyVaraNow(data, when)?.text ?? null } : null;
+    }
+    return null;
+  };
+
+  // The "Now:" name is an interval's own name, so its part 3 is worked out for that interval.
+  const nowContent = (kind: LimbKind | undefined, name: string | null, number?: number): ExplanationContent | null => {
+    if (!name) return null;
+    if (kind === 'tithi') {
+      const match = lookupTithi(name);
+      return match ? { entry: match.entry, why: whyTithiNow(data, when, { name, number })?.text ?? null } : null;
+    }
+    if (kind === 'nakshatra') {
+      const entry = lookupNakshatra(name);
+      return entry ? { entry, why: whyNakshatraNow(data, when, name)?.text ?? null } : null;
+    }
+    return null;
+  };
 
   const angas = [
     {
@@ -110,7 +146,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
       <div className="space-y-3">
         {angas.map((anga) => {
           const Icon = anga.icon;
-          const changes = anga.kind ? changesFor(anga.kind) : { lines: [], nowName: null };
+          const changes = anga.kind ? changesFor(anga.kind) : { lines: [], nowName: null, nowNumber: undefined };
           return (
             <div
               key={anga.name}
@@ -125,9 +161,11 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
                   </div>
                 </div>
                 <div className="text-right min-w-0 break-words">
-                  <div className="font-bold">{anga.value}</div>
+                  <div className="font-bold">
+                    <ExplainableName label={anga.value} content={explanationFor(anga.name)} />
+                  </div>
                   {changes.nowName && (
-                    <div className="text-xs font-semibold">Now: {changes.nowName}</div>
+                    <div className="text-xs font-semibold">Now: <ExplainableName label={changes.nowName} content={nowContent(anga.kind, changes.nowName, changes.nowNumber)} /></div>
                   )}
                   {changes.lines.length > 0 && (
                     <ul className="mt-1 space-y-0.5 text-sm" aria-label={`${anga.name} changes`}>

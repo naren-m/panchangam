@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { FiveAngas } from '../DayDetail/FiveAngas';
 import { PanchangamData, Settings } from '../../types/panchangam';
 
@@ -81,5 +82,52 @@ describe('FiveAngas Component', () => {
     
     // Should still render without errors
     expect(screen.getByText('Vara')).toBeInTheDocument();
+  });
+
+  describe('name explanations', () => {
+    const open = async (name: string, via: 'click' | 'Enter' | ' ' = 'click') => {
+      const user = userEvent.setup();
+      render(<FiveAngas data={mockData} settings={mockSettings} />);
+      const button = screen.getByRole('button', { name });
+      if (via === 'click') await user.click(button);
+      else { button.focus(); await user.keyboard(via === 'Enter' ? '{Enter}' : ' '); }
+      return { user, button };
+    };
+
+    it.each([
+      ['Chaturthi (4)', 'click', 'Why is it called Chaturthi?'],
+      ['Uttara Bhadrapada (26)', 'Enter', 'Why is it called Uttara Bhadrapada?'],
+      [/Monday/, ' ', 'Why is it called Somavara?'],
+    ] as const)('opens %s with %s and shows the three parts and the not-checked note', async (name, via, title) => {
+      await open(name as string, via);
+      const dialog = screen.getByRole('dialog', { name: title });
+      const headings = within(dialog).getAllByRole('heading', { level: 3 }).map(h => h.textContent);
+      expect(headings.slice(0, 3)).toEqual(['What does the word mean?', 'What is happening in the sky?', 'Why this one, now?']);
+      expect(within(dialog).getByRole('note')).toHaveTextContent(/Not checked yet/);
+    });
+
+    it('closes with Escape and with the close button, and returns focus to the name', async () => {
+      const { user, button } = await open('Chaturthi (4)');
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(button).toHaveFocus();
+      await user.click(button);
+      await user.click(screen.getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(button).toHaveFocus();
+    });
+
+    it('still closes with Escape after the user clicks inside the dialog text', async () => {
+      const { user } = await open('Chaturthi (4)');
+      await user.click(screen.getByText('What does the word mean?'));
+      await user.keyboard('{Escape}');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('does not link yoga or karana', () => {
+      render(<FiveAngas data={mockData} settings={mockSettings} />);
+      expect(screen.queryByRole('button', { name: 'Siddha (21)' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Gara (6)' })).toBeNull();
+    });
   });
 });
