@@ -49,6 +49,28 @@ message PanchangamData {
 
     // Whether daylight saving time is active
     bool is_dst = 11;
+
+    // Every tithi, nakshatra, yoga and karana interval that overlaps the period
+    // from this day's sunrise to the next sunrise, in time order within each kind
+    repeated LimbInterval limb_intervals = 12;
+}
+
+// One stretch of time during which a tithi, nakshatra, yoga or karana keeps one value
+message LimbInterval {
+    // Kind of limb: TITHI, NAKSHATRA, YOGA or KARANA
+    string kind = 1;
+
+    // Number of the value: tithi 1-30, nakshatra 1-27, yoga 1-27, karana 1-60 (half-tithi)
+    int32 number = 2;
+
+    // Name of the value
+    string name = 3;
+
+    // Start of the interval (RFC 3339 with the local offset, e.g. 2026-08-27T09:09:00+05:30)
+    string start = 4;
+
+    // End of the interval (RFC 3339 with the local offset)
+    string end = 5;
 }
 
 // Represents an event or special occurrence in the Panchangam

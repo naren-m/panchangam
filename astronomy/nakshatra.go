@@ -117,7 +117,7 @@ func (nc *NakshatraCalculator) GetNakshatraForDate(ctx context.Context, date tim
 	posSpan.End()
 
 	// Calculate Nakshatra
-	nakshatra, err := nc.calculateNakshatraFromLongitude(ctx, siderealMoonLong, noonDate)
+	nakshatra, err := nc.calculateNakshatraFromLongitude(ctx, siderealMoonLong, noonDate, true)
 	if err != nil {
 		span.RecordError(err)
 		return nil, err
@@ -171,7 +171,7 @@ func (nc *NakshatraCalculator) GetNakshatraForTime(ctx context.Context, dateTime
 	)
 	posSpan.End()
 
-	nakshatra, err := nc.calculateNakshatraFromLongitude(ctx, siderealMoonLong, dateTime)
+	nakshatra, err := nc.calculateNakshatraFromLongitude(ctx, siderealMoonLong, dateTime, true)
 	if err != nil {
 		span.RecordError(err)
 		return nil, err
@@ -186,8 +186,10 @@ func (nc *NakshatraCalculator) GetNakshatraForTime(ctx context.Context, dateTime
 	return nakshatra, nil
 }
 
-// calculateNakshatraFromLongitude calculates Nakshatra from Moon's longitude
-func (nc *NakshatraCalculator) calculateNakshatraFromLongitude(ctx context.Context, moonLong float64, referenceDate time.Time) (*NakshatraInfo, error) {
+// calculateNakshatraFromLongitude calculates Nakshatra from Moon's longitude.
+// exactTimes searches the ephemeris for the real boundaries; it needs a
+// longitude that comes from referenceDate, so longitude-only callers pass false.
+func (nc *NakshatraCalculator) calculateNakshatraFromLongitude(ctx context.Context, moonLong float64, referenceDate time.Time, exactTimes bool) (*NakshatraInfo, error) {
 	ctx, span := nc.observer.CreateSpan(ctx, "NakshatraCalculator.calculateNakshatraFromLongitude")
 	defer span.End()
 
@@ -251,7 +253,11 @@ func (nc *NakshatraCalculator) calculateNakshatraFromLongitude(ctx context.Conte
 
 	// Calculate approximate start and end times
 	// Average Nakshatra duration is approximately 24.79 hours (lunar month / 27)
-	startTime, endTime := nc.calculateNakshatraTimes(ctx, nakshatraFloat, referenceDate)
+	startTime, endTime, err := nc.calculateNakshatraTimes(ctx, nakshatraNumber, nakshatraFloat, referenceDate, exactTimes)
+	if err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
 
 	span.SetAttributes(
 		attribute.String("nakshatra_name", nakshatraDetails.Name),
@@ -287,10 +293,20 @@ func (nc *NakshatraCalculator) calculateNakshatraFromLongitude(ctx context.Conte
 	return nakshatra, nil
 }
 
-// calculateNakshatraTimes estimates the start and end times of a Nakshatra
-func (nc *NakshatraCalculator) calculateNakshatraTimes(ctx context.Context, nakshatraFloat float64, referenceDate time.Time) (startTime, endTime time.Time) {
-	_, span := nc.observer.CreateSpan(ctx, "NakshatraCalculator.calculateNakshatraTimes")
+// calculateNakshatraTimes finds the real start and end of a Nakshatra from the
+// sidereal Moon. Without exactTimes it estimates from the average duration.
+func (nc *NakshatraCalculator) calculateNakshatraTimes(ctx context.Context, number int, nakshatraFloat float64, referenceDate time.Time, exactTimes bool) (startTime, endTime time.Time, err error) {
+	ctx, span := nc.observer.CreateSpan(ctx, "NakshatraCalculator.calculateNakshatraTimes")
 	defer span.End()
+
+	if exactTimes {
+		startTime, endTime, err = nakshatraSpec.bounds(ctx, nc.ephemerisManager, referenceDate, number-1)
+		if err != nil {
+			span.RecordError(err)
+			return time.Time{}, time.Time{}, err
+		}
+		return startTime, endTime, nil
+	}
 
 	span.SetAttributes(
 		attribute.Float64("nakshatra_float", nakshatraFloat),
@@ -323,7 +339,7 @@ func (nc *NakshatraCalculator) calculateNakshatraTimes(ctx context.Context, naks
 		attribute.Float64("duration_hours", endTime.Sub(startTime).Hours()),
 	))
 
-	return startTime, endTime
+	return startTime, endTime, nil
 }
 
 // GetNakshatraFromLongitude is a convenience function for direct longitude input
@@ -336,7 +352,7 @@ func (nc *NakshatraCalculator) GetNakshatraFromLongitude(ctx context.Context, mo
 		attribute.String("date", date.Format("2006-01-02")),
 	)
 
-	return nc.calculateNakshatraFromLongitude(ctx, siderealLongitude(moonLong, date), date)
+	return nc.calculateNakshatraFromLongitude(ctx, siderealLongitude(moonLong, date), date, false)
 }
 
 // GetPadaDescription returns a description of the Pada
