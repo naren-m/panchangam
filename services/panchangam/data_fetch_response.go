@@ -51,6 +51,20 @@ func buildPanchangamData(
 		LimbIntervals:  buildLimbIntervals(requestTime.timezoneLocation, limbIntervals),
 		Muhurtas:       buildMuhurtas(requestTime.timezoneLocation, muhurtas),
 		Festivals:      buildFestivals(optionalData.festivals),
+		LunarMonth:     buildLunarMonth(optionalData.lunarMonth),
+	}
+}
+
+// buildLunarMonth converts the month names to proto; nil when they could not be worked out.
+func buildLunarMonth(month *astronomy.MonthNames) *ppb.LunarMonth {
+	if month == nil {
+		return nil
+	}
+	return &ppb.LunarMonth{
+		Amanta:                      month.Amanta,
+		Purnimanta:                  month.Purnimanta,
+		AmantaFullMoonNakshatra:     int32(month.AmantaFullMoonNakshatra),     // #nosec G115 -- 1 to 27
+		PurnimantaFullMoonNakshatra: int32(month.PurnimantaFullMoonNakshatra), // #nosec G115 -- 1 to 27
 	}
 }
 

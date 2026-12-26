@@ -13,6 +13,7 @@ export interface PanchangamData {
   festivals?: string[];
   /** What each main festival is and how its day is found. Absent on older APIs. */
   festival_info?: FestivalInfo[];
+  lunar_month?: LunarMonth;
   vara: string;
   planetary_ruler: string;
   /** IANA name of the place's time zone, when the API sends it. */
@@ -86,4 +87,13 @@ export interface GetPanchangamRequest {
   calculation_method?: Settings['calculation_method'];
   calendar_system?: string;
   locale?: Settings['locale'];
+}
+
+/** The lunar month, counted to the new moon (amanta) and, as in North India, to the full moon (purnimanta). */
+export interface LunarMonth {
+  amanta: string;
+  purnimanta: string;
+  /** Nakshatra (1-27) of the Moon at each month's full moon. */
+  amanta_full_moon_nakshatra?: number;
+  purnimanta_full_moon_nakshatra?: number;
 }

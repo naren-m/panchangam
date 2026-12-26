@@ -90,12 +90,25 @@ const ExplanationDialog: React.FC<DialogProps> = ({ entry, why, onClose }) => {
               <li>Deity: {entry.deity}</li>
             </ul>
           )}
+          {entry.verse && (
+            <figure className="mt-2 text-sm">
+              <blockquote lang="sa">{entry.verse.sanskrit}</blockquote>
+              <figcaption className="text-xs text-gray-600">{entry.verse.ref}. In our words: {entry.verse.gloss}</figcaption>
+            </figure>
+          )}
         </section>
 
         <section className="mt-3">
           <h3 className="font-semibold">Why this one, now?</h3>
           <p className="text-sm">{why ?? 'There is not enough information on the page to work this out.'}</p>
         </section>
+
+        {entry.fact && (
+          <section className="mt-3">
+            <h3 className="font-semibold">A fun fact</h3>
+            <p className="text-sm">{entry.fact}</p>
+          </section>
+        )}
 
         {entry.story && (
           <section className="mt-3">

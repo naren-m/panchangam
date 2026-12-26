@@ -98,6 +98,8 @@ describe('FiveAngas Component', () => {
       ['Chaturthi (4)', 'click', 'Why is it called Chaturthi?'],
       ['Uttara Bhadrapada (26)', 'Enter', 'Why is it called Uttara Bhadrapada?'],
       [/Monday/, ' ', 'Why is it called Somavara?'],
+      ['Siddha (21)', 'Enter', 'Why is it called Siddha?'],
+      ['Gara (6)', ' ', 'Why is it called Gara?'],
     ] as const)('opens %s with %s and shows the three parts and the not-checked note', async (name, via, title) => {
       await open(name as string, via);
       const dialog = screen.getByRole('dialog', { name: title });
@@ -122,12 +124,6 @@ describe('FiveAngas Component', () => {
       await user.click(screen.getByText('What does the word mean?'));
       await user.keyboard('{Escape}');
       expect(screen.queryByRole('dialog')).toBeNull();
-    });
-
-    it('does not link yoga or karana', () => {
-      render(<FiveAngas data={mockData} settings={mockSettings} />);
-      expect(screen.queryByRole('button', { name: 'Siddha (21)' })).toBeNull();
-      expect(screen.queryByRole('button', { name: 'Gara (6)' })).toBeNull();
     });
   });
 });

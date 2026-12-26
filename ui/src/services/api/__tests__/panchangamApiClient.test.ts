@@ -68,6 +68,7 @@ describe('PanchangamApiClient', () => {
             event_type: 'FESTIVAL'
           }
         ],
+        lunar_month: { amanta: 'Chaitra', purnimanta: 'Chaitra' },
         festivals: [{ name: 'Ugadi', what: 'What it is.', how: 'How it is found.' }]
       },
       status: 200,
@@ -123,6 +124,7 @@ describe('PanchangamApiClient', () => {
         ],
         festivals: ['Ugadi'],
         festival_info: [{ name: 'Ugadi', what: 'What it is.', how: 'How it is found.' }],
+        lunar_month: { amanta: 'Chaitra', purnimanta: 'Chaitra' },
         moonrise_time: '20:30:00',
         moonset_time: undefined
       });

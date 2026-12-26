@@ -1,6 +1,8 @@
 import {
-  NAKSHATRA_EXPLANATIONS, TITHI_EXPLANATIONS, TITHI_KEYS, VARA_EXPLANATIONS,
-  type NakshatraExplanation, type NameExplanation, type TithiKey, type VaraKey,
+  KARANA_EXPLANATIONS, MONTH_EXPLANATIONS, NAKSHATRA_EXPLANATIONS, TITHI_EXPLANATIONS, TITHI_KEYS,
+  VARA_EXPLANATIONS, YOGA_EXPLANATIONS,
+  type MonthExplanation, type NakshatraExplanation, type NameExplanation, type NumberedExplanation, type TithiKey,
+  type VaraKey,
 } from '../data/nameExplanations';
 
 const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
@@ -102,4 +104,27 @@ export function lookupVara(text: string | undefined): VaraMatch | null {
     if (key) return { key, entry: VARA_EXPLANATIONS[key] };
   }
   return null;
+}
+
+/** Finds a lunar month in "Margashirsha" or "Adhika Jyeshtha". */
+export function lookupMonth(text: string | undefined): MonthExplanation | null {
+  if (!text) return null;
+  const name = norm(text.replace(/^Adhika /, ''));
+  return MONTH_EXPLANATIONS.find(m => norm(m.name) === name) ?? null;
+}
+
+const byName = <T extends NameExplanation>(list: T[], aliases: Record<string, string>, text: string | undefined): T | null => {
+  if (!text) return null;
+  const name = norm(text.replace(/\(.*?\)/g, ''));
+  return list.find(e => norm(e.name) === (aliases[name] ?? name)) ?? null;
+};
+
+/** Finds the yoga in an API name such as "Variyana (18)". */
+export function lookupYoga(text: string | undefined): NumberedExplanation | null {
+  return byName(YOGA_EXPLANATIONS, { variyan: 'variyana' }, text);
+}
+
+/** Finds the karana in an API name such as "Bava (2)". */
+export function lookupKarana(text: string | undefined): NameExplanation | null {
+  return byName(KARANA_EXPLANATIONS, { kimstughna: 'kintughna' }, text);
 }

@@ -3,6 +3,7 @@ import { X, Calendar, MapPin, Clock } from 'lucide-react';
 import { PanchangamData, Settings } from '../../types/panchangam';
 import { FiveAngas } from './FiveAngas';
 import { DayBar } from './DayBar';
+import { LunarMonthLine } from './LunarMonthLine';
 import { MuhurtaTimeline } from './MuhurtaTimeline';
 import { EventsList } from './EventsList';
 import { LunarTimings } from './LunarTimings';
@@ -120,6 +121,8 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                   {festivalInfo.size > 0 && <NotCheckedNote />}
                 </div>
               )}
+
+              {data.lunar_month && <LunarMonthLine month={data.lunar_month} />}
 
               {/* Five Angas */}
               <FiveAngas data={data} settings={settings} />
