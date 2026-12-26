@@ -141,7 +141,18 @@ func TestIndianBirthdayLeavesNoBirthDataInLogsOrTraces(t *testing.T) {
 
 	var logs bytes.Buffer
 	oldLogger := logger
-	logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	// Leave out the values the log takes from the clock, which can match a secret by chance: a time
+	// stamp such as 17:10:30 holds "10:30", and a duration such as 17.385ms holds "17.385".
+	// request_id is also from the clock but stays: it is digits only, so no secret can match it.
+	logger = slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{
+		Level: slog.LevelDebug,
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if len(groups) == 0 && (a.Key == slog.TimeKey || a.Key == "duration") {
+				return slog.Attr{}
+			}
+			return a
+		},
+	}))
 	t.Cleanup(func() { logger = oldLogger })
 
 	// The first Observer() call installs a global tracer provider; do it before installing ours.
