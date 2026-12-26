@@ -202,6 +202,11 @@ func limbName(kind LimbKind, number int) string {
 	return ""
 }
 
+// CalculateTithiIntervals returns every tithi interval that overlaps [from, to), in order.
+func CalculateTithiIntervals(ctx context.Context, m *ephemeris.Manager, from, to time.Time) ([]LimbInterval, error) {
+	return tithiSpec.intervals(ctx, m, from, to)
+}
+
 // CalculateLimbIntervals returns every tithi, nakshatra, yoga and karana
 // interval that overlaps [from, to), grouped by kind in that order and sorted
 // by start time within each kind.
