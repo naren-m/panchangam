@@ -38,6 +38,16 @@ func (s *PanchangamServer) fetchPanchangamData(ctx context.Context, req *ppb.Get
 		return nil, err
 	}
 
+	nextSunTimes, err := calculateSunTimes(ctx, span, requestTime.date.AddDate(0, 0, 1), location)
+	if err != nil {
+		return nil, err
+	}
+
+	limbIntervals, err := astronomy.CalculateLimbIntervals(ctx, s.ephemerisManager, sunTimes.Sunrise, nextSunTimes.Sunrise)
+	if err != nil {
+		return nil, recordRequiredElementError(ctx, span, "limb intervals", "limb_intervals_calculation", "failed to calculate limb intervals", err)
+	}
+
 	calculationTime := requestTime.calculationTime
 	if !requestTime.hasClockTime {
 		calculationTime = sunTimes.Sunrise.In(requestTime.timezoneLocation)
@@ -61,14 +71,15 @@ func (s *PanchangamServer) fetchPanchangamData(ctx context.Context, req *ppb.Get
 		"sunset", sunTimes.Sunset.Format("15:04:05"))
 
 	optionalData := calculateOptionalPanchangamData(ctx, s.ephemerisManager, requestTime.date, location, elements.tithi.Number)
-	data := buildPanchangamData(ctx, requestTime, sunTimes, elements, optionalData)
+	data := buildPanchangamData(ctx, requestTime, sunTimes, elements, optionalData, limbIntervals)
 
 	logger.InfoContext(ctx, "Panchangam data fetched successfully",
 		"operation", "fetchPanchangamData",
 		"date", data.Date,
 		"tithi", data.Tithi,
 		"nakshatra", data.Nakshatra,
-		"events_count", len(data.Events))
+		"events_count", len(data.Events),
+		"limb_intervals_count", len(data.LimbIntervals))
 
 	span.AddEvent("Data fetch completed", traceAttributes(
 		"success", "true",

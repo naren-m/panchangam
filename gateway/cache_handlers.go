@@ -59,6 +59,24 @@ func convertResponseToCache(data interface{}) *cache.PanchangamCacheData {
 		}
 	}
 
+	if intervals, ok := responseMap["limb_intervals"].([]interface{}); ok {
+		for _, interval := range intervals {
+			intervalMap, ok := interval.(map[string]interface{})
+			if !ok {
+				continue
+			}
+			cacheInterval := cache.LimbInterval{}
+			cacheInterval.Kind, _ = intervalMap["kind"].(string)
+			if number, ok := intervalMap["number"].(float64); ok {
+				cacheInterval.Number = int32(number)
+			}
+			cacheInterval.Name, _ = intervalMap["name"].(string)
+			cacheInterval.Start, _ = intervalMap["start"].(string)
+			cacheInterval.End, _ = intervalMap["end"].(string)
+			cacheData.LimbIntervals = append(cacheData.LimbIntervals, cacheInterval)
+		}
+	}
+
 	return cacheData
 }
 
@@ -73,7 +91,7 @@ func convertCacheToResponse(data *cache.PanchangamCacheData) interface{} {
 		}
 	}
 
-	return map[string]interface{}{
+	response := map[string]interface{}{
 		"date":         data.Date,
 		"tithi":        data.Tithi,
 		"nakshatra":    data.Nakshatra,
@@ -83,6 +101,20 @@ func convertCacheToResponse(data *cache.PanchangamCacheData) interface{} {
 		"sunset_time":  data.SunsetTime,
 		"events":       events,
 	}
+	if len(data.LimbIntervals) > 0 {
+		intervals := make([]map[string]interface{}, len(data.LimbIntervals))
+		for i, interval := range data.LimbIntervals {
+			intervals[i] = map[string]interface{}{
+				"kind":   interval.Kind,
+				"number": interval.Number,
+				"name":   interval.Name,
+				"start":  interval.Start,
+				"end":    interval.End,
+			}
+		}
+		response["limb_intervals"] = intervals
+	}
+	return response
 }
 
 // handleCacheHealth handles cache health check requests.

@@ -126,7 +126,7 @@ func (yc *YogaCalculator) GetYogaForDate(ctx context.Context, date time.Time) (*
 	posSpan.End()
 
 	// Calculate Yoga
-	yoga, err := yc.calculateYogaFromLongitudes(ctx, sunLong, moonLong, noonDate)
+	yoga, err := yc.calculateYogaFromLongitudes(ctx, sunLong, moonLong, noonDate, true)
 	if err != nil {
 		span.RecordError(err)
 		return nil, err
@@ -178,7 +178,7 @@ func (yc *YogaCalculator) GetYogaForTime(ctx context.Context, dateTime time.Time
 	)
 	posSpan.End()
 
-	yoga, err := yc.calculateYogaFromLongitudes(ctx, sunLong, moonLong, dateTime)
+	yoga, err := yc.calculateYogaFromLongitudes(ctx, sunLong, moonLong, dateTime, true)
 	if err != nil {
 		span.RecordError(err)
 		return nil, err
@@ -193,8 +193,10 @@ func (yc *YogaCalculator) GetYogaForTime(ctx context.Context, dateTime time.Time
 	return yoga, nil
 }
 
-// calculateYogaFromLongitudes calculates Yoga from Sun and Moon longitudes
-func (yc *YogaCalculator) calculateYogaFromLongitudes(ctx context.Context, sunLong, moonLong float64, referenceDate time.Time) (*YogaInfo, error) {
+// calculateYogaFromLongitudes calculates Yoga from Sun and Moon longitudes.
+// exactTimes searches the ephemeris for the real boundaries; it needs longitudes
+// that come from referenceDate, so longitude-only callers pass false.
+func (yc *YogaCalculator) calculateYogaFromLongitudes(ctx context.Context, sunLong, moonLong float64, referenceDate time.Time, exactTimes bool) (*YogaInfo, error) {
 	ctx, span := yc.observer.CreateSpan(ctx, "YogaCalculator.calculateYogaFromLongitudes")
 	defer span.End()
 
@@ -250,7 +252,11 @@ func (yc *YogaCalculator) calculateYogaFromLongitudes(ctx context.Context, sunLo
 
 	// Calculate approximate start and end times
 	// Average Yoga duration is approximately 24.79 hours (similar to Tithi)
-	startTime, endTime := yc.calculateYogaTimes(ctx, yogaFloat, referenceDate)
+	startTime, endTime, err := yc.calculateYogaTimes(ctx, yogaNumber, yogaFloat, referenceDate, exactTimes)
+	if err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
 
 	span.SetAttributes(
 		attribute.String("yoga_name", yogaDetails.Name),
@@ -285,10 +291,20 @@ func (yc *YogaCalculator) calculateYogaFromLongitudes(ctx context.Context, sunLo
 	return yoga, nil
 }
 
-// calculateYogaTimes estimates the start and end times of a Yoga
-func (yc *YogaCalculator) calculateYogaTimes(ctx context.Context, yogaFloat float64, referenceDate time.Time) (startTime, endTime time.Time) {
-	_, span := yc.observer.CreateSpan(ctx, "YogaCalculator.calculateYogaTimes")
+// calculateYogaTimes finds the real start and end of a Yoga from the sidereal
+// Sun plus Moon. Without exactTimes it estimates from the average duration.
+func (yc *YogaCalculator) calculateYogaTimes(ctx context.Context, number int, yogaFloat float64, referenceDate time.Time, exactTimes bool) (startTime, endTime time.Time, err error) {
+	ctx, span := yc.observer.CreateSpan(ctx, "YogaCalculator.calculateYogaTimes")
 	defer span.End()
+
+	if exactTimes {
+		startTime, endTime, err = yogaSpec.bounds(ctx, yc.ephemerisManager, referenceDate, number-1)
+		if err != nil {
+			span.RecordError(err)
+			return time.Time{}, time.Time{}, err
+		}
+		return startTime, endTime, nil
+	}
 
 	span.SetAttributes(
 		attribute.Float64("yoga_float", yogaFloat),
@@ -322,7 +338,7 @@ func (yc *YogaCalculator) calculateYogaTimes(ctx context.Context, yogaFloat floa
 		attribute.Float64("duration_hours", endTime.Sub(startTime).Hours()),
 	))
 
-	return startTime, endTime
+	return startTime, endTime, nil
 }
 
 // GetYogaFromLongitudes is a convenience function for direct longitude input
@@ -336,7 +352,7 @@ func (yc *YogaCalculator) GetYogaFromLongitudes(ctx context.Context, sunLong, mo
 		attribute.String("date", date.Format("2006-01-02")),
 	)
 
-	return yc.calculateYogaFromLongitudes(ctx, sunLong, moonLong, date)
+	return yc.calculateYogaFromLongitudes(ctx, sunLong, moonLong, date, false)
 }
 
 // IsAuspiciousYoga returns true if the Yoga is considered auspicious
