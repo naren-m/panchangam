@@ -2,8 +2,10 @@ package astronomy
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"github.com/naren-m/panchangam/astronomy/ephemeris"
 	"github.com/naren-m/panchangam/observability"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
@@ -24,9 +26,15 @@ type FestivalCalendar struct {
 	fixedFestivals map[string]Festival
 	// Lunar festivals (based on Tithi)
 	lunarFestivals map[int][]Festival
+	// Lunar month and tithi-at-sunset calculators; nil when no ephemeris is configured,
+	// in which case lunar festivals keep their base names.
+	lunarMonths *LunarMonthCalculator
+	tithis      *TithiCalculator
 }
 
-// NewFestivalCalendar creates a new festival calendar
+// NewFestivalCalendar creates a new festival calendar without an ephemeris.
+// Lunar festivals then carry only their base names; use NewFestivalCalendarWithEphemeris
+// for lunar-month names and Diwali.
 func NewFestivalCalendar() *FestivalCalendar {
 	fc := &FestivalCalendar{
 		fixedFestivals: make(map[string]Festival),
@@ -36,6 +44,17 @@ func NewFestivalCalendar() *FestivalCalendar {
 	fc.initializeFixedFestivals()
 	fc.initializeLunarFestivals()
 
+	return fc
+}
+
+// NewFestivalCalendarWithEphemeris creates a festival calendar that names lunar festivals
+// by Amanta lunar month and places Diwali by the tithi at sunset.
+func NewFestivalCalendarWithEphemeris(manager *ephemeris.Manager) *FestivalCalendar {
+	fc := NewFestivalCalendar()
+	if manager != nil {
+		fc.lunarMonths = NewLunarMonthCalculator(manager)
+		fc.tithis = NewTithiCalculator(manager)
+	}
 	return fc
 }
 
@@ -66,14 +85,16 @@ func (fc *FestivalCalendar) initializeFixedFestivals() {
 
 // initializeLunarFestivals sets up Tithi-based festivals
 func (fc *FestivalCalendar) initializeLunarFestivals() {
-	// Ekadashi (11th lunar day) - occurs twice per month
+	// Ekadashi (11th lunar day of each paksha) - occurs twice per month
 	ekadashi := Festival{
 		Name:         "Ekadashi",
 		Type:         "major",
 		Significance: "Sacred to Lord Vishnu, fasting day",
 		Observances:  []string{"Fasting", "Prayer", "Meditation", "Charity"},
 	}
+	// Shukla Ekadashi is tithi 11, Krishna Ekadashi is tithi 26.
 	fc.lunarFestivals[11] = append(fc.lunarFestivals[11], ekadashi)
+	fc.lunarFestivals[26] = append(fc.lunarFestivals[26], ekadashi)
 
 	// Amavasya (New Moon - 30th Tithi)
 	amavasya := Festival{
@@ -112,10 +133,12 @@ func (fc *FestivalCalendar) initializeLunarFestivals() {
 	fc.lunarFestivals[9] = append(fc.lunarFestivals[9], navami)
 }
 
-// GetFestivalsForDate returns festivals for a specific date
-func (fc *FestivalCalendar) GetFestivalsForDate(ctx context.Context, date time.Time, tithiNumber int) ([]Festival, error) {
+// GetFestivalsForDate returns festivals for a specific date. tithiNumber is the tithi at
+// sunrise (1-30). location is used for sunrise (to find the lunar month) and sunset
+// (to place Diwali).
+func (fc *FestivalCalendar) GetFestivalsForDate(ctx context.Context, date time.Time, location Location, tithiNumber int) ([]Festival, error) {
 	observer := observability.Observer()
-	_, span := observer.CreateSpan(ctx, "GetFestivalsForDate")
+	ctx, span := observer.CreateSpan(ctx, "GetFestivalsForDate")
 	defer span.End()
 
 	span.SetAttributes(
@@ -138,11 +161,22 @@ func (fc *FestivalCalendar) GetFestivalsForDate(ctx context.Context, date time.T
 
 	// Check lunar festivals (Tithi-based)
 	if lunarFestivals, exists := fc.lunarFestivals[tithiNumber]; exists {
+		var month *LunarMonth
+		if fc.lunarMonths != nil {
+			sun, err := CalculateSunTimesWithContext(ctx, location, date)
+			if err != nil {
+				span.RecordError(err)
+				return nil, fmt.Errorf("failed to calculate sunrise for lunar month: %w", err)
+			}
+			month, err = fc.lunarMonths.LunarMonthAt(ctx, sun.Sunrise)
+			if err != nil {
+				span.RecordError(err)
+				return nil, err
+			}
+		}
 		for _, festival := range lunarFestivals {
 			festival.Date = date
-
-			// Add month-specific naming for certain festivals
-			festival.Name = fc.getMonthSpecificName(festival.Name, date, tithiNumber)
+			festival.Name = lunarFestivalName(festival.Name, month, tithiNumber)
 			festivals = append(festivals, festival)
 
 			span.AddEvent("Lunar festival found", trace.WithAttributes(
@@ -152,6 +186,13 @@ func (fc *FestivalCalendar) GetFestivalsForDate(ctx context.Context, date time.T
 			))
 		}
 	}
+
+	diwali, err := fc.diwaliForDate(ctx, date, location)
+	if err != nil {
+		span.RecordError(err)
+		return nil, err
+	}
+	festivals = append(festivals, diwali...)
 
 	// Add seasonal festivals based on month
 	seasonalFestivals := fc.getSeasonalFestivals(date)
@@ -164,62 +205,77 @@ func (fc *FestivalCalendar) GetFestivalsForDate(ctx context.Context, date time.T
 	return festivals, nil
 }
 
-// getMonthSpecificName returns month-specific festival names
-func (fc *FestivalCalendar) getMonthSpecificName(baseName string, date time.Time, tithiNumber int) string {
-	month := date.Month()
+// diwaliForDate returns Diwali (Lakshmi Puja) when tithi 30 of Ashwin (Amanta) is in
+// force at sunset on date, which is the rule for the civil day of Diwali.
+func (fc *FestivalCalendar) diwaliForDate(ctx context.Context, date time.Time, location Location) ([]Festival, error) {
+	if fc.lunarMonths == nil || fc.tithis == nil {
+		return nil, nil
+	}
+	sun, err := CalculateSunTimesWithContext(ctx, location, date)
+	if err != nil {
+		return nil, fmt.Errorf("failed to calculate sunset for Diwali: %w", err)
+	}
+	tithi, err := fc.tithis.GetTithiForTimeWithCalendarSystem(ctx, sun.Sunset, "Purnimanta")
+	if err != nil {
+		return nil, err
+	}
+	if tithi.Number != 30 {
+		return nil, nil
+	}
+	month, err := fc.lunarMonths.LunarMonthAt(ctx, sun.Sunset)
+	if err != nil {
+		return nil, err
+	}
+	if month.Name != "Ashwin" || month.IsAdhika {
+		return nil, nil
+	}
+	return []Festival{{
+		Name:         "Diwali",
+		Date:         date,
+		Type:         "major",
+		Significance: "Festival of lights, Lakshmi Puja on the Ashwin Amavasya evening",
+		Observances:  []string{"Lakshmi Puja", "Lighting lamps", "Sharing sweets"},
+	}}, nil
+}
 
+// ekadashiNames holds the Amanta (Shukla, Krishna) Ekadashi names for each lunar month.
+var ekadashiNames = map[string][2]string{
+	"Chaitra":      {"Kamada", "Varuthini"},
+	"Vaishakha":    {"Mohini", "Apara"},
+	"Jyeshtha":     {"Nirjala", "Yogini"},
+	"Ashadha":      {"Devshayani", "Kamika"},
+	"Shravana":     {"Shravana Putrada", "Aja"},
+	"Bhadrapada":   {"Parsva", "Indira"},
+	"Ashwin":       {"Papankusha", "Rama"},
+	"Kartik":       {"Devutthana", "Utpanna"},
+	"Margashirsha": {"Mokshada", "Saphala"},
+	"Pausha":       {"Pausha Putrada", "Shattila"},
+	"Magha":        {"Jaya", "Vijaya"},
+	"Phalguna":     {"Amalaki", "Papamochani"},
+}
+
+// lunarFestivalName names a tithi festival from its Amanta lunar month. A nil month
+// (no ephemeris configured) keeps the base name.
+func lunarFestivalName(baseName string, month *LunarMonth, tithiNumber int) string {
+	if month == nil {
+		return baseName
+	}
 	switch baseName {
 	case "Ekadashi":
-		// Different Ekadashi names based on month
-		ekadashiNames := map[time.Month]string{
-			time.January:   "Pausha Putrada Ekadashi",
-			time.February:  "Magha Shattila Ekadashi",
-			time.March:     "Phalguna Vijaya Ekadashi",
-			time.April:     "Chaitra Kamada Ekadashi",
-			time.May:       "Vaishakha Mohini Ekadashi",
-			time.June:      "Jyeshtha Nirjala Ekadashi",
-			time.July:      "Ashadha Yogini Ekadashi",
-			time.August:    "Shravana Kamika Ekadashi",
-			time.September: "Bhadrapada Aja Ekadashi",
-			time.October:   "Ashwin Indira Ekadashi",
-			time.November:  "Kartik Rama Ekadashi",
-			time.December:  "Margashirsha Mokshada Ekadashi",
+		idx := 0
+		paksha := "Shukla"
+		if tithiNumber == 26 {
+			idx, paksha = 1, "Krishna"
 		}
-		if name, exists := ekadashiNames[month]; exists {
-			return name
+		if month.IsAdhika {
+			return fmt.Sprintf("Adhika %s %s Ekadashi", month.Name, paksha)
 		}
-
-	case "Purnima":
-		// Different Purnima names based on month
-		purnimaNames := map[time.Month]string{
-			time.January:   "Pausha Purnima",
-			time.February:  "Magha Purnima",
-			time.March:     "Holi Purnima",
-			time.April:     "Chaitra Purnima",
-			time.May:       "Buddha Purnima",
-			time.June:      "Vat Purnima",
-			time.July:      "Guru Purnima",
-			time.August:    "Raksha Bandhan",
-			time.September: "Bhadrapada Purnima",
-			time.October:   "Sharad Purnima",
-			time.November:  "Kartik Purnima",
-			time.December:  "Margashirsha Purnima",
+		if names, ok := ekadashiNames[month.Name]; ok {
+			return fmt.Sprintf("%s %s Ekadashi", month.Name, names[idx])
 		}
-		if name, exists := purnimaNames[month]; exists {
-			return name
-		}
-
-	case "Amavasya":
-		// Different Amavasya names based on month
-		amavasyas := map[time.Month]string{
-			time.October:  "Diwali Amavasya",
-			time.November: "Kartik Amavasya",
-		}
-		if name, exists := amavasyas[month]; exists {
-			return name
-		}
+	case "Purnima", "Amavasya":
+		return month.DisplayName() + " " + baseName
 	}
-
 	return baseName
 }
 
@@ -277,47 +333,10 @@ func (fc *FestivalCalendar) getSeasonalFestivals(date time.Time) []Festival {
 	return festivals
 }
 
-// GetUpcomingFestivals returns festivals in the next N days
-func (fc *FestivalCalendar) GetUpcomingFestivals(ctx context.Context, startDate time.Time, days int) ([]Festival, error) {
-	observer := observability.Observer()
-	ctx, span := observer.CreateSpan(ctx, "GetUpcomingFestivals")
-	defer span.End()
-
-	span.SetAttributes(
-		attribute.String("start_date", startDate.Format("2006-01-02")),
-		attribute.Int("days", days),
-	)
-
-	var allFestivals []Festival
-
-	for i := 0; i < days; i++ {
-		currentDate := startDate.AddDate(0, 0, i)
-
-		// For this basic implementation, we'll use a simplified tithi calculation
-		// In a full implementation, this would use the actual Tithi calculator
-		dayOfMonth := currentDate.Day()
-		approximateTithi := (dayOfMonth % 30) + 1
-
-		festivals, err := fc.GetFestivalsForDate(ctx, currentDate, approximateTithi)
-		if err != nil {
-			span.RecordError(err)
-			continue
-		}
-
-		allFestivals = append(allFestivals, festivals...)
-	}
-
-	span.SetAttributes(
-		attribute.Int("total_upcoming_festivals", len(allFestivals)),
-	)
-
-	return allFestivals, nil
-}
-
 // Helper function to get festival names as strings (for API compatibility)
-func GetFestivalNamesForDate(ctx context.Context, date time.Time, tithiNumber int) ([]string, error) {
-	fc := NewFestivalCalendar()
-	festivals, err := fc.GetFestivalsForDate(ctx, date, tithiNumber)
+func GetFestivalNamesForDate(ctx context.Context, manager *ephemeris.Manager, date time.Time, location Location, tithiNumber int) ([]string, error) {
+	fc := NewFestivalCalendarWithEphemeris(manager)
+	festivals, err := fc.GetFestivalsForDate(ctx, date, location, tithiNumber)
 	if err != nil {
 		return nil, err
 	}

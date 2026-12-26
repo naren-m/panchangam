@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/naren-m/panchangam/astronomy"
+	"github.com/naren-m/panchangam/astronomy/ephemeris"
 )
 
 type optionalPanchangamData struct {
@@ -14,7 +15,7 @@ type optionalPanchangamData struct {
 	festivals          []string
 }
 
-func calculateOptionalPanchangamData(ctx context.Context, date time.Time, location astronomy.Location, tithiNumber int) optionalPanchangamData {
+func calculateOptionalPanchangamData(ctx context.Context, manager *ephemeris.Manager, date time.Time, location astronomy.Location, tithiNumber int) optionalPanchangamData {
 	logger.DebugContext(ctx, "Calculating lunar times")
 	lunarTimes, err := astronomy.CalculateLunarTimesWithContext(ctx, location, date)
 	if err != nil {
@@ -33,7 +34,7 @@ func calculateOptionalPanchangamData(ctx context.Context, date time.Time, locati
 	}
 
 	logger.DebugContext(ctx, "Calculating festivals for date")
-	festivals, err := astronomy.GetFestivalNamesForDate(ctx, date, tithiNumber)
+	festivals, err := astronomy.GetFestivalNamesForDate(ctx, manager, date, location, tithiNumber)
 	if err != nil {
 		logger.WarnContext(ctx, "Failed to calculate festivals", "error", err)
 		festivals = []string{}

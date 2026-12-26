@@ -4,7 +4,28 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/naren-m/panchangam/astronomy/ephemeris"
 )
+
+var hyderabad = Location{Latitude: 17.385, Longitude: 78.4867}
+
+func hyderabadTime(t *testing.T, value string) time.Time {
+	t.Helper()
+	ist, err := time.LoadLocation("Asia/Kolkata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := time.ParseInLocation("2006-01-02 15:04", value, ist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed
+}
+
+func newTestEphemerisManager() *ephemeris.Manager {
+	return ephemeris.NewManager(ephemeris.NewSwissProvider(), nil, ephemeris.NewMemoryCache(1000, time.Hour))
+}
 
 func TestNewFestivalCalendar(t *testing.T) {
 	fc := NewFestivalCalendar()
@@ -38,7 +59,7 @@ func TestGetFestivalsForDate(t *testing.T) {
 			date:        time.Date(2024, 1, 26, 0, 0, 0, 0, time.UTC),
 			tithiNumber: 15,
 			expectCount: 2, // Republic Day + Purnima
-			expectNames: []string{"Republic Day", "Pausha Purnima"},
+			expectNames: []string{"Republic Day", "Purnima"},
 		},
 		{
 			name:        "Independence Day",
@@ -52,21 +73,21 @@ func TestGetFestivalsForDate(t *testing.T) {
 			date:        time.Date(2024, 5, 15, 0, 0, 0, 0, time.UTC),
 			tithiNumber: 11,
 			expectCount: 1,
-			expectNames: []string{"Vaishakha Mohini Ekadashi"},
+			expectNames: []string{"Ekadashi"},
 		},
 		{
 			name:        "Purnima (Full Moon)",
 			date:        time.Date(2024, 8, 19, 0, 0, 0, 0, time.UTC),
 			tithiNumber: 15,
 			expectCount: 1,
-			expectNames: []string{"Raksha Bandhan"},
+			expectNames: []string{"Purnima"},
 		},
 		{
 			name:        "Amavasya (New Moon)",
 			date:        time.Date(2024, 10, 31, 0, 0, 0, 0, time.UTC),
 			tithiNumber: 30,
 			expectCount: 1,
-			expectNames: []string{"Diwali Amavasya"},
+			expectNames: []string{"Amavasya"},
 		},
 		{
 			name:        "Regular day with no festivals",
@@ -79,7 +100,7 @@ func TestGetFestivalsForDate(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			festivals, err := fc.GetFestivalsForDate(ctx, tc.date, tc.tithiNumber)
+			festivals, err := fc.GetFestivalsForDate(ctx, tc.date, hyderabad, tc.tithiNumber)
 			if err != nil {
 				t.Fatalf("Failed to get festivals for date: %v", err)
 			}
@@ -193,74 +214,12 @@ func TestGetSeasonalFestivals(t *testing.T) {
 	}
 }
 
-func TestGetMonthSpecificName(t *testing.T) {
-	fc := NewFestivalCalendar()
-
-	testCases := []struct {
-		baseName string
-		month    time.Month
-		expected string
-	}{
-		{"Ekadashi", time.May, "Vaishakha Mohini Ekadashi"},
-		{"Ekadashi", time.July, "Ashadha Yogini Ekadashi"},
-		{"Purnima", time.August, "Raksha Bandhan"},
-		{"Purnima", time.May, "Buddha Purnima"},
-		{"Amavasya", time.October, "Diwali Amavasya"},
-		{"Amavasya", time.January, "Amavasya"}, // No special name
-		{"Unknown", time.January, "Unknown"},   // Unknown festival
-	}
-
-	for _, tc := range testCases {
-		date := time.Date(2024, tc.month, 15, 0, 0, 0, 0, time.UTC)
-		result := fc.getMonthSpecificName(tc.baseName, date, 15)
-
-		if result != tc.expected {
-			t.Errorf("Expected '%s' for %s in %s, got '%s'",
-				tc.expected, tc.baseName, tc.month, result)
-		}
-	}
-}
-
-func TestGetUpcomingFestivals(t *testing.T) {
-	fc := NewFestivalCalendar()
-	ctx := context.Background()
-
-	// Test upcoming festivals for a week
-	startDate := time.Date(2024, 1, 25, 0, 0, 0, 0, time.UTC) // Day before Republic Day
-	festivals, err := fc.GetUpcomingFestivals(ctx, startDate, 7)
-
-	if err != nil {
-		t.Fatalf("Failed to get upcoming festivals: %v", err)
-	}
-
-	// Should find at least Republic Day
-	found := false
-	for _, festival := range festivals {
-		if festival.Name == "Republic Day" {
-			found = true
-			break
-		}
-	}
-
-	if !found {
-		t.Error("Should find Republic Day in upcoming festivals")
-	}
-
-	t.Logf("Found %d upcoming festivals in 7 days", len(festivals))
-	for _, festival := range festivals {
-		t.Logf("  %s on %s (%s)",
-			festival.Name,
-			festival.Date.Format("2006-01-02"),
-			festival.Type)
-	}
-}
-
 func TestGetFestivalNamesForDate(t *testing.T) {
 	ctx := context.Background()
 
 	// Test Republic Day
 	date := time.Date(2024, 1, 26, 0, 0, 0, 0, time.UTC)
-	names, err := GetFestivalNamesForDate(ctx, date, 15)
+	names, err := GetFestivalNamesForDate(ctx, nil, date, hyderabad, 15)
 
 	if err != nil {
 		t.Fatalf("Failed to get festival names: %v", err)
@@ -306,7 +265,7 @@ func TestFestivalTypes(t *testing.T) {
 	}
 
 	for _, date := range dates {
-		festivals, err := fc.GetFestivalsForDate(ctx, date, 11)
+		festivals, err := fc.GetFestivalsForDate(ctx, date, hyderabad, 11)
 		if err != nil {
 			t.Fatalf("Failed to get festivals: %v", err)
 		}
@@ -335,23 +294,78 @@ func BenchmarkGetFestivalsForDate(b *testing.B) {
 
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		_, err := fc.GetFestivalsForDate(ctx, date, 15)
+		_, err := fc.GetFestivalsForDate(ctx, date, hyderabad, 15)
 		if err != nil {
 			b.Fatalf("Benchmark failed: %v", err)
 		}
 	}
 }
 
-func BenchmarkGetUpcomingFestivals(b *testing.B) {
-	fc := NewFestivalCalendar()
+// Lunar-month names and Diwali placement, using the 2026 Swiss Ephemeris table from #148.
+func TestLunarFestivals2026(t *testing.T) {
+	fc := NewFestivalCalendarWithEphemeris(newTestEphemerisManager())
+	tc := NewTithiCalculator(newTestEphemerisManager())
 	ctx := context.Background()
-	startDate := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_, err := fc.GetUpcomingFestivals(ctx, startDate, 30)
-		if err != nil {
-			b.Fatalf("Benchmark failed: %v", err)
-		}
+	cases := []struct {
+		name    string
+		day     string // civil day, sunrise tithi is looked up
+		want    string
+		notWant string
+	}{
+		{"Magha Purnima", "2026-02-01", "Magha Purnima", ""},
+		{"Phalguna Purnima", "2026-03-03", "Phalguna Purnima", ""},
+		{"Chaitra Purnima", "2026-04-02", "Chaitra Purnima", ""},
+		{"Vaishakha Purnima", "2026-05-01", "Vaishakha Purnima", ""},
+		{"Adhika Jyeshtha Purnima", "2026-05-31", "Adhika Jyeshtha Purnima", ""},
+		{"Jyeshtha Purnima", "2026-06-29", "Jyeshtha Purnima", ""},
+		{"Ashadha Purnima", "2026-07-29", "Ashadha Purnima", ""},
+		{"Shravana Purnima", "2026-08-28", "Shravana Purnima", ""},
+		{"Bhadrapada Purnima", "2026-09-26", "Bhadrapada Purnima", ""},
+		{"Ashwin Purnima", "2026-10-26", "Ashwin Purnima", ""},
+		{"Kartik Purnima", "2026-11-24", "Kartik Purnima", ""},
+		{"Margashirsha Purnima", "2026-12-24", "Margashirsha Purnima", ""},
+		{"Diwali on Nov 8", "2026-11-08", "Diwali", ""},
+		{"no Diwali on Oct 10", "2026-10-10", "", "Diwali"},
+		{"no Diwali on Nov 9", "2026-11-09", "", "Diwali"},
+		{"Ashwin Amavasya named for its month", "2026-11-09", "Ashwin Amavasya", "Diwali Amavasya"},
+		{"Krishna Ekadashi", "2026-12-04", "Kartik Utpanna Ekadashi", ""},
+		{"Shukla Ekadashi", "2026-11-21", "Kartik Devutthana Ekadashi", ""},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			day := hyderabadTime(t, c.day+" 00:00")
+			sun, err := CalculateSunTimesWithContext(ctx, hyderabad, day)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tithi, err := tc.GetTithiForTimeWithCalendarSystem(ctx, sun.Sunrise, "Purnimanta")
+			if err != nil {
+				t.Fatal(err)
+			}
+			festivals, err := fc.GetFestivalsForDate(ctx, day, hyderabad, tithi.Number)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var names []string
+			for _, f := range festivals {
+				names = append(names, f.Name)
+			}
+			has := func(n string) bool {
+				for _, x := range names {
+					if x == n {
+						return true
+					}
+				}
+				return false
+			}
+			if c.want != "" && !has(c.want) {
+				t.Errorf("want %q in %v (sunrise tithi %d)", c.want, names, tithi.Number)
+			}
+			if c.notWant != "" && has(c.notWant) {
+				t.Errorf("did not want %q in %v", c.notWant, names)
+			}
+		})
 	}
 }
