@@ -1,368 +1,166 @@
-import React, { useState, useEffect } from 'react';
-import { EyeOff, Settings, Maximize2, Minimize2 } from 'lucide-react';
-import SkySphere from './SkySphere';
-import { 
-  Observer, 
-  TimeConfig, 
-  RenderOptions, 
-  CelestialObject,
-  SkySphereConfig 
-} from '../../types/skyVisualization';
-import { getNakshatraInfo, calculateNakshatraFromLongitude } from '../../utils/astronomy/nakshatraCalculator';
-import { getZodiacInfo, calculateZodiacFromLongitude } from '../../utils/astronomy/zodiacCalculator';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Mesh, OrthographicCamera, WebGLRenderer, type Scene } from 'three';
+import type { SkySnapshot } from '../../services/skyViewApi';
+import { SIGNS, nakshatraName, type GrahaId } from '../../utils/jyotishaChart';
+import { SIZE, drawSky, place, radiusOf } from './drawSky';
+import { elongationOf, moonPhase, nakshatraPoints, skyObjects } from './skyScene';
 
-interface SkyVisualizationContainerProps {
+interface SkyProps {
+  snapshot: SkySnapshot;
   latitude: number;
   longitude: number;
-  date?: Date;
-  className?: string;
+  selected: GrahaId | null;
+  onSelect: (id: GrahaId) => void;
 }
 
-export const SkyVisualizationContainer: React.FC<SkyVisualizationContainerProps> = ({
-  latitude,
-  longitude,
-  date = new Date(),
-  className
-}) => {
-  const [isFullscreen, setIsFullscreen] = useState(false);
-  const [showControls, setShowControls] = useState(true);
-  const [celestialObjects, setCelestialObjects] = useState<CelestialObject[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [currentNakshatra, setCurrentNakshatra] = useState<number | undefined>();
-  const [currentRashi, setCurrentRashi] = useState<number | undefined>();
-  
-  const [timeConfig, setTimeConfig] = useState<TimeConfig>({
-    date: date,
-    speed: 1,
-    paused: false
+const NAKSHATRAS = Array.from({ length: 27 }, (_, i) => i + 1);
+
+const percent = ({ x, y }: { x: number; y: number }) => ({ left: `${x / SIZE * 100}%`, top: `${y / SIZE * 100}%` });
+
+// Geometry is new on each draw; materials are shared and stay.
+function dispose(scene: Scene) {
+  scene.traverse(object => {
+    if (object instanceof Mesh) object.geometry.dispose();
   });
+}
 
-  const [renderOptions, setRenderOptions] = useState<RenderOptions>({
-    showGrid: true,
-    showConstellations: true,
-    showNakshatras: true,
-    showPlanets: true,
-    showStars: true,
-    showLabels: false,
-    showZodiac: true,
-    showEcliptic: true,
-    showEquator: true,
-    showHorizon: true,
-    starMagnitudeLimit: 6.0,
-    labelMinZoom: 2.0
-  });
+export const SkyVisualizationContainer: React.FC<SkyProps> = ({ snapshot, latitude, longitude, selected, onSelect }) => {
+  const mount = useRef<HTMLDivElement>(null);
+  const renderer = useRef<WebGLRenderer | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
+  const [grid, setGrid] = useState(false);
+  const [bodyNames, setBodyNames] = useState(true);
+  const [numbers, setNumbers] = useState(true);
 
-  const observer: Observer = {
-    latitude,
-    longitude,
-    altitude: 0
-  };
-
-  const skyConfig: Partial<SkySphereConfig> = {
-    projection: 'stereographic',
-    coordinateSystem: 'equatorial'
-  };
-
-  // Fetch planetary positions
-  useEffect(() => {
-    const fetchPlanetaryData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-
-        // Calculate approximate Moon position based on date
-        // This is a simplified calculation - in a real implementation, 
-        // this would use precise ephemeris data from the backend
-        const daysSinceJ2000 = (timeConfig.date.getTime() - new Date('2000-01-01T12:00:00Z').getTime()) / (1000 * 60 * 60 * 24);
-        
-        // Rough approximation of lunar longitude (Moon moves ~13.2 degrees per day)
-        const moonLongitude = (218.316 + 13.176396 * daysSinceJ2000) % 360;
-        
-        // Calculate current nakshatra from moon position
-        const nakshatraNumber = calculateNakshatraFromLongitude(moonLongitude);
-        setCurrentNakshatra(nakshatraNumber);
-        
-        // Rough approximation of solar longitude (Sun moves ~1 degree per day)
-        const sunLongitude = (280.459 + 0.98564736 * daysSinceJ2000) % 360;
-        
-        // Calculate current rashi (zodiac sign) from sun position
-        const rashiNumber = calculateZodiacFromLongitude(sunLongitude);
-        setCurrentRashi(rashiNumber);
-        
-        const sampleObjects: CelestialObject[] = [
-          {
-            id: 'sun',
-            name: 'Sun',
-            type: 'sun',
-            coordinates: {
-              ecliptic: {
-                longitude: sunLongitude,
-                latitude: 0,
-                distance: 1
-              }
-            },
-            magnitude: -26.7,
-            color: '#ffee00',
-            size: 5,
-            metadata: {
-              rashi: rashiNumber,
-              rashiInfo: getZodiacInfo(sunLongitude)
-            }
-          },
-          {
-            id: 'moon',
-            name: 'Moon',
-            type: 'moon',
-            coordinates: {
-              ecliptic: {
-                longitude: moonLongitude,
-                latitude: (Math.sin(daysSinceJ2000 * 0.1) * 5), // Approximate lunar latitude variation
-                distance: 0.00257
-              }
-            },
-            magnitude: -12.6,
-            color: '#ffffff',
-            size: 4,
-            metadata: {
-              nakshatra: nakshatraNumber,
-              nakshatraInfo: getNakshatraInfo(moonLongitude)
-            }
-          },
-          // Add some bright stars
-          {
-            id: 'sirius',
-            name: 'Sirius',
-            type: 'star',
-            coordinates: {
-              ecliptic: {
-                longitude: 101.287,
-                latitude: -39.608,
-                distance: 8.6
-              }
-            },
-            magnitude: -1.46,
-            color: '#aaccff'
-          },
-          {
-            id: 'canopus',
-            name: 'Canopus',
-            type: 'star',
-            coordinates: {
-              ecliptic: {
-                longitude: 95.988,
-                latitude: -52.696,
-                distance: 310
-              }
-            },
-            magnitude: -0.74,
-            color: '#fff4e6'
-          }
-        ];
-
-        setCelestialObjects(sampleObjects);
-        setLoading(false);
-      } catch {
-        setError('Failed to load celestial data');
-        setLoading(false);
-      }
+  useLayoutEffect(() => {
+    let created: WebGLRenderer;
+    try {
+      created = new WebGLRenderer({ antialias: true });
+    } catch {
+      setUnavailable(true);
+      return;
+    }
+    created.setPixelRatio(window.devicePixelRatio);
+    created.setSize(SIZE, SIZE, false);
+    created.domElement.className = 'h-full w-full';
+    mount.current?.appendChild(created.domElement);
+    renderer.current = created;
+    return () => {
+      renderer.current = null;
+      created.domElement.remove();
+      created.dispose();
+      created.forceContextLoss();
     };
+  }, []);
 
-    fetchPlanetaryData();
-  }, [timeConfig.date]);
-
-  // Time animation
+  // Drawn only when something changes: there is no animation loop.
   useEffect(() => {
-    if (timeConfig.paused || timeConfig.speed === 0) return;
+    if (!renderer.current) return;
+    const scene = drawSky({ snapshot, observer: { latitude, longitude }, selected, grid });
+    renderer.current.render(scene, new OrthographicCamera(0, SIZE, 0, SIZE, -1, 1));
+    dispose(scene);
+  }, [snapshot, latitude, longitude, selected, grid]);
 
-    const interval = setInterval(() => {
-      setTimeConfig(prev => ({
-        ...prev,
-        date: new Date(prev.date.getTime() + 60000 * prev.speed) // Advance by speed minutes
-      }));
-    }, 1000); // Update every second
-
-    return () => clearInterval(interval);
-  }, [timeConfig.paused, timeConfig.speed]);
-
-  const toggleFullscreen = () => {
-    setIsFullscreen(!isFullscreen);
-  };
-
-  const handleRenderOptionToggle = (option: keyof RenderOptions) => {
-    setRenderOptions(prev => ({
-      ...prev,
-      [option]: !prev[option]
-    }));
-  };
-
-  const handleTimeSpeedChange = (speed: number) => {
-    setTimeConfig(prev => ({ ...prev, speed }));
-  };
-
-  const handlePauseToggle = () => {
-    setTimeConfig(prev => ({ ...prev, paused: !prev.paused }));
-  };
-
-  const containerClass = isFullscreen 
-    ? 'fixed inset-0 z-50 bg-black' 
-    : `relative ${className || ''}`;
-
-  if (loading) {
+  if (unavailable) {
     return (
-      <div className={`${containerClass} flex items-center justify-center bg-gray-900`}>
-        <div className="text-white">Loading sky visualization...</div>
-      </div>
+      <section aria-label="Sky" className="rounded-lg border border-orange-200 bg-orange-50 p-3 text-sm text-gray-800">
+        The sky picture needs WebGL, which this browser or device does not offer. The box chart still works.
+      </section>
     );
   }
 
-  if (error) {
-    return (
-      <div className={`${containerClass} flex items-center justify-center bg-gray-900`}>
-        <div className="text-red-500">{error}</div>
-      </div>
-    );
-  }
+  const bodies = skyObjects(snapshot);
+  const below = bodies.filter(body => !body.is_visible);
+  const elongation = elongationOf(snapshot);
+  const phase = elongation === undefined ? undefined : moonPhase(elongation);
+  const moonNakshatra = bodies.find(body => body.id === 'moon')?.nakshatra;
 
   return (
-    <div className={containerClass}>
-      <SkySphere
-        config={skyConfig}
-        celestialObjects={celestialObjects}
-        observer={observer}
-        timeConfig={timeConfig}
-        renderOptions={renderOptions}
-        currentNakshatra={currentNakshatra}
-        currentRashi={currentRashi}
-        className="w-full h-full"
-      />
-
-      {/* Control Panel */}
-      {showControls && (
-        <div className="absolute top-4 left-4 bg-gray-800 bg-opacity-90 rounded-lg p-4 text-white max-w-xs">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-lg font-semibold">Sky View Controls</h3>
-            <button
-              onClick={() => setShowControls(false)}
-              className="text-gray-400 hover:text-white"
-            >
-              <EyeOff size={20} />
-            </button>
-          </div>
-
-          {/* Time Controls */}
-          <div className="mb-4">
-            <h4 className="text-sm font-medium mb-2">Time Controls</h4>
-            <div className="flex items-center gap-2 mb-2">
+    <section aria-label="Sky" className="min-w-0 space-y-2">
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-slate-900">
+        <div ref={mount} className="absolute inset-0" />
+        <div aria-hidden="true" className="absolute inset-0 text-[10px] leading-3 text-white">
+          {(['N', 'E', 'S', 'W'] as const).map((point, i) => (
+            <span key={point} className="absolute top-1/2 pl-0.5 text-green-300" style={{ left: `${i * 25}%` }}>{point}</span>
+          ))}
+          {NAKSHATRAS.map(n => {
+            const current = n === moonNakshatra;
+            if (!numbers && !current) return null;
+            const middle = nakshatraPoints(n, snapshot, { latitude, longitude }, 2)[1];
+            return (
+              <span
+                key={n}
+                className={`absolute -translate-x-1/2 whitespace-nowrap ${current ? 'z-10 rounded bg-orange-600 px-1 font-bold' : 'text-slate-300'}`}
+                style={percent(place(middle))}
+              >
+                {current ? `${n} ${nakshatraName(n)}` : n}
+              </span>
+            );
+          })}
+          {bodies.map(body => {
+            const at = place(body.horizontal_coords);
+            const size = `${(radiusOf(body.id) + 6) * 2 / SIZE * 100}%`;
+            return (
               <button
-                onClick={handlePauseToggle}
-                className={`px-3 py-1 rounded ${
-                  timeConfig.paused ? 'bg-blue-600' : 'bg-gray-600'
-                } hover:bg-opacity-80`}
+                key={body.id}
+                type="button"
+                tabIndex={-1}
+                data-body={body.id}
+                onClick={() => onSelect(body.id)}
+                className={`absolute aspect-square -translate-x-1/2 -translate-y-1/2 ${body.is_visible ? '' : 'opacity-50'}`}
+                style={{ ...percent(at), width: size }}
               >
-                {timeConfig.paused ? 'Play' : 'Pause'}
+                {bodyNames && <span className="absolute left-1/2 top-full -translate-x-1/2 font-semibold">{body.short}</span>}
               </button>
-              <select
-                value={timeConfig.speed}
-                onChange={(e) => handleTimeSpeedChange(Number(e.target.value))}
-                className="bg-gray-700 rounded px-2 py-1"
-              >
-                <option value={0}>Stopped</option>
-                <option value={1}>Real-time</option>
-                <option value={60}>1 hour/sec</option>
-                <option value={1440}>1 day/sec</option>
-                <option value={10080}>1 week/sec</option>
-              </select>
-            </div>
-            <div className="text-xs text-gray-400">
-              {timeConfig.date.toLocaleString()}
-            </div>
-          </div>
-
-          {/* Display Options */}
-          <div className="space-y-2">
-            <h4 className="text-sm font-medium mb-2">Display Options</h4>
-            {Object.entries({
-              showGrid: 'Coordinate Grid',
-              showNakshatras: 'Nakshatras',
-              showPlanets: 'Planets',
-              showStars: 'Stars',
-              showEcliptic: 'Ecliptic',
-              showEquator: 'Celestial Equator',
-              showHorizon: 'Horizon'
-            }).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  checked={renderOptions[key as keyof RenderOptions] as boolean}
-                  onChange={() => handleRenderOptionToggle(key as keyof RenderOptions)}
-                  className="rounded"
-                />
-                {label}
-              </label>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Toggle Controls Button */}
-      {!showControls && (
-        <button
-          onClick={() => setShowControls(true)}
-          className="absolute top-4 left-4 bg-gray-800 bg-opacity-90 rounded-lg p-2 text-white hover:bg-opacity-100"
-        >
-          <Settings size={20} />
-        </button>
-      )}
-
-      {/* Fullscreen Toggle */}
-      <button
-        onClick={toggleFullscreen}
-        className="absolute top-4 right-4 bg-gray-800 bg-opacity-90 rounded-lg p-2 text-white hover:bg-opacity-100"
-      >
-        {isFullscreen ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
-      </button>
-
-      {/* Info Panel */}
-      <div className="absolute bottom-4 left-4 bg-gray-800 bg-opacity-90 rounded-lg p-3 text-white text-sm max-w-xs">
-        <div>Location: {latitude.toFixed(2)}°, {longitude.toFixed(2)}°</div>
-        
-        {currentRashi && (
-          <div className="mt-2 border-t border-gray-600 pt-2">
-            <div className="font-medium">Current Rashi: {getZodiacInfo(
-              celestialObjects.find(obj => obj.id === 'sun')?.coordinates.ecliptic?.longitude || 0
-            ).sanskritName}</div>
-            <div className="text-xs text-gray-400">
-              {getZodiacInfo(
-                celestialObjects.find(obj => obj.id === 'sun')?.coordinates.ecliptic?.longitude || 0
-              ).symbol} {getZodiacInfo(
-                celestialObjects.find(obj => obj.id === 'sun')?.coordinates.ecliptic?.longitude || 0
-              ).westernName} - {getZodiacInfo(
-                celestialObjects.find(obj => obj.id === 'sun')?.coordinates.ecliptic?.longitude || 0
-              ).element}
-            </div>
-          </div>
-        )}
-        
-        {currentNakshatra && (
-          <div className="mt-2 border-t border-gray-600 pt-2">
-            <div className="font-medium">Current Nakshatra: {getNakshatraInfo(
-              celestialObjects.find(obj => obj.id === 'moon')?.coordinates.ecliptic?.longitude || 0
-            ).name}</div>
-            <div className="text-xs text-gray-400">#{currentNakshatra} - {
-              getNakshatraInfo(
-                celestialObjects.find(obj => obj.id === 'moon')?.coordinates.ecliptic?.longitude || 0
-              ).deity
-            }</div>
-          </div>
-        )}
-        
-        <div className="text-xs text-gray-400 mt-2">
-          Drag to rotate - Scroll to zoom
+            );
+          })}
         </div>
       </div>
-    </div>
+
+      {phase && <p className="text-center text-sm">Moon: {phase.name}, {Math.round(phase.illumination * 100)}% lit.</p>}
+      <p className="text-center text-xs text-gray-600">
+        {below.length
+          ? `Below the horizon now (shown dim): ${below.map(body => body.name).join(', ')}.`
+          : 'All seven are above the horizon now.'}
+      </p>
+
+      <ul aria-label="Bodies in the sky" className="space-y-1 text-sm">
+        {bodies.map(body => (
+          <li key={body.id}>
+            <button
+              type="button"
+              aria-pressed={selected === body.id}
+              onClick={() => onSelect(body.id)}
+              className={`w-full rounded px-2 py-1 text-left ${selected === body.id ? 'bg-orange-500 text-white' : 'bg-orange-50'}`}
+            >
+              {body.name}: {SIGNS[body.sign - 1]} · {nakshatraName(body.nakshatra)}
+              {!body.is_visible && ' · below the horizon'}
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <ol aria-label="Nakshatra names" className="grid grid-cols-3 gap-x-2 text-[11px] text-gray-600">
+        {NAKSHATRAS.map(n => (
+          <li key={n} aria-current={n === moonNakshatra || undefined} className={n === moonNakshatra ? 'font-bold text-orange-700' : ''}>
+            {n}. {nakshatraName(n)}
+          </li>
+        ))}
+      </ol>
+
+      <details className="text-sm">
+        <summary className="cursor-pointer">Sky settings</summary>
+        {([
+          ['Coordinate grid', grid, setGrid],
+          ['Planet names on the picture', bodyNames, setBodyNames],
+          ['Nakshatra numbers on the picture', numbers, setNumbers],
+        ] as const).map(([label, checked, set]) => (
+          <label key={label} className="flex items-center gap-2 py-1">
+            <input type="checkbox" checked={checked} onChange={() => set(!checked)} />
+            {label}
+          </label>
+        ))}
+      </details>
+    </section>
   );
 };
-
-export default SkyVisualizationContainer;

@@ -139,10 +139,20 @@ export interface SiderealPosition {
   retrograde: boolean;
 }
 
-/** One moment of a sky view series: the sidereal part of the response. */
+export interface SkyBody extends SiderealPosition {
+  id: string;
+  /** Tropical degrees. */
+  ecliptic_coords: { longitude: number; latitude: number };
+  /** Degrees; azimuth runs from north through east. */
+  horizontal_coords: { azimuth: number; altitude: number };
+  is_visible: boolean;
+}
+
+/** One moment of a sky view series: the parts of the response the Planets page reads. */
 export interface SkySnapshot {
   timestamp: string;
-  bodies: (SiderealPosition & { id: string })[];
+  ayanamsa: { name: string; degrees: number };
+  bodies: SkyBody[];
   nodes: { rahu: SiderealPosition; ketu: SiderealPosition };
   lagna?: { sidereal_longitude: number; sign: number };
   lagna_unavailable_reason?: string;

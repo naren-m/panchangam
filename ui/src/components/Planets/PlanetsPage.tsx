@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { NorthIndianChart, SouthIndianChart } from './BoxCharts';
+import { SkyVisualizationContainer } from '../SkyVisualization/SkyVisualizationContainer';
 import { useDaySky, type DaySky } from '../../hooks/useDaySky';
 import { useSelectedTime } from '../../hooks/useSelectedTime';
 import {
@@ -123,7 +124,8 @@ const DayChart: React.FC<{ day: DaySky; date: string; settings: Settings }> = ({
   const chosen = grahas.find(g => g.id === selected);
 
   return (
-    <div className="space-y-3">
+    <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+    <div className="min-w-0 space-y-3">
       {sun && moon && (
         <dl className="grid grid-cols-2 gap-2 text-center">
           <div>
@@ -192,6 +194,14 @@ const DayChart: React.FC<{ day: DaySky; date: string; settings: Settings }> = ({
 
       {chosen ? <Details graha={chosen} /> : <p className="text-center text-sm text-gray-600">Tap a planet to learn where it is.</p>}
     </div>
+      <SkyVisualizationContainer
+        snapshot={snapshot}
+        latitude={settings.location.latitude}
+        longitude={settings.location.longitude}
+        selected={selected}
+        onSelect={setSelected}
+      />
+    </div>
   );
 };
 
@@ -201,7 +211,7 @@ export const PlanetsPage: React.FC<{ settings: Settings }> = ({ settings }) => {
   const { data, error, retry } = useDaySky(day, settings);
 
   return (
-    <section className="mx-auto max-w-md space-y-3 rounded-lg bg-white p-2 shadow-lg sm:p-4">
+    <section className="mx-auto max-w-md space-y-3 rounded-lg lg:max-w-4xl bg-white p-2 shadow-lg sm:p-4">
       <h2 className="text-center text-xl font-bold text-orange-800">Planets</h2>
       <p className="text-center text-sm text-gray-600">Where the planets are, for {settings.location.name}.</p>
       <label className="flex items-center justify-center gap-2 text-sm">

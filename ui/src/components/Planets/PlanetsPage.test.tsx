@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Mesh, MeshBasicMaterial } from 'three';
 import App from '../../App';
+import { DIM_OPACITY, SIZE, place } from '../SkyVisualization/drawSky';
+import { skyObjects } from '../SkyVisualization/skyScene';
+import { HYDERABAD_DAY } from '../SkyVisualization/skyViewHyderabad.fixture';
+import { GRAHAS, SIGNS, nakshatraName } from '../../utils/jyotishaChart';
 import { CHART_STYLE_KEY, PlanetsPage } from './PlanetsPage';
 import { SelectedTimeProvider } from '../../hooks/useSelectedTime';
 import { panchangamApiClient } from '../../services/api/panchangamApiClient';
@@ -21,6 +26,26 @@ const day = {
   ],
 } as PanchangamData;
 
+const webgl = vi.hoisted(() => ({ fake: false, scenes: [] as import('three').Scene[] }));
+// jsdom has no WebGL. With `fake` off, the real renderer meets the missing context and throws.
+vi.mock('three', async importOriginal => {
+  const actual = await importOriginal<typeof import('three')>();
+  return {
+    ...actual,
+    WebGLRenderer: class {
+      domElement = document.createElement('canvas');
+      constructor() {
+        if (!webgl.fake) return new actual.WebGLRenderer() as unknown as this;
+      }
+      render(scene: import('three').Scene) { webgl.scenes.push(scene); }
+      setPixelRatio() {}
+      setSize() {}
+      dispose() {}
+      forceContextLoss() {}
+    },
+  };
+});
+
 const position = (sign: number, longitude = (sign - 1) * 30 + 5) =>
   ({ sidereal_longitude: longitude, sign, nakshatra: 1, pada: 1, retrograde: false });
 
@@ -34,11 +59,15 @@ function seriesFor(url: string, lagna: boolean) {
       ...['sun', 'mercury', 'venus', 'mars', 'jupiter'].map(id => ({ id, ...position(5) })),
       { id: 'saturn', ...position(12), retrograde: true },
       { id: 'moon', ...(i < 3 ? position(1, 29.9) : { ...position(2, 30.1), nakshatra: 3 }) },
-    ],
+    ].map(body => ({ ...body, ...inSky })),
+    ayanamsa: { name: 'Lahiri', degrees: 24.2 },
     nodes: { rahu: position(11), ketu: position(5) },
     ...(lagna ? { lagna: { sidereal_longitude: 215, sign: 8 } } : { lagna_unavailable_reason: 'Too far north.' }),
   }));
 }
+
+// The sky needs where each body stands; the chart tests do not care, so all share one place.
+const inSky = { ecliptic_coords: { longitude: 0, latitude: 0 }, horizontal_coords: { azimuth: 90, altitude: 10 }, is_visible: true };
 
 const fetchMock = vi.fn();
 const originalMatchMedia = window.matchMedia;
@@ -49,6 +78,9 @@ let lagna = true;
 
 beforeEach(() => {
   lagna = true;
+  webgl.fake = false;
+  webgl.scenes.length = 0;
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   reducedMotion(false);
   localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -73,6 +105,7 @@ const open = async () => {
   return { ...view, slider };
 };
 const box = (name: string | RegExp) => within(screen.getByRole('group', { name }));
+const signBox = (sign: string) => box(new RegExp(`^${sign}(, lagna)?$`));
 
 describe('PlanetsPage', () => {
   // The key arrives in the same tick the slider appears, before React has run its deferred effects.
@@ -187,9 +220,109 @@ describe('PlanetsPage', () => {
     expect(await screen.findByText(/Too far north/)).toHaveTextContent('North Indian chart cannot be drawn');
   });
 
-  it('opens from the app view switcher', async () => {
-    render(<App />);
+  it('says so when WebGL is missing, and the chart still works', async () => {
+    const { slider } = await open();
+    const sky = within(screen.getByRole('region', { name: 'Sky' }));
+    expect(screen.getByRole('region', { name: 'Sky' })).toHaveTextContent(/needs WebGL.*box chart still works/);
+    expect(sky.queryByRole('button')).not.toBeInTheDocument();
+    fireEvent.keyDown(slider, { key: 'End' });
+    fireEvent.click(box('Taurus').getByRole('button', { name: /Moon/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('Taurus');
+  });
+
+  const openSky = async () => {
+    webgl.fake = true;
+    fetchMock.mockImplementation(async () => ({ ok: true, json: async () => ({ snapshots: HYDERABAD_DAY }) }));
+    const view = await open();
+    return { ...view, sky: within(screen.getByRole('region', { name: 'Sky' })) };
+  };
+  const skyRow = (name: string) =>
+    within(screen.getByRole('list', { name: 'Bodies in the sky' })).getByRole('button', { name: new RegExp(`^${name}`) });
+  const lastScene = () => webgl.scenes[webgl.scenes.length - 1];
+
+  it('shows the same sign and nakshatra in the sky and the chart at every slider position', async () => {
+    const { slider } = await openSky();
+    expect(Number(slider.max)).toBe(HYDERABAD_DAY.length - 1);
+    for (let i = 0; i < HYDERABAD_DAY.length; i++) {
+      fireEvent.change(slider, { target: { value: String(i) } });
+      for (const { id, name } of GRAHAS.filter(g => g.id !== 'rahu' && g.id !== 'ketu')) {
+        const body = HYDERABAD_DAY[i].bodies.find(b => b.id === id)!;
+        const [sign, nakshatra] = [SIGNS[body.sign - 1], nakshatraName(body.nakshatra)];
+        expect(skyRow(name.split(' ')[0])).toHaveTextContent(`: ${sign} · ${nakshatra}`);
+        fireEvent.click(signBox(sign).getByRole('button', { name }));
+        expect(screen.getByRole('status')).toHaveTextContent(`Sign: ${sign},`);
+        expect(screen.getByRole('status')).toHaveTextContent(`(star group): ${nakshatra}.`);
+      }
+    }
+  });
+
+  it('selects a body in the chart and the sky together', async () => {
+    const { container } = await openSky();
+    const chartButton = (name: RegExp) => signBox('Leo').getByRole('button', { name });
+    const marker = (id: string) => container.querySelector<HTMLElement>(`[data-body="${id}"]`)!;
+    const ring = () => lastScene().getObjectByName('selected')?.position;
+
+    fireEvent.click(chartButton(/Sun/));
+    expect(skyRow('Sun')).toHaveAttribute('aria-pressed', 'true');
+    expect(ring()).toEqual(lastScene().getObjectByName('sun')!.position);
+
+    fireEvent.click(skyRow('Moon'));
+    expect(chartButton(/Sun/)).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Moon (Chandra)' })).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(marker('sun'));
+    expect(chartButton(/Sun/)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('status')).toHaveTextContent('Sun (Surya)');
+  });
+
+  it('draws the sky at the API positions, with the Sun on the horizon at sunrise', async () => {
+    const { slider, sky } = await openSky();
+    const [first] = HYDERABAD_DAY;
+    for (const body of skyObjects(first)) {
+      const { x, y } = lastScene().getObjectByName(body.id)!.position;
+      expect({ x, y }).toEqual(place(body.horizontal_coords));
+    }
+    // 180° of altitude fill the picture, so 1° is SIZE / 180 and the horizon is half way down.
+    expect(Math.abs(lastScene().getObjectByName('sun')!.position.y - SIZE / 2)).toBeLessThan(SIZE / 180);
+    const horizon = lastScene().getObjectByName('horizon') as Mesh;
+    horizon.geometry.computeBoundingBox();
+    const { min, max } = horizon.geometry.boundingBox!;
+    expect([horizon.position.x + min.x, horizon.position.x + max.x, horizon.position.y]).toEqual([0, SIZE, SIZE / 2]);
+    const material = (name: string) => (lastScene().getObjectByName(name) as Mesh).material as MeshBasicMaterial;
+    expect([material('sun').opacity, material('jupiter').opacity]).toEqual([DIM_OPACITY, 1]);
+    expect(sky.getByText(/Below the horizon now \(shown dim\): Sun/)).toBeInTheDocument();
+    expect(sky.getByText('Moon: Full Moon, 100% lit.')).toBeInTheDocument();
+    expect(lastScene().getObjectByName('moon-lit')).toBeDefined();
+    expect(sky.getByText('24 Shatabhisha')).toBeInTheDocument();
+    for (let n = 1; n <= 27; n++) expect(lastScene().getObjectByName(`nakshatra-${n}`)).toBeDefined();
+    const names = within(sky.getByRole('list', { name: 'Nakshatra names' })).getAllByRole('listitem');
+    expect(names).toHaveLength(27);
+    expect(names.filter(item => item.getAttribute('aria-current'))).toEqual([names[23]]);
+
+    // The settings are closed at first and change the picture only.
+    expect(sky.getByText('Sky settings').closest('details')).not.toHaveAttribute('open');
+    expect(lastScene().getObjectByName('grid')).toBeUndefined();
+    fireEvent.click(sky.getByLabelText('Coordinate grid'));
+    expect(lastScene().getObjectByName('grid')).toBeDefined();
+    fireEvent.click(sky.getByLabelText('Planet names on the picture'));
+    fireEvent.click(sky.getByLabelText('Nakshatra numbers on the picture'));
+    expect(sky.queryByText('Su')).not.toBeInTheDocument();
+    expect(sky.queryByText('1', { selector: 'span' })).not.toBeInTheDocument();
+
+    // Dragging redraws from the same data: one request.
+    fireEvent.change(slider, { target: { value: '3' } });
+    expect(lastScene().getObjectByName('sun')!.position.y).toBeLessThan(SIZE / 4);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens from the app view switcher and from the header Sky View button', async () => {
+    const first = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Switch to Planets view' }));
+    expect(await screen.findByRole('slider')).toBeInTheDocument();
+
+    first.unmount();
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Sky View/ }));
     expect(await screen.findByRole('slider')).toBeInTheDocument();
   });
 });
