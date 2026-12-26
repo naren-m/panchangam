@@ -64,6 +64,7 @@ func (g *GatewayServer) Start(ctx context.Context) error {
 	mux.HandleFunc("/api/v1/panchangam", g.handlePanchangam(client))
 	mux.HandleFunc("/api/v1/tithi/current", g.handleCurrentTithi(client))
 	mux.HandleFunc("/api/v1/sky-view", g.handleSkyView())
+	mux.HandleFunc(indianBirthdayPath, g.handleIndianBirthday())
 
 	if g.cache != nil {
 		mux.HandleFunc("/api/v1/cache/health", g.handleCacheHealth())
