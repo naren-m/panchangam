@@ -17,6 +17,7 @@ func TestHandleSkyView_InvalidParameters(t *testing.T) {
 	tests := []struct {
 		name           string
 		target         string
+		expectedCode   string
 		expectedMsg    string
 		expectedParam  string
 		expectedValue  string
@@ -46,6 +47,15 @@ func TestHandleSkyView_InvalidParameters(t *testing.T) {
 			expectedValue:  "bad",
 			expectedStatus: http.StatusBadRequest,
 		},
+		{
+			name:           "time without date",
+			target:         "/api/v1/sky-view?lat=12.9716&lng=77.5946&time=12:00:00",
+			expectedCode:   "INVALID_DATETIME",
+			expectedMsg:    "Invalid date/time format. Expected: date=YYYY-MM-DD&time=HH:MM:SS",
+			expectedParam:  "time",
+			expectedValue:  "12:00:00",
+			expectedStatus: http.StatusBadRequest,
+		},
 	}
 
 	for _, tt := range tests {
@@ -62,8 +72,17 @@ func TestHandleSkyView_InvalidParameters(t *testing.T) {
 
 			var errResp APIError
 			require.NoError(t, json.Unmarshal(w.Body.Bytes(), &errResp))
-			assert.Equal(t, "INVALID_PARAMETER", errResp.Error.Code)
+			wantCode := tt.expectedCode
+			if wantCode == "" {
+				wantCode = "INVALID_PARAMETER"
+			}
+			assert.Equal(t, wantCode, errResp.Error.Code)
 			assert.Equal(t, tt.expectedMsg, errResp.Error.Message)
+			if tt.expectedCode != "" {
+				// INVALID_DATETIME details are keyed by the parameter name itself.
+				assert.Equal(t, tt.expectedValue, errResp.Error.Details[tt.expectedParam])
+				return
+			}
 			assert.Equal(t, tt.expectedParam, errResp.Error.Details["parameter"])
 			assert.Equal(t, tt.expectedValue, errResp.Error.Details["value"])
 		})
@@ -121,6 +140,10 @@ func TestParseSkyViewObservationTimeRejectsInvalidInput(t *testing.T) {
 			name:      "invalid date time",
 			date:      "2024-06-21",
 			timeValue: "bad",
+		},
+		{
+			name:      "time without date",
+			timeValue: "12:00:00",
 		},
 	}
 
