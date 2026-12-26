@@ -72,7 +72,7 @@ func (s *PanchangamServer) fetchPanchangamData(ctx context.Context, req *ppb.Get
 		"sunrise", sunTimes.Sunrise.Format("15:04:05"),
 		"sunset", sunTimes.Sunset.Format("15:04:05"))
 
-	optionalData := calculateOptionalPanchangamData(ctx, s.ephemerisManager, requestTime.date, location, elements.tithi.Number)
+	optionalData := calculateOptionalPanchangamData(ctx, s.ephemerisManager, requestTime.date, sunTimes.Sunrise, nextSunTimes.Sunrise, location, elements.tithi.Number)
 	data := buildPanchangamData(ctx, requestTime, sunTimes, elements, optionalData, limbIntervals, muhurtas)
 
 	logger.InfoContext(ctx, "Panchangam data fetched successfully",

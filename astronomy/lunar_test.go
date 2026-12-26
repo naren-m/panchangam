@@ -2,9 +2,14 @@ package astronomy
 
 import (
 	"context"
+	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/naren-m/panchangam/astronomy/ephemeris"
+	"github.com/stretchr/testify/mock"
 )
 
 func TestCalculateLunarTimes(t *testing.T) {
@@ -76,73 +81,109 @@ func TestCalculateLunarTimesWithContext(t *testing.T) {
 	t.Logf("NYC Is Visible: %t", lunarTimes.IsVisible)
 }
 
+// Reference: PyEphem (issue #176). Dates are local panchangam days in 2026.
 func TestCalculateLunarPhase(t *testing.T) {
-	// Test known full moon date: January 25, 2024 (approximately)
-	date := time.Date(2024, 1, 25, 12, 0, 0, 0, time.UTC)
+	hyd := Location{Latitude: 17.385, Longitude: 78.4867}
+	milpitas := Location{Latitude: 37.4323, Longitude: -121.8996}
 
-	phase, err := CalculateLunarPhase(date)
-	if err != nil {
-		t.Fatalf("Failed to calculate lunar phase: %v", err)
+	type day struct {
+		name         string
+		illumination float64
+	}
+	cases := []struct {
+		place     string
+		loc       Location
+		zone      string
+		full, new string
+		days      map[string]day
+	}{
+		{"Hyderabad", hyd, "Asia/Kolkata",
+			"01-03 02-01 03-03 04-02 05-01 05-31 06-29 07-29 08-28 09-26 10-26 11-24 12-24",
+			"01-18 02-17 03-19 04-17 05-16 06-15 07-14 08-12 09-11 10-10 11-09 12-08",
+			map[string]day{
+				"07-01": {"Waning Gibbous", 99.0},
+				"12-24": {"Full Moon", 99.9},
+				"12-26": {"Waning Gibbous", 94.1},
+			}},
+		{"Milpitas", milpitas, "America/Los_Angeles",
+			"01-02 02-01 03-02 04-01 05-01 05-30 06-29 07-29 08-27 09-26 10-25 11-23 12-23",
+			"01-18 02-16 03-18 04-16 05-16 06-14 07-13 08-12 09-10 10-10 11-08 12-08",
+			nil},
 	}
 
-	if phase == nil {
-		t.Fatal("Lunar phase should not be nil")
+	ctx := context.Background()
+	m := newTestEphemerisManager()
+	// The name that must follow each named day, so that no moment is skipped or named twice.
+	following := map[string]string{"New Moon": "First Quarter", "First Quarter": "Full Moon", "Full Moon": "Last Quarter", "Last Quarter": "New Moon"}
+
+	for _, c := range cases {
+		t.Run(c.place, func(t *testing.T) {
+			zone, err := time.LoadLocation(c.zone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			named := map[string][]string{}
+			last := ""
+			for d := time.Date(2026, 1, 1, 0, 0, 0, 0, zone); d.Year() == 2026; d = d.AddDate(0, 0, 1) {
+				sun, err := CalculateSunTimesWithContext(ctx, c.loc, d)
+				if err != nil {
+					t.Fatal(err)
+				}
+				next, err := CalculateSunTimesWithContext(ctx, c.loc, d.AddDate(0, 0, 1))
+				if err != nil {
+					t.Fatal(err)
+				}
+				phase, err := CalculateLunarPhaseWithContext(ctx, m, sun.Sunrise, next.Sunrise)
+				if err != nil {
+					t.Fatal(err)
+				}
+				key := d.Format("01-02")
+				if _, moment := following[phase.Name]; moment {
+					if last != "" && phase.Name != following[last] {
+						t.Errorf("%s is %s, but the moment after %s is %s", key, phase.Name, last, following[last])
+					}
+					last = phase.Name
+					named[phase.Name] = append(named[phase.Name], key)
+					// On a named day the next phase is that day's moment.
+					if phase.NextPhase.Before(sun.Sunrise) || !phase.NextPhase.Before(next.Sunrise) {
+						t.Errorf("%s %s: next phase %s is outside the day", key, phase.Name, phase.NextPhase)
+					}
+				}
+				if !phase.NextPhase.After(sun.Sunrise) || phase.NextPhase.Sub(sun.Sunrise) > 9*24*time.Hour {
+					t.Errorf("%s: next phase %s is not within the coming quarter", key, phase.NextPhase)
+				}
+				if want, ok := c.days[key]; ok {
+					if phase.Name != want.name {
+						t.Errorf("%s: name %q, want %q", key, phase.Name, want.name)
+					}
+					if math.Abs(phase.Illumination-want.illumination) > 0.5 {
+						t.Errorf("%s: illumination %.1f, want %.1f", key, phase.Illumination, want.illumination)
+					}
+				}
+			}
+			for name, want := range map[string]string{"Full Moon": c.full, "New Moon": c.new} {
+				if got := strings.Join(named[name], " "); got != want {
+					t.Errorf("%s days:\n got %s\nwant %s", name, got, want)
+				}
+			}
+		})
 	}
 
-	// Phase should be between 0 and 1
-	if phase.Phase < 0 || phase.Phase > 1 {
-		t.Errorf("Phase %f should be between 0 and 1", phase.Phase)
-	}
+	t.Run("no positions, no phase", func(t *testing.T) {
+		provider := &MockEphemerisProvider{}
+		provider.On("GetPlanetaryPositions", mock.Anything, mock.Anything).
+			Return((*ephemeris.PlanetaryPositions)(nil), errors.New("ephemeris down"))
+		provider.On("IsAvailable", mock.Anything).Return(true)
+		provider.On("GetProviderName").Return("mock")
+		provider.On("GetVersion").Return("test")
+		broken := ephemeris.NewManager(provider, nil, ephemeris.NewMemoryCache(10, time.Hour))
+		sunrise := time.Date(2026, 12, 24, 1, 0, 0, 0, time.UTC)
 
-	// Illumination should be between 0 and 100
-	if phase.Illumination < 0 || phase.Illumination > 100 {
-		t.Errorf("Illumination %f should be between 0 and 100", phase.Illumination)
-	}
-
-	// Age should be reasonable (0-30 days)
-	if phase.Age < 0 || phase.Age > 30 {
-		t.Errorf("Age %f should be between 0 and 30 days", phase.Age)
-	}
-
-	// Name should not be empty
-	if phase.Name == "" {
-		t.Error("Phase name should not be empty")
-	}
-
-	// For a date near full moon, illumination should be high
-	if phase.Illumination < 70 {
-		t.Logf("Warning: Expected high illumination near full moon, got %f%%", phase.Illumination)
-	}
-
-	t.Logf("Phase: %f", phase.Phase)
-	t.Logf("Illumination: %f%%", phase.Illumination)
-	t.Logf("Name: %s", phase.Name)
-	t.Logf("Age: %f days", phase.Age)
-	t.Logf("Next Phase: %s", phase.NextPhase.Format("2006-01-02 15:04:05"))
-}
-
-func TestCalculateLunarPhaseNewMoon(t *testing.T) {
-	// Test known new moon date: January 11, 2024 (approximately)
-	date := time.Date(2024, 1, 11, 12, 0, 0, 0, time.UTC)
-
-	phase, err := CalculateLunarPhase(date)
-	if err != nil {
-		t.Fatalf("Failed to calculate lunar phase: %v", err)
-	}
-
-	// For a date near new moon, phase should be close to 0
-	if phase.Phase > 0.15 && phase.Phase < 0.85 {
-		t.Logf("Warning: Expected phase near 0 for new moon, got %f", phase.Phase)
-	}
-
-	// For new moon, illumination should be low
-	if phase.Illumination > 30 {
-		t.Logf("Warning: Expected low illumination for new moon, got %f%%", phase.Illumination)
-	}
-
-	t.Logf("New Moon Phase: %f", phase.Phase)
-	t.Logf("New Moon Illumination: %f%%", phase.Illumination)
-	t.Logf("New Moon Name: %s", phase.Name)
+		phase, err := CalculateLunarPhaseWithContext(ctx, broken, sunrise, sunrise.Add(24*time.Hour))
+		if err == nil || phase != nil {
+			t.Errorf("got phase %v and error %v, want no phase and an error", phase, err)
+		}
+	})
 }
 
 func TestGetMoonriseTime(t *testing.T) {
@@ -232,23 +273,6 @@ func TestLunarTimesMultipleLocations(t *testing.T) {
 	}
 }
 
-func TestJulianDayToTime(t *testing.T) {
-	// Test known Julian Day: JD 2451545.0 = January 1, 2000, 12:00:00 UTC
-	jd := 2451545.0
-	expectedTime := time.Date(2000, 1, 1, 12, 0, 0, 0, time.UTC)
-
-	result := julianDayToTime(jd, time.UTC)
-
-	// Allow for small differences due to floating point precision
-	diff := math.Abs(result.Sub(expectedTime).Seconds())
-	if diff > 60 { // Within 1 minute
-		t.Errorf("Julian day conversion failed. Expected %v, got %v (difference: %f seconds)",
-			expectedTime, result, diff)
-	}
-
-	t.Logf("JD %f converts to %s", jd, result.Format("2006-01-02 15:04:05"))
-}
-
 func TestPolarRegions(t *testing.T) {
 	// Test polar region where moon behavior might be different
 	polarLoc := Location{
@@ -283,18 +307,6 @@ func BenchmarkCalculateLunarTimes(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		_, err := CalculateLunarTimes(loc, date)
-		if err != nil {
-			b.Fatalf("Benchmark failed: %v", err)
-		}
-	}
-}
-
-func BenchmarkCalculateLunarPhase(b *testing.B) {
-	date := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
-
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		_, err := CalculateLunarPhase(date)
 		if err != nil {
 			b.Fatalf("Benchmark failed: %v", err)
 		}

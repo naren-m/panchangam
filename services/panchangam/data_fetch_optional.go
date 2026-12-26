@@ -15,14 +15,14 @@ type optionalPanchangamData struct {
 	festivals          []string
 }
 
-func calculateOptionalPanchangamData(ctx context.Context, manager *ephemeris.Manager, date time.Time, location astronomy.Location, tithiNumber int) optionalPanchangamData {
+func calculateOptionalPanchangamData(ctx context.Context, manager *ephemeris.Manager, date, sunrise, nextSunrise time.Time, location astronomy.Location, tithiNumber int) optionalPanchangamData {
 	logger.DebugContext(ctx, "Calculating lunar times")
 	lunarTimes, err := astronomy.CalculateLunarTimesWithContext(ctx, location, date)
 	if err != nil {
 		logger.WarnContext(ctx, "Failed to calculate lunar times", "error", err)
 	}
 
-	lunarPhase, err := astronomy.CalculateLunarPhaseWithContext(ctx, date)
+	lunarPhase, err := astronomy.CalculateLunarPhaseWithContext(ctx, manager, sunrise, nextSunrise)
 	if err != nil {
 		logger.WarnContext(ctx, "Failed to calculate lunar phase", "error", err)
 	}
