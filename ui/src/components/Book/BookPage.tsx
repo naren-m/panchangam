@@ -52,6 +52,7 @@ export const BookPage: React.FC<{ settings: Settings }> = ({ settings }) => (
         <p className="text-sm">{verse.meaning}</p>
         <h4 className="mt-3 font-semibold">What it computes</h4>
         <p className="text-sm">{verse.computes}</p>
+        {verse.modernNote && <p className="mt-2 text-sm text-gray-600">Note: {verse.modernNote}</p>}
 
         {verse.id === MOON_VERSE.id && <NumberCodePuzzle />}
 

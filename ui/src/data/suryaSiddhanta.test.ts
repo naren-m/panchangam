@@ -24,10 +24,14 @@ const devanagari = (text: string) => text.replace(/[0-9]/g, d => '०१२३�
 
 describe('Surya Siddhanta verses', () => {
   it('has the required verses', () => {
-    expect(VERSES.map(v => v.id)).toEqual(expect.arrayContaining(['1.29', '1.30', '1.37', '2.34', '12.53']));
+    expect(VERSES.map(v => v.id)).toEqual(expect.arrayContaining([
+      '1.29', '1.30', '1.37', '2.34', '12.53',
+      '3.09', '3.10', '10.01', '10.15', '12.32', '12.38', '12.39', '12.40', '12.41', '12.54', '12.55',
+      '12.70', '12.71', '12.72', '13.03', '13.15', '14.09', '14.12', '14.14',
+    ]));
   });
 
-  it.each(VERSES.map(v => [v.id, v] as const))('%s matches the text file, is unreviewed and names its revision', (id, verse) => {
+  it.each(VERSES.map(v => [v.id, v] as const))('%s matches the text file, has a topic, is unreviewed and names its revision', (id, verse) => {
     const lines = linesOf(verse.chapterFile);
     const start = lines.findIndex((line, i) =>
       correct(line, verse) === verse.sanskrit[0] && correct(lines[i + 1] ?? '', verse) === verse.sanskrit[1]);
@@ -35,6 +39,7 @@ describe('Surya Siddhanta verses', () => {
     const found = lines.slice(start, start + 2).join('\n');
     expect(found).toContain(devanagari(id.split('.')[0]) + '.' + devanagari(id.split('.')[1]));
     for (const { from } of verse.corrections ?? []) expect(found).toContain(from);
+    expect(verse.topic?.trim()).toBeTruthy();
     expect(verse.reviewed).toBe(false);
     expect(verse.source.revision).toBe(source[verse.chapterFile as keyof typeof source].revid);
   });
