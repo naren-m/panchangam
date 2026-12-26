@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/naren-m/panchangam/astronomy/ephemeris"
 	"github.com/naren-m/panchangam/cache"
 	"github.com/naren-m/panchangam/gateway"
 	"github.com/naren-m/panchangam/log"
@@ -87,6 +88,13 @@ func main() {
 	} else {
 		gatewayServer = gateway.NewGatewayServer(*grpcEndpoint, *httpPort)
 	}
+
+	ephemerisProvider := configureEphemeris(gatewayServer)
+	defer func() {
+		if err := ephemerisProvider.Close(); err != nil {
+			logger.Error("Error closing ephemeris provider", "error", err)
+		}
+	}()
 
 	// Start gateway server in a goroutine
 	gatewayErr := make(chan error, 1)
@@ -234,4 +242,12 @@ func runGatewayHealthCheck(ctx context.Context, address string) error {
 	}
 
 	return nil
+}
+
+// configureEphemeris gives the gateway an ephemeris provider so /api/v1/sky-view works.
+// It returns the provider so the caller can close it.
+func configureEphemeris(server *gateway.GatewayServer) ephemeris.EphemerisProvider {
+	provider := ephemeris.NewSwissProvider()
+	server.SetEphemerisProvider(provider)
+	return provider
 }

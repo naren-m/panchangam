@@ -11,16 +11,18 @@ type JulianDay float64
 // PlanetaryPositions holds the positions of all planets.
 type PlanetaryPositions struct {
 	JulianDay JulianDay `json:"julian_day"`
-	Sun       Position  `json:"sun"`
-	Moon      Position  `json:"moon"`
-	Mercury   Position  `json:"mercury"`
-	Venus     Position  `json:"venus"`
-	Mars      Position  `json:"mars"`
-	Jupiter   Position  `json:"jupiter"`
-	Saturn    Position  `json:"saturn"`
-	Uranus    Position  `json:"uranus"`
-	Neptune   Position  `json:"neptune"`
-	Pluto     Position  `json:"pluto"`
+	// PlanetAccuracyNote is set when Mercury to Saturn are outside 1800-2050.
+	PlanetAccuracyNote string   `json:"planet_accuracy_note,omitempty"`
+	Sun                Position `json:"sun"`
+	Moon               Position `json:"moon"`
+	Mercury            Position `json:"mercury"`
+	Venus              Position `json:"venus"`
+	Mars               Position `json:"mars"`
+	Jupiter            Position `json:"jupiter"`
+	Saturn             Position `json:"saturn"`
+	Uranus             Position `json:"uranus"`
+	Neptune            Position `json:"neptune"`
+	Pluto              Position `json:"pluto"`
 }
 
 // Position represents a celestial body's position.

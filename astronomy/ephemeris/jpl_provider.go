@@ -71,17 +71,18 @@ func (j *JPLProvider) GetPlanetaryPositions(ctx context.Context, jd JulianDay) (
 	// Calculate planetary positions using simplified analytical methods
 	// In a real implementation, this would use JPL DE440 binary files
 	positions := &PlanetaryPositions{
-		JulianDay: jd,
-		Sun:       j.calculateSunPosition(ctx, jd),
-		Moon:      j.calculateMoonPosition(ctx, jd),
-		Mercury:   j.calculatePlanetPosition(ctx, jd, "mercury"),
-		Venus:     j.calculatePlanetPosition(ctx, jd, "venus"),
-		Mars:      j.calculatePlanetPosition(ctx, jd, "mars"),
-		Jupiter:   j.calculatePlanetPosition(ctx, jd, "jupiter"),
-		Saturn:    j.calculatePlanetPosition(ctx, jd, "saturn"),
-		Uranus:    j.calculatePlanetPosition(ctx, jd, "uranus"),
-		Neptune:   j.calculatePlanetPosition(ctx, jd, "neptune"),
-		Pluto:     j.calculatePlanetPosition(ctx, jd, "pluto"),
+		JulianDay:          jd,
+		PlanetAccuracyNote: planetNote(jd),
+		Sun:                j.calculateSunPosition(ctx, jd),
+		Moon:               j.calculateMoonPosition(ctx, jd),
+		Mercury:            j.calculatePlanetPosition(ctx, jd, "mercury"),
+		Venus:              j.calculatePlanetPosition(ctx, jd, "venus"),
+		Mars:               j.calculatePlanetPosition(ctx, jd, "mars"),
+		Jupiter:            j.calculatePlanetPosition(ctx, jd, "jupiter"),
+		Saturn:             j.calculatePlanetPosition(ctx, jd, "saturn"),
+		Uranus:             j.calculatePlanetPosition(ctx, jd, "uranus"),
+		Neptune:            j.calculatePlanetPosition(ctx, jd, "neptune"),
+		Pluto:              j.calculatePlanetPosition(ctx, jd, "pluto"),
 	}
 
 	span.SetAttributes(attribute.Bool("success", true))

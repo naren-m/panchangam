@@ -144,3 +144,8 @@ func parseSkyViewObservationTime(dateStr, timeStr string, fallback time.Time) (t
 	}
 	return time.Parse("2006-01-02", dateStr)
 }
+
+// SkyViewHandler returns the /api/v1/sky-view handler, so it can be served without binding a port.
+func (g *GatewayServer) SkyViewHandler() http.HandlerFunc {
+	return g.handleSkyView()
+}

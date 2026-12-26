@@ -2,8 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"github.com/naren-m/panchangam/gateway"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"reflect"
 	"strings"
@@ -199,4 +202,42 @@ func readGatewayMainSource(t *testing.T) string {
 	}
 
 	return string(source)
+}
+
+func TestConfigureEphemerisServesSkyView(t *testing.T) {
+	server := gateway.NewGatewayServer("localhost:0", "0")
+	provider := configureEphemeris(server)
+	defer func() { _ = provider.Close() }()
+	if provider == nil {
+		t.Fatal("expected an ephemeris provider")
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/sky-view?lat=12.97&lng=77.59&date=2026-12-26&time=20:00:00", nil)
+	rec := httptest.NewRecorder()
+	server.SkyViewHandler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	var body struct {
+		Bodies []struct {
+			ID string `json:"id"`
+		} `json:"bodies"`
+		AccuracyNote string `json:"accuracy_note"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	have := map[string]bool{}
+	for _, b := range body.Bodies {
+		have[b.ID] = true
+	}
+	for _, id := range []string{"sun", "moon", "mercury", "venus", "mars", "jupiter", "saturn"} {
+		if !have[id] {
+			t.Errorf("sky view is missing %s", id)
+		}
+	}
+	if body.AccuracyNote != "" {
+		t.Errorf("unexpected accuracy note %q", body.AccuracyNote)
+	}
 }

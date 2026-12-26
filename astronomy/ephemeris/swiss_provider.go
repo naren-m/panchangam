@@ -71,17 +71,18 @@ func (s *SwissProvider) GetPlanetaryPositions(ctx context.Context, jd JulianDay)
 	// Calculate planetary positions using Swiss Ephemeris algorithms
 	// This is a simplified implementation - real Swiss Ephemeris uses complex algorithms
 	positions := &PlanetaryPositions{
-		JulianDay: jd,
-		Sun:       s.calculateSunPosition(ctx, jd),
-		Moon:      s.calculateMoonPosition(ctx, jd),
-		Mercury:   s.calculatePlanetPosition(ctx, jd, "mercury"),
-		Venus:     s.calculatePlanetPosition(ctx, jd, "venus"),
-		Mars:      s.calculatePlanetPosition(ctx, jd, "mars"),
-		Jupiter:   s.calculatePlanetPosition(ctx, jd, "jupiter"),
-		Saturn:    s.calculatePlanetPosition(ctx, jd, "saturn"),
-		Uranus:    s.calculatePlanetPosition(ctx, jd, "uranus"),
-		Neptune:   s.calculatePlanetPosition(ctx, jd, "neptune"),
-		Pluto:     s.calculatePlanetPosition(ctx, jd, "pluto"),
+		JulianDay:          jd,
+		PlanetAccuracyNote: planetNote(jd),
+		Sun:                s.calculateSunPosition(ctx, jd),
+		Moon:               s.calculateMoonPosition(ctx, jd),
+		Mercury:            s.calculatePlanetPosition(ctx, jd, "mercury"),
+		Venus:              s.calculatePlanetPosition(ctx, jd, "venus"),
+		Mars:               s.calculatePlanetPosition(ctx, jd, "mars"),
+		Jupiter:            s.calculatePlanetPosition(ctx, jd, "jupiter"),
+		Saturn:             s.calculatePlanetPosition(ctx, jd, "saturn"),
+		Uranus:             s.calculatePlanetPosition(ctx, jd, "uranus"),
+		Neptune:            s.calculatePlanetPosition(ctx, jd, "neptune"),
+		Pluto:              s.calculatePlanetPosition(ctx, jd, "pluto"),
 	}
 
 	span.SetAttributes(attribute.Bool("success", true))

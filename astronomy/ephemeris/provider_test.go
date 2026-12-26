@@ -68,7 +68,7 @@ func TestJPLProvider(t *testing.T) {
 		for i, pos := range planets {
 			assert.True(t, pos.Longitude >= 0 && pos.Longitude <= 360, "Planet %d longitude out of range", i)
 			assert.True(t, pos.Distance > 0, "Planet %d distance invalid", i)
-			assert.True(t, pos.Speed > 0, "Planet %d speed invalid", i)
+			assert.True(t, pos.Speed != 0, "Planet %d speed invalid (negative when retrograde)", i)
 		}
 	})
 
