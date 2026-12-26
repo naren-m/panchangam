@@ -13,10 +13,12 @@ const fixture = {
   events: [
     { name: 'Sunrise', time: '07:20:42', event_type: 'SUNRISE' },
     { name: 'Sunset', time: '16:55:00', event_type: 'SUNSET' },
+    { name: 'Moonrise', time: '12:41:00', event_type: 'MOONRISE' },
+    { name: 'Festival: Vaikuntha Ekadashi', time: '00:00:00', event_type: 'FESTIVAL' },
     { name: 'Rahu Kalam', time: '09:00:00', event_type: 'RAHU_KALAM' },
     { name: 'Tithi ends: a very long event name that used to widen the whole day view on a phone', time: '03:44:00', event_type: 'TITHI' },
     { name: 'Raasi: Makara', time: '00:00:00', event_type: 'RAASI' },
-    { name: 'Moon Phase: Waxing', time: '00:00:00', event_type: 'MOON_PHASE' },
+    { name: 'Moon Phase: Waxing Gibbous (93.1% illuminated)', time: '00:00:00', event_type: 'MOON_PHASE' },
   ],
   limb_intervals: [
     { kind: 'tithi', number: 6, name: 'Shukla Shashthi', start: '2026-12-26T07:20:42-08:00', end: '2026-12-27T03:44:00-08:00' },
@@ -42,6 +44,15 @@ async function openDay(page: Page) {
   await page.clock.setFixedTime(new Date('2026-12-26T12:00:00-08:00'));
   await page.goto('/');
   await expect(page.locator('h1').first()).toContainText('Panchangam');
+  // The month view: every day is loaded, nothing is cut off and the page does not scroll sideways.
+  await expect(page.getByRole('button', { name: /festival: Vaikuntha Ekadashi/ })).toHaveCount(42);
+  expect(await page.evaluate(() => {
+    const el = document.documentElement;
+    return el.scrollWidth <= el.clientWidth;
+  })).toBe(true);
+  expect(await page.getByRole('button', { name: /festival:/ }).evaluateAll(cells =>
+    cells.every(cell => cell.scrollWidth <= cell.clientWidth),
+  )).toBe(true);
   await page.getByText(/^15$/).first().click();
 }
 
@@ -62,6 +73,11 @@ for (const [name, size] of [
       const noSideScroll = () =>
         area.evaluate(el => el.scrollWidth <= el.clientWidth);
       expect(await noSideScroll()).toBe(true);
+      // The Moonrise label and its time do not cover each other.
+      const timings = page.getByRole('heading', { name: 'Lunar & Solar Timings' }).locator('..');
+      const label = timings.getByText('Moonrise', { exact: true });
+      const [a, b] = [(await label.boundingBox())!, (await label.locator('+ span').boundingBox())!];
+      expect(a.x + a.width <= b.x || a.y + a.height <= b.y).toBe(true);
       // Touch targets: every name on the day bar, and the "Now:" names on the card.
       const barNames = page.getByRole('region', { name: 'Day bar' }).getByRole('button');
       const nowNames = page.getByText(/^Now:/).getByRole('button');
