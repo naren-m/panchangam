@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { FiveAngas } from '../FiveAngas';
 import { DayBar } from '../DayBar';
 import { MuhurtaTimeline } from '../MuhurtaTimeline';
+import { DayDetailModal } from '../DayDetailModal';
 import type { LimbInterval, Muhurta, PanchangamData, Settings } from '../../../types/panchangam';
 
 const settings: Settings = {
@@ -176,5 +177,39 @@ describe('MuhurtaTimeline', () => {
     expect(screen.getByText('6:30 AM to 6:54 AM')).toBeInTheDocument();
     // Muhurta 16 is the first night one: 390 + 24 * 15 = 750 minutes = 12:30 PM.
     expect(screen.getByText('12:30 PM to 12:54 PM')).toBeInTheDocument();
+  });
+});
+
+describe('DayDetailModal with events as the API sends them', () => {
+  // The API sends one HH:MM:SS per event, never a start-end range.
+  const apiEvents: PanchangamData['events'] = [
+    { name: 'Sunrise', time: '07:20:42', event_type: 'SUNRISE', quality: 'neutral' },
+    { name: 'Tithi: Purnima', time: '03:44:00', event_type: 'TITHI', quality: 'neutral' },
+    { name: 'Nakshatra: Shatabhisha', time: '01:00:00', event_type: 'NAKSHATRA', quality: 'neutral' },
+    { name: 'Yoga: Siddhi', time: '14:45:00', event_type: 'YOGA', quality: 'neutral' },
+    { name: 'Karana: Bava', time: '02:00:00', event_type: 'KARANA', quality: 'neutral' },
+    { name: 'Raasi: Kumbha', time: '00:00:00', event_type: 'RAASI' as never, quality: 'neutral' },
+    { name: 'Moon Phase: Full', time: '00:00:00', event_type: 'MOON_PHASE', quality: 'neutral' },
+  ];
+  const modal = (data: PanchangamData) =>
+    render(<DayDetailModal date={new Date(2025, 0, 13)} data={data} settings={settings} onClose={() => {}} />);
+
+  it.each([
+    ['with limb_intervals', base, false],
+    ['without limb_intervals', noIntervals, true],
+  ])('opens and lists the right rows %s', (_n, data, limbRowsStay) => {
+    const { container } = modal({ ...data, events: apiEvents });
+    expect(screen.getByText('Daily Events & Timings')).toBeInTheDocument();
+    expect(screen.getByText('7:20 AM')).toBeInTheDocument();
+    for (const name of ['Tithi: Purnima', 'Nakshatra: Shatabhisha', 'Yoga: Siddhi', 'Karana: Bava']) {
+      if (limbRowsStay) expect(screen.getByText(name)).toBeInTheDocument();
+      else expect(screen.queryByText(name)).toBeNull();
+    }
+    // Raasi and moon phase stay, with no time.
+    const raasi = screen.getByText('Raasi: Kumbha').parentElement as HTMLElement;
+    const moon = screen.getByText('Moon Phase: Full').parentElement as HTMLElement;
+    expect(raasi.textContent).toBe('Raasi: Kumbha');
+    expect(moon.textContent).toBe('Moon Phase: Full');
+    expect(container.textContent).not.toMatch(/12:00 AM/);
   });
 });

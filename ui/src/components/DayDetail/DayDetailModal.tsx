@@ -99,9 +99,9 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
               {/* Traditional Time Periods */}
               <TraditionalPeriods events={data.events} settings={settings} />
 
-              <div className="grid md:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Left Column */}
-                <div className="space-y-6">
+                <div className="space-y-6 min-w-0">
                   {/* Festivals */}
                   {data.festivals && data.festivals.length > 0 && (
                     <div className="bg-red-50 rounded-lg p-4">
@@ -124,9 +124,9 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                 </div>
 
                 {/* Right Column */}
-                <div className="space-y-6">
+                <div className="space-y-6 min-w-0">
                   {/* Events List */}
-                  <EventsList events={data.events} settings={settings} />
+                  <EventsList events={data.events} settings={settings} hasLimbIntervals={!!data.limb_intervals?.length} />
                 </div>
               </div>
             </div>
