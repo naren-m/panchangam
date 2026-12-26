@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { FiveAngas } from '../FiveAngas';
 import { DayBar } from '../DayBar';
 import { MuhurtaTimeline } from '../MuhurtaTimeline';
@@ -103,7 +103,13 @@ describe('FiveAngas change times', () => {
     // 05:00 UTC is 10:30 in Kolkata, inside the second tithi.
     render(<FiveAngas data={base} settings={settings} now={new Date('2025-01-13T05:00:00Z')} />);
     expect(screen.getByText('Now: Krishna Pratipada')).toBeInTheDocument();
-    expect(screen.getByText(/\(current\)/)).toHaveAttribute('aria-current', 'true');
+    const current = within(screen.getByRole('list', { name: 'Tithi changes' })).getByText(/\(current\)/);
+    expect(current).toHaveAttribute('aria-current', 'true');
+    expect(current).toHaveTextContent('Krishna Pratipada until 6:30 AM tomorrow');
+    // Nakshatra, yoga and karana are current too: four lines in all, each marked.
+    const all = screen.getAllByText(/\(current\)/);
+    expect(all).toHaveLength(4);
+    all.forEach(li => expect(li).toHaveAttribute('aria-current', 'true'));
   });
 
   it('does not mark a current value when it is another date at the place', () => {
@@ -147,12 +153,17 @@ describe('DayBar', () => {
 });
 
 describe('MuhurtaTimeline', () => {
+  // Each muhurta is 24 minutes, starting at 06:30, so every range is different.
+  const at = (minutes: number) => {
+    const h = String(Math.floor(minutes / 60) % 24).padStart(2, '0');
+    return `2025-01-13T${h}:${String(minutes % 60).padStart(2, '0')}:00${IST}`;
+  };
   const muhurtas: Muhurta[] = Array.from({ length: 30 }, (_, i) => ({
     number: i + 1,
     name: `Muhurta ${i + 1}`,
     is_night: i >= 15,
-    start: `2025-01-13T06:30:00${IST}`,
-    end: `2025-01-13T07:18:00${IST}`,
+    start: at(390 + 24 * i),
+    end: at(390 + 24 * (i + 1)),
   }));
 
   it('hides the muhurtas until the user taps', () => {
@@ -160,6 +171,8 @@ describe('MuhurtaTimeline', () => {
     expect(screen.queryByText(/Muhurta 1$/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
     expect(screen.getAllByRole('listitem')).toHaveLength(30);
-    expect(screen.getByText(/6:30 AM to 7:18 AM/, { selector: 'div' })).toBeInTheDocument();
+    expect(screen.getByText('6:30 AM to 6:54 AM')).toBeInTheDocument();
+    // Muhurta 16 is the first night one: 390 + 24 * 15 = 750 minutes = 12:30 PM.
+    expect(screen.getByText('12:30 PM to 12:54 PM')).toBeInTheDocument();
   });
 });
