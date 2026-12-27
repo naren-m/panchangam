@@ -1,0 +1,387 @@
+// The view from the ground, ported from docs/prototypes/204-sky-window/index.html.
+// The prototype runs on three r128, which has no colour management: it is off
+// here while the scene lives, so the colours come out as they do there.
+import {
+  BackSide, BufferGeometry, CanvasTexture, Color, ColorManagement, DoubleSide,
+  Float32BufferAttribute, Group, Line, LineBasicMaterial, LineSegments, LinearSRGBColorSpace,
+  Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Points, Quaternion, Scene,
+  ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, Texture, Vector3, WebGLRenderer,
+} from 'three';
+import { LAND } from '../../data/sky/land';
+import { STARS } from '../../data/sky/stars';
+import { ZLINES } from '../../data/sky/zodiacLines';
+import {
+  R, TILT, altaz, clamp, dirE, frameAt, mix, mod, skyColours, smooth, type Place, type SkyMoment,
+} from './skyMath';
+
+const NAK = 'Ashwini,Bharani,Krittika,Rohini,Mrigashira,Ardra,Punarvasu,Pushya,Ashlesha,Magha,Purva Phalguni,Uttara Phalguni,Hasta,Chitra,Swati,Vishakha,Anuradha,Jyeshtha,Mula,Purva Ashadha,Uttara Ashadha,Shravana,Dhanishta,Shatabhisha,Purva Bhadrapada,Uttara Bhadrapada,Revati'.split(',');
+
+const MARIA = [[-.3, .42, .27], [.2, .4, .17], [.36, .14, .19], [.68, .3, .1], [-.62, .1, .24], [-.55, -.12, .2], [-.22, -.32, .17], [-.52, -.42, .11], [.58, -.08, .14], [.42, -.24, .1], [0, .12, .1]];
+const CR = [[-.12, -.7, .05], [-.33, .16, .045], [-.55, .13, .03], [.3, -.62, .04], [.1, -.45, .035], [-.2, -.58, .03], [.05, .75, .035], [.55, .6, .03], [.7, -.45, .035], [-.7, .4, .03]];
+
+function canvas2d(width: number, height: number, paint: (c: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  paint(canvas.getContext('2d')!);
+  return new CanvasTexture(canvas);
+}
+
+/** Soft seas and small craters on the map of the Moon's sphere. */
+function maria(c: CanvasRenderingContext2D, rx: number, ry: number) {
+  const at = (x: number, y: number) => {
+    const la = Math.asin(y), lo = Math.asin(clamp(x / Math.cos(la), -1, 1));
+    return [256 + lo / Math.PI * 512, 256 - la / Math.PI * 512, 1 / Math.cos(la) / Math.max(.6, Math.cos(lo))];
+  };
+  const blob = (x: number, y: number, q: number, col: string, a: number, m: number) => {
+    const [X, Y, sx] = at(x, y);
+    c.save();
+    c.translate(X, Y);
+    c.scale(sx * rx * q, ry * q);
+    const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, `rgba(${col},${a})`);
+    g.addColorStop(m, `rgba(${col},${a * .85})`);
+    g.addColorStop(1, `rgba(${col},0)`);
+    c.fillStyle = g;
+    c.beginPath();
+    c.arc(0, 0, 1, 0, 7);
+    c.fill();
+    c.restore();
+  };
+  for (const [x, y, q] of MARIA) blob(x, y, q * 1.25, '112,113,117', .62, .5);
+  for (const [x, y, q] of CR) {
+    blob(x, y, q * 2.6, '255,255,252', .45, .1);
+    blob(x, y, q * .8, '150,148,144', .5, .6);
+  }
+}
+
+const earthTexture = () => canvas2d(2048, 1024, c => {
+  const g = c.createLinearGradient(0, 0, 0, 1024);
+  g.addColorStop(0, '#2b5470'); g.addColorStop(.3, '#123f63'); g.addColorStop(.5, '#0f4a70'); g.addColorStop(.7, '#123f63'); g.addColorStop(1, '#2b5470');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 2048, 1024);
+  const e = c.createLinearGradient(0, 0, 0, 1024);
+  for (const [a, k] of [[0, '#eef2f3'], [.1, '#d5dcdb'], [.17, '#7f8a78'], [.24, '#54694c'], [.3, '#66704c'], [.36, '#a08d62'], [.42, '#8f8355'], [.48, '#4a6b41'], [.56, '#4d6e44'], [.64, '#8d8258'], [.72, '#62704d'], [.8, '#7f8a78'], [.86, '#e8edee'], [1, '#f4f7f8']] as const) e.addColorStop(a, k);
+  c.fillStyle = e;
+  c.strokeStyle = '#cfe0e455';
+  c.lineWidth = 1.5;
+  c.beginPath();
+  for (const l of LAND) {
+    const u = [l[0]];
+    for (let i = 2; i < l.length; i += 2) {
+      let x = l[i];
+      const q = u[u.length - 1];
+      while (x - q > 180) x -= 360;
+      while (q - x > 180) x += 360;
+      u.push(x);
+    }
+    const whole = l.some((y, i) => i % 2 && y < -85);
+    for (const o of whole ? [0] : [-360, 0, 360]) {
+      u.forEach((x, i) => c[i ? 'lineTo' : 'moveTo'](((whole ? l[i * 2] : x + o) + 180) / 360 * 2048, (90 - l[i * 2 + 1]) / 180 * 1024));
+    }
+  }
+  c.fill('evenodd');
+  c.stroke();
+});
+
+/** The person, seen from behind, one arm pointing up. */
+const personTexture = () => canvas2d(256, 512, c => {
+  c.lineCap = c.lineJoin = 'round';
+  const L = (col: string, w: number, ...p: number[]) => {
+    c.strokeStyle = col;
+    c.lineWidth = w;
+    c.beginPath();
+    c.moveTo(p[0], p[1]);
+    for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
+    c.stroke();
+  };
+  L('#5d3d2b', 26, 108, 380, 106, 478); L('#5d3d2b', 26, 148, 380, 150, 478); L('#1a1413', 28, 100, 492, 108, 490); L('#1a1413', 28, 148, 490, 156, 492);
+  L('#5d3d2b', 22, 164, 236, 206, 168, 216, 92); L('#5d3d2b', 22, 92, 240, 66, 300, 72, 350);
+  c.fillStyle = '#63303a'; c.beginPath(); c.moveTo(94, 214); c.quadraticCurveTo(128, 200, 162, 214); c.lineTo(190, 398); c.quadraticCurveTo(128, 418, 66, 398); c.fill();
+  c.fillStyle = '#b08d57'; c.beginPath(); c.moveTo(68, 384); c.quadraticCurveTo(128, 404, 188, 384); c.lineTo(190, 400); c.quadraticCurveTo(128, 420, 66, 400); c.fill();
+  L('#71383f', 30, 98, 226, 84, 254); L('#71383f', 30, 158, 226, 176, 212);
+  c.fillStyle = '#5d3d2b'; c.fillRect(116, 184, 24, 30); c.fillStyle = '#14100f'; c.beginPath(); c.arc(128, 146, 50, 0, 7); c.fill();
+  L('#14100f', 26, 128, 170, 130, 250); c.fillStyle = '#b08d57'; c.beginPath(); c.arc(130, 206, 11, 0, 7); c.fill();
+});
+
+/** A lit sphere with a soft edge between day and night: the Earth and the Moon. */
+const lit = (map: Texture, dark: number, soft: number, rim: number) => new ShaderMaterial({
+  transparent: true,
+  uniforms: { t: { value: map }, s: { value: new Vector3(1, 0, 0) }, o: { value: 1 }, dk: { value: dark }, da: { value: 1 }, soft: { value: soft }, rim: { value: rim } },
+  vertexShader: 'varying vec2 v;varying vec3 n,w;void main(){v=uv;n=mat3(modelMatrix)*normal;w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: 'varying vec2 v;varying vec3 n,w;uniform sampler2D t;uniform vec3 s;uniform float o,dk,da,soft,rim;void main(){vec3 N=normalize(n);float d=dot(N,s),l=smoothstep(-soft,soft,d);vec3 c=texture2D(t,v).rgb;vec3 k=c*dk*vec3(.75,.85,1.25);float f=pow(1.-max(dot(N,normalize(cameraPosition-w)),0.),3.);vec3 q=mix(k,c*mix(.8,1.,max(d,0.)),l)+rim*f*vec3(.35,.62,1.)*(.12+.88*smoothstep(-.35,.5,d));gl_FragColor=vec4(q,o*mix(da,1.,l));}',
+});
+
+function points(values: number[]) {
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(values, 3));
+  return g;
+}
+const ring = (n: number, f: (degrees: number) => Vector3) =>
+  points(Array.from({ length: n + 1 }, (_, i) => f(i / n * 360).toArray()).flat());
+
+export interface GroundView {
+  place: Place;
+  moment: SkyMoment;
+  yaw: number;
+  pitch: number;
+  gfov: number;
+  see: boolean;
+}
+
+export interface GroundScene {
+  resize(width: number, height: number): void;
+  draw(view: GroundView): void;
+  dispose(): void;
+}
+
+/** Throws when the browser has no WebGL. Body and compass names are written into `tags`. */
+export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement): GroundScene {
+  const renderer = new WebGLRenderer({ canvas, antialias: true });
+  const colorManagement = ColorManagement.enabled;
+  ColorManagement.enabled = false;
+  renderer.outputColorSpace = LinearSRGBColorSpace;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const scene = new Scene(), camera = new PerspectiveCamera(70, 1, .02, 900);
+
+  // sky dome
+  const skyMaterial = new ShaderMaterial({
+    side: BackSide, transparent: true, depthWrite: false, depthTest: false,
+    uniforms: { u: { value: new Vector3(0, 1, 0) }, s: { value: new Vector3(1, 0, 0) }, top: { value: new Color() }, low: { value: new Color() }, glow: { value: 0 }, a: { value: 1 } },
+    vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'varying vec3 d;uniform vec3 u,s,top,low;uniform float glow,a;void main(){vec3 n=normalize(d);float h=dot(n,u);vec3 c=mix(low,top,smoothstep(-.12,.65,h));float g=pow(max(dot(n,s),0.),5.)*(1.-smoothstep(0.,.55,abs(h)));c=mix(c,vec3(.93,.55,.34),g*glow*.85);gl_FragColor=vec4(c,a);}',
+  });
+  const dome = new Mesh(new SphereGeometry(500, 32, 24), skyMaterial);
+  dome.renderOrder = -10;
+  dome.frustumCulled = false;
+  scene.add(dome);
+
+  // stars, J2000 turned to the ecliptic of the date
+  const starGroup = new Group(), equator = new Group();
+  equator.quaternion.copy(TILT);
+  starGroup.add(equator);
+  scene.add(starGroup);
+  const positions: number[] = [], sizes: number[] = [];
+  for (let i = 0; i < STARS.length; i += 3) {
+    positions.push(...dirE(STARS[i], STARS[i + 1]).multiplyScalar(400).toArray());
+    sizes.push(Math.max(1.1, 6.6 - STARS[i + 2] * 1.02));
+  }
+  const starGeometry = points(positions);
+  starGeometry.setAttribute('sz', new Float32BufferAttribute(sizes, 1));
+  const starMaterial = new ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { o: { value: 1 }, px: { value: renderer.getPixelRatio() } },
+    vertexShader: 'attribute float sz;uniform float px;varying float b;void main(){b=min(1.,sz/3.);gl_PointSize=sz*px;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'uniform float o;varying float b;void main(){float r=length(gl_PointCoord-.5)*2.;gl_FragColor=vec4(1.,.98,.92,(1.-smoothstep(.35,1.,r))*o*(.45+.55*b));}',
+  });
+  const stars = new Points(starGeometry, starMaterial);
+  stars.renderOrder = -9;
+  stars.frustumCulled = false;
+  equator.add(stars);
+  const segments: number[] = [];
+  for (const l of ZLINES) {
+    for (let i = 0; i + 3 < l.length; i += 2) {
+      for (const j of [i, i + 2]) segments.push(...dirE(l[j], l[j + 1]).multiplyScalar(398).toArray());
+    }
+  }
+  const lineMaterial = new LineBasicMaterial({ color: 0xaebfd6, transparent: true, opacity: .3, depthWrite: false });
+  const lines = new LineSegments(points(segments), lineMaterial);
+  lines.renderOrder = -8;
+  lines.frustumCulled = false;
+  equator.add(lines);
+
+  // Earth and person
+  const earthMap = earthTexture();
+  earthMap.anisotropy = 8;
+  const earthMaterial = lit(earthMap, .17, .18, .8);
+  const axis = new Group(), earth = new Mesh(new SphereGeometry(1, 96, 64), earthMaterial);
+  axis.quaternion.copy(TILT);
+  axis.add(earth);
+  scene.add(axis);
+  const person = new Mesh(
+    new PlaneGeometry(.5, 1).translate(0, .47, 0),
+    new MeshBasicMaterial({ map: personTexture(), transparent: true, side: DoubleSide, alphaTest: .05 }),
+  );
+  person.renderOrder = 20;
+  scene.add(person);
+
+  // Moon and Sun, centred on the person
+  const sky = new Group();
+  scene.add(sky);
+  const moonMap = canvas2d(1024, 512, c => {
+    c.fillStyle = '#e2dfd8';
+    c.fillRect(0, 0, 1024, 512);
+    maria(c, 163, 163);
+  });
+  const moonMaterial = lit(moonMap, .16, .05, 0);
+  const moon = new Mesh(new SphereGeometry(1, 48, 32), moonMaterial);
+  moon.renderOrder = 6;
+  sky.add(moon);
+  const haloMap = canvas2d(256, 256, c => {
+    const g = c.createRadialGradient(128, 128, 30, 128, 128, 128);
+    g.addColorStop(0, '#fffaf0'); g.addColorStop(.12, '#ffeccb99'); g.addColorStop(.4, '#ffd9a033'); g.addColorStop(1, '#ffc98000');
+    c.fillStyle = g;
+    c.fillRect(0, 0, 256, 256);
+  });
+  const halo = new Sprite(new SpriteMaterial({ map: haloMap, transparent: true, depthWrite: false }));
+  halo.renderOrder = 4;
+  sky.add(halo);
+  const sun = new Mesh(new SphereGeometry(1, 40, 24), new MeshBasicMaterial({ color: 0xfff6e2, transparent: true }));
+  sun.renderOrder = 5;
+  sky.add(sun);
+
+  // horizon and path of the Sun
+  const horizon = new Line(
+    ring(120, a => new Vector3(Math.cos(a * R) * 300, 0, Math.sin(a * R) * 300)),
+    new LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false }),
+  );
+  horizon.frustumCulled = false;
+  scene.add(horizon);
+  const ecliptic = new Line(
+    ring(180, a => dirE(a).multiplyScalar(300)),
+    new LineBasicMaterial({ color: 0xd8cdb8, transparent: true, opacity: .5, depthWrite: false }),
+  );
+  ecliptic.frustumCulled = false;
+  scene.add(ecliptic);
+
+  let W = 1, H = 1;
+  const tagElements: HTMLSpanElement[] = [];
+
+  return {
+    resize(width, height) {
+      W = width;
+      H = height;
+      renderer.setSize(W, H, false);
+      camera.aspect = W / H;
+    },
+
+    draw({ place, moment, yaw, pitch, gfov, see }) {
+      if (W < 2) return;
+      const frame = frameAt(place, moment.gast), { up, east, north } = frame;
+      const sunDir = dirE(moment.sun), moonDir = dirE(moment.moon, moment.moonLatitude);
+      const sunAlt = altaz(sunDir, frame).alt, moonAlt = altaz(moonDir, frame).alt;
+
+      const colours = skyColours(sunAlt), u = skyMaterial.uniforms;
+      u.top.value.setRGB(...colours.top);
+      u.low.value.setRGB(...colours.low);
+      u.u.value.copy(up);
+      u.s.value.copy(sunDir);
+      u.glow.value = colours.glow;
+      u.a.value = see ? mix(1, .3, colours.day) : 1;
+      renderer.setClearColor(0x05070c);
+      const starsShown = Math.max(colours.night, see ? .9 : 0);
+      starMaterial.uniforms.o.value = starsShown;
+      lineMaterial.opacity = .26 * starsShown;
+      starGroup.rotation.y = .0139666 * (moment.ms - 946728e6) / 31557600000 * R;
+
+      earth.rotation.y = moment.gast * R;
+      earthMaterial.uniforms.s.value.copy(sunDir);
+      earthMaterial.uniforms.o.value = see ? .4 : 1;
+      earthMaterial.depthWrite = !see;
+
+      sky.position.copy(up);
+      const shown = (altitude: number) => Math.max(see ? .45 : 0, smooth(-2, .5, altitude));
+      const moonShown = shown(moonAlt), sunShown = shown(sunAlt);
+      moon.position.copy(moonDir).multiplyScalar(4.2 * 9);
+      moon.scale.setScalar(.3 * 9);
+      moon.up.set(0, 1, 0);
+      moon.lookAt(up);
+      moonMaterial.uniforms.s.value.copy(sunDir);
+      moonMaterial.uniforms.o.value = moonShown;
+      moonMaterial.uniforms.da.value = 1 - colours.day * .93;
+      moon.visible = moonShown > .01;
+      sun.position.copy(sunDir).multiplyScalar(6 * 9);
+      sun.scale.setScalar(.34 * 9);
+      halo.position.copy(sun.position);
+      halo.scale.setScalar(2.2 * 9);
+      sun.material.opacity = halo.material.opacity = sunShown;
+      sun.visible = halo.visible = sunShown > .01;
+
+      horizon.position.copy(up);
+      horizon.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), up);
+      horizon.material.opacity = .45;
+      ecliptic.position.copy(up);
+      ecliptic.material.opacity = .45 * starsShown;
+
+      // camera
+      camera.fov = gfov;
+      camera.updateProjectionMatrix();
+      const heading = north.clone().multiplyScalar(Math.cos(yaw * R)).addScaledVector(east, Math.sin(yaw * R));
+      const eye = up.clone().multiplyScalar(1.15).addScaledVector(heading, -.44);
+      const forward = heading.clone().multiplyScalar(Math.cos(pitch * R)).addScaledVector(up, Math.sin(pitch * R));
+      camera.position.copy(eye);
+      camera.quaternion.copy(new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(eye, eye.clone().add(forward), up)));
+      camera.updateMatrixWorld();
+
+      // the person faces the camera and stands on up
+      person.position.copy(up);
+      person.scale.setScalar(.2);
+      const toCamera = camera.position.clone().sub(person.position);
+      const x = up.clone().cross(toCamera).normalize(), z = x.clone().cross(up).normalize();
+      person.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, up, z));
+      renderer.render(scene, camera);
+
+      // names
+      const names: [number, number, string, string][] = [];
+      const project = (v: Vector3): [number, number] | null => {
+        const q = v.clone().project(camera);
+        return q.z < 1 && q.z > -1 ? [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H] : null;
+      };
+      const name = (v: Vector3, text: string, className: string, dy: number) => {
+        const q = project(v);
+        if (q) names.push([q[0], q[1] + dy, text, className]);
+      };
+      const radius = (r: number, distance: number) => r / distance / Math.tan(gfov / 2 * R) * H / 2;
+      const moonAt = moon.position.clone().add(up), sunAt = sun.position.clone().add(up);
+      const moonRadius = radius(moon.scale.x, moonAt.distanceTo(camera.position));
+      const sunRadius = radius(sun.scale.x, sunAt.distanceTo(camera.position));
+      if (moonShown > .3) name(moonAt, 'Moon' + (moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12);
+      if (sunShown > .3) name(sunAt, 'Sun' + (sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + 14);
+      for (const [text, a] of [['North', 0], ['East', 90], ['South', 180], ['West', 270]] as const) {
+        name(up.clone().addScaledVector(north, Math.cos(a * R) * 300).addScaledVector(east, Math.sin(a * R) * 300), text, 'dim', 10);
+      }
+      const nakshatra = Math.floor(mod(moment.moon - moment.ayanamsa, 360) * 60 / 800);
+      if (starsShown > .5 && moonShown > .3) name(moonAt, 'in ' + NAK[nakshatra], 'dim', moonRadius + 29);
+
+      let n = 0;
+      const boxes: number[][] = [];
+      const feet = project(up.clone()), head = project(up.clone().multiplyScalar(1.2));
+      if (feet && head) boxes.push([head[0] - 34, head[1], head[0] + 34, feet[1]]);
+      for (const [x0, y, text, className] of names) {
+        let element = tagElements[n];
+        if (!element) {
+          element = tagElements[n] = document.createElement('span');
+          tags.append(element);
+        }
+        n++;
+        element.className = className;
+        element.textContent = text;
+        element.hidden = false;
+        const w = element.offsetWidth, h = element.offsetHeight;
+        const left = clamp(x0 - w / 2, 4, W - w - 4), top = y - h / 2;
+        // keep names off the title, the buttons, the person and each other
+        if (x0 < -20 || x0 > W + 20 || y < 0 || y > H
+          || (top < 74 && left < 250) || (top + h > H - (W < 560 ? 112 : 62) && left < 640)
+          || boxes.some(b => left < b[2] && left + w > b[0] && top < b[3] && top + h > b[1])) {
+          element.hidden = true;
+          continue;
+        }
+        boxes.push([left - 3, top - 1, left + w + 3, top + h + 1]);
+        element.style.transform = `translate(${left}px,${top}px)`;
+      }
+      for (; n < tagElements.length; n++) tagElements[n].hidden = true;
+    },
+
+    dispose() {
+      scene.traverse(object => {
+        const { geometry, material } = object as Mesh;
+        geometry?.dispose();
+        if (material) (material as MeshBasicMaterial).dispose();
+      });
+      for (const map of [earthMap, moonMap, haloMap, (person.material as MeshBasicMaterial).map]) map?.dispose();
+      renderer.dispose();
+      tags.replaceChildren();
+      ColorManagement.enabled = colorManagement;
+    },
+  };
+}
