@@ -7,33 +7,33 @@ describe('localized names', () => {
   ] as [NameKind, number][])('has all %s names (%i), each found by its English name', (kind, count) => {
     const rows = NAME_TABLES[kind];
     expect(rows).toHaveLength(count);
-    for (const [locale, column, script] of [['hi', 1, /^[\u0900-\u097F ]+$/], ['ta', 2, /^[\u0B80-\u0BFF ]+$/]] as const) {
-      expect(new Set(rows.map(r => r[column])).size).toBe(count);
-      for (const row of rows) {
-        expect(row[column]).toMatch(script);
-        expect(getLocalizedName(kind, row[0].toUpperCase(), locale)).toBe(row[column]);
-      }
+    expect(new Set(rows.map(([, te]) => te)).size).toBe(count);
+    for (const [en, te] of rows) {
+      expect(te).toMatch(/^[\u0C00-\u0C7F ]+$/);
+      expect(getLocalizedName(kind, en.toUpperCase(), 'te')).toBe(te);
     }
   });
 
   it.each<[NameKind, string, string, string, number?]>([
-    ['nakshatra', 'Ashvini', 'hi', 'अश्विनी'],
-    ['nakshatra', 'Uttara Bhadrapada (26)', 'ta', 'உத்திரட்டாதி (26)'],
-    ['yoga', 'Variyan (18)', 'hi', 'वरीयान (18)'],
-    ['karana', 'Kimstughna', 'hi', 'किंस्तुघ्न'],
-    ['vara', 'Somavara', 'hi', 'सोमवार'],
-    ['graha', 'Mangal', 'hi', 'मंगल'],
-    ['graha', 'Moon (Chandra)', 'hi', 'चंद्र'],
-    ['rashi', 'Scorpio', 'ta', 'விருச்சிகம்'],
-    ['tithi', 'Chathurthi - Krishna Paksha Day 4 (Purnimanta)', 'hi', 'कृष्ण चतुर्थी'],
-    ['tithi', 'Chathurthi', 'hi', 'कृष्ण चतुर्थी', 19],
-    ['tithi', 'Chaturthi (4)', 'hi', 'चतुर्थी'],
-    ['tithi', 'Pournima', 'ta', 'பௌர்ணமி'],
+    ['nakshatra', 'Ashvini', 'te', 'అశ్విని'],
+    ['nakshatra', 'Uttara Bhadrapada (26)', 'te', 'ఉత్తరాభాద్ర (26)'],
+    ['yoga', 'Variyan (18)', 'te', 'వరీయాన్ (18)'],
+    ['karana', 'Kimstughna', 'te', 'కింస్తుఘ్నం'],
+    ['vara', 'Somavara', 'te', 'సోమవారం'],
+    ['graha', 'Mangal', 'te', 'కుజుడు'],
+    ['graha', 'Moon (Chandra)', 'te', 'చంద్రుడు'],
+    ['rashi', 'Scorpio', 'te', 'వృశ్చికం'],
+    ['tithi', 'Chathurthi - Krishna Paksha Day 4 (Purnimanta)', 'te', 'బహుళ చవితి'],
+    ['tithi', 'Chathurthi', 'te', 'బహుళ చవితి', 19],
+    ['tithi', 'Chaturthi (4)', 'te', 'చవితి'],
+    ['tithi', 'Pournima', 'te', 'పౌర్ణమి'],
     // unknown names and locales without names come back unchanged
-    ['nakshatra', 'Please check connection', 'hi', 'Please check connection'],
-    ['tithi', 'Loading...', 'ta', 'Loading...'],
-    ['graha', 'Uranus (7)', 'hi', 'Uranus (7)'],
+    ['nakshatra', 'Please check connection', 'te', 'Please check connection'],
+    ['tithi', 'Loading...', 'te', 'Loading...'],
+    ['graha', 'Uranus (7)', 'te', 'Uranus (7)'],
     ['nakshatra', 'Ashwini', 'en', 'Ashwini'],
+    ['nakshatra', 'Ashwini', 'hi', 'Ashwini'],
+    ['nakshatra', 'Ashwini', 'ta', 'Ashwini'],
     ['nakshatra', 'Ashwini', 'ml', 'Ashwini'],
     ['nakshatra', 'Ashwini', 'bn', 'Ashwini'],
     ['nakshatra', 'Ashwini', 'gu', 'Ashwini'],
