@@ -78,6 +78,11 @@ const series = async (place: Place, start: number, count: number, stepMinutes: n
 /** The sky every two minutes, `reach` minutes each side of `middle`. */
 const around = (place: Place, middle: number, reach: number) => series(place, middle - reach * MINUTE, reach + 1, 2);
 
+/** The sky once a day for the race, in as many requests as the API needs: a far eclipse is years away. */
+const daily = async (place: Place, start: number, days: number) =>
+  (await Promise.all(Array.from({ length: Math.ceil(days / MOST) }, (_, i) =>
+    series(place, start + i * MOST * DAY, Math.min(MOST, days - i * MOST), 1440)))).flat();
+
 /** An eclipse with home's list and home's sky. */
 interface HomeSky {
   home: Place;
@@ -127,9 +132,10 @@ export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
     setView(shown.current);
   }, []);
 
-  /** Stops the run of events and the clock; the camera flies on. */
+  /** Stops the run of events and the clock; the camera flies on. An old error goes too. */
   const stop = useCallback(() => {
     run.current += 1;
+    setFailed(false);
     cancelAnimationFrame(frame.current);
     clearTimeout(pause.current);
     change({ playing: false });
@@ -218,7 +224,6 @@ export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
    */
   const next = async (now: number, opened: () => void, wanted?: ComingEclipse): Promise<void> => {
     const id = stop();
-    setFailed(false);
     const from = view ? sky.current!.moment.ms : now;
     const after = wanted ? Date.parse(wanted.middle) - HOUR : (view?.eclipse ? Date.parse(view.eclipse.middle) : from) + HOUR;
     const home = homeNow.current;
@@ -229,7 +234,7 @@ export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
       const middle = Date.parse(eclipse.middle), reach = sliderReach(eclipse), begin = middle - reach * MINUTE;
       const [close, days] = await Promise.all([
         around(home, middle, reach),
-        calm() ? [] : series(home, Math.min(from, begin), Math.min(MOST, Math.ceil(Math.abs(begin - from) / DAY) + 2), 1440),
+        calm() ? [] : daily(home, Math.min(from, begin), Math.ceil(Math.abs(begin - from) / DAY) + 2),
       ]);
       if (id !== run.current) return;
       // home changed while this was loading
@@ -267,7 +272,6 @@ export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
   /** Down to the ground, where the eclipse is seen, and through it to its middle. */
   const standThere = async () => {
     const id = stop();
-    setFailed(false);
     const { stand: to, home, offset } = shown.current!, { eclipse } = homeSky.current!;
     try {
       const local = to === home ? eclipse.local
@@ -373,7 +377,6 @@ export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
     if (sky.current) sky.current.open = false;
     shown.current = null;
     setView(null);
-    setFailed(false);
   };
 
   return { view, failed, next, standThere, toSpace, toggleWhole, togglePlay, slide, turn, close, cancel: stop };

@@ -562,6 +562,10 @@ describe('SkyWindow', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load the eclipse');
     expect(title()).toBe('The sky above Milpitas');
 
+    // the message goes with the next thing that is done
+    await press('Pull back to space');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
     await press('Next eclipse');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(title()).toBe('Ring eclipse of the Sun');
@@ -724,6 +728,33 @@ describe('SkyWindow', () => {
     await chooseHome('Hyderabad');
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load the eclipse');
     expect(eclipseView().gE).toBe(1);
+  });
+
+  it('races to an eclipse years away with the true sky of every day on the way', async () => {
+    const clock = clockwork();
+    reducedMotion(true);
+    await openSky();
+    await press('Next eclipse');
+    const moonAt = (ms: number) => (135 + (ms - NOW) / (24 * HOUR) * 13.18) % 360;
+    vi.mocked(fetchSkyViewSeries).mockImplementation(async ({ start, count, stepMinutes }) => {
+      if (count > 288) throw new Error('the API takes at most 288');
+      return Array.from({ length: count }, (_, i) => {
+        const ms = start.getTime() + i * stepMinutes * MINUTE, sky = snapshot(ms);
+        sky.bodies[1].ecliptic_coords.longitude = moonAt(ms);
+        return sky;
+      });
+    });
+    reducedMotion(false);
+    fakeTimeouts();
+
+    await pick('Dec 31, 2028');
+    clock.tick(900);
+    for (let second = 1; second <= 7; second += 1) {
+      clock.tick(1000);
+      const { ms, moon } = view().moment;
+      expect(Math.abs((moon - moonAt(ms) + 540) % 360 - 180)).toBeLessThan(.01);
+    }
+    expect(view().moment.ms).toBeGreaterThan(Date.parse('2028-11-01'));
   });
 
   /** Holds back the next answer of the eclipse service until the test gives it, or fails it. */
