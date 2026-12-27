@@ -41,9 +41,9 @@ func TestPlanetPositionsMatchReference(t *testing.T) {
 			for planet, v := range planets {
 				assert.LessOrEqual(t, angleDiff(v[0], v[1]), 0.25, "%s %s %s", name, r.when, planet)
 			}
+			assert.LessOrEqual(t, angleDiff(pos.Moon.Longitude, r.moon), 0.1, "%s moon %s", name, r.when)
 			if name == "swiss" {
 				assert.LessOrEqual(t, angleDiff(pos.Sun.Longitude, r.sun), 0.1, "sun %s", r.when)
-				assert.LessOrEqual(t, angleDiff(pos.Moon.Longitude, r.moon), 0.1, "moon %s", r.when)
 			}
 		}
 	}
