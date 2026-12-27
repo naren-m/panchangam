@@ -1,0 +1,172 @@
+import { test, expect, type Page } from '@playwright/test';
+
+// The sky window as the first page (#211). The API is answered here, so no Go service is needed.
+const NOW = Date.parse('2026-12-26T19:50:00Z');
+const HOUR = 3_600_000;
+
+const snapshot = (ms: number) => ({
+  timestamp: new Date(ms).toISOString(),
+  ayanamsa: { name: 'Lahiri', degrees: 24.23 },
+  local_sidereal_time: 273,
+  bodies: [
+    { id: 'sun', ecliptic_coords: { longitude: 275, latitude: 0 } },
+    { id: 'moon', ecliptic_coords: { longitude: 135, latitude: 1 } },
+  ],
+  nodes: {},
+});
+
+/** Counts every call to the browser's location, and leaves the call to run. */
+async function open(page: Page) {
+  await page.addInitScript(() => {
+    const calls = window as unknown as { locationAsked: number };
+    calls.locationAsked = 0;
+    const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+    navigator.geolocation.getCurrentPosition = (...args) => { calls.locationAsked += 1; real(...args); };
+  });
+  await page.route('**/api/v1/sky-view*', route => {
+    const query = new URL(route.request().url()).searchParams;
+    const start = Date.parse(`${query.get('date')}T${query.get('time')}Z`);
+    const step = Number(query.get('step_minutes')) * 60_000;
+    return route.fulfill({ json: { snapshots: Array.from({ length: Number(query.get('count')) }, (_, i) => snapshot(start + i * step)) } });
+  });
+  await page.route('**/api/v1/panchangam*', route => route.fulfill({ json: {
+    date: new URL(route.request().url()).searchParams.get('date'),
+    tithi: 'Krishna Chaturthi', nakshatra: 'Ashlesha', yoga: 'Vaidhriti', karana: 'Balava',
+    sunrise_time: '07:20:00', sunset_time: '16:55:00', events: [],
+    muhurtas: [{ start: new Date(NOW - 6 * HOUR).toISOString(), end: new Date(NOW + 18 * HOUR).toISOString() }],
+  } }));
+  await page.clock.setFixedTime(NOW);
+  await page.goto('/');
+}
+
+const asked = (page: Page) => page.evaluate(() => (window as unknown as { locationAsked: number }).locationAsked);
+const title = (page: Page) => page.getByRole('heading', { level: 1 });
+
+test('the first visit shows the sky now at the chosen place, and asks for no location', async ({ page }) => {
+  await open(page);
+
+  await expect(title(page)).toHaveText('The sky above Milpitas');
+  await expect(page.locator('#when')).toHaveText(/^Milpitas, Sat, Dec 26, 2026(,| at) 11:50 AM \(now\)$/);
+  await expect(page.getByLabel('Standing in').locator('option:checked')).toHaveText('Milpitas, California');
+  // the sky has been drawn, so everything that runs on opening has run
+  await expect(page.locator('#tags span', { hasText: 'Sun' }).first()).toBeVisible();
+  expect(await asked(page)).toBe(0);
+});
+
+test('shows the place, time and words while the 3D code is still on its way', async ({ page }) => {
+  let arrive = () => {};
+  const held = new Promise<void>(resolve => { arrive = resolve; });
+  // the module in `npm run dev`, the chunk in a build
+  await page.route(/\/SkyWindow(\.tsx|-[\w-]+\.js)(\?.*)?$/, async route => { await held; await route.continue(); });
+  await open(page);
+
+  await expect(title(page)).toHaveText('The sky above Milpitas');
+  await expect(page.locator('#when')).toContainText('11:50 AM');
+  await expect(page.getByText('Loading the sky picture')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'What the Surya Siddhanta says' })).toBeVisible();
+  await expect(page.locator('#gl')).toHaveCount(0);
+
+  arrive();
+  await expect(page.locator('#gl')).toBeVisible();
+});
+
+test('a name has no transition, and is at its final place on the first frame', async ({ page }) => {
+  // Measures the first name as soon as it is given a place, before that frame is painted, and again later.
+  await page.addInitScript(() => {
+    const seen = window as unknown as { firstName?: { duration: string; first: number[]; later: number[] } };
+    const observer = new MutationObserver(() => {
+      const tag = document.querySelector<HTMLElement>('#tags span:not([hidden])[style*="translate"]');
+      if (!tag) return;
+      observer.disconnect();
+      // the middle, which a late font cannot move
+      const middle = () => { const box = tag.getBoundingClientRect(); return [box.x + box.width / 2, box.y + box.height / 2]; };
+      const duration = getComputedStyle(tag).transitionDuration, first = middle();
+      setTimeout(() => { seen.firstName = { duration, first, later: middle() }; }, 500);
+    });
+    observer.observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['style'] });
+  });
+  await open(page);
+
+  const found = await page.waitForFunction(() => (window as unknown as { firstName?: unknown }).firstName);
+  const name = await found.jsonValue() as { duration: string; first: number[]; later: number[] };
+  expect(name.duration).toBe('0s');
+  expect(name.first[0]).toBeCloseTo(name.later[0], 0);
+  expect(name.first[1]).toBeCloseTo(name.later[1], 0);
+});
+
+test.describe('use my location', () => {
+  test.describe('allowed', () => {
+    test.use({ permissions: ['geolocation'], geolocation: { latitude: 17.5, longitude: 78.25 }, timezoneId: 'Asia/Kolkata' });
+
+    test('moves the sky to where the person is', async ({ page }) => {
+      await open(page);
+      const request = page.waitForRequest(r => r.url().includes('/sky-view') && r.url().includes('lat=17.5&'));
+      await page.getByRole('button', { name: 'Use my location' }).click();
+
+      // the device's own zone, which browsers name either way
+      expect(new URL((await request).url()).searchParams.get('tz')).toMatch(/^Asia\/(Kolkata|Calcutta)$/);
+      await expect(title(page)).toHaveText('The sky above your location');
+      await expect(page.getByLabel('Standing in').locator('option:checked')).toHaveText('My location');
+      expect(await asked(page)).toBe(1);
+    });
+  });
+
+  test.describe('refused', () => {
+    test.use({ permissions: [] });
+
+    test('keeps the chosen place and says so', async ({ page }) => {
+      await open(page);
+      await page.getByLabel('Standing in').selectOption({ label: 'London, England' });
+      await page.getByRole('button', { name: 'Use my location' }).click();
+
+      await expect(page.getByRole('status')).toHaveText('Could not get your location. Still showing London.');
+      await expect(title(page)).toHaveText('The sky above London');
+    });
+  });
+});
+
+const PAGES: [view: string, heading: RegExp | null][] = [
+  ['Calendar', null],
+  ['Table', /Table View/],
+  ['Analytics', /Analytics/],
+  ['Birthdays', /^Birthdays$/],
+  ['Planets', /^Planets$/],
+  ['Read the book', /^Read the book$/],
+];
+
+for (const how of ['mouse', 'keyboard'] as const) {
+  for (const [view, heading] of PAGES) {
+    test(`${view} opens from the first page by ${how}`, async ({ page }) => {
+      await open(page);
+      const press = async (name: string, role: 'link' | 'button') => {
+        const control = page.getByRole(role, { name, exact: true });
+        if (how === 'mouse') return control.click();
+        // Tab until it has the focus, so a control that the keyboard cannot reach fails here.
+        for (let i = 0; i < 80; i++) {
+          if (await control.evaluate(element => element === document.activeElement)) break;
+          await page.keyboard.press('Tab');
+        }
+        await expect(control).toBeFocused();
+        await page.keyboard.press('Enter');
+      };
+
+      await press('Calendar and other pages', 'link');
+      await expect(page.getByText('Hindu Calendar & Astronomical Almanac')).toBeVisible();
+      // Getting there is what is tested: the Planets page needs more of a sky than the one answered above.
+      await page.route('**/api/v1/sky-view*', route => route.fulfill({ status: 503, json: {} }));
+      await press(`Switch to ${view} view`, 'button');
+      await expect(page.getByRole('button', { name: `Switch to ${view} view` })).toHaveAttribute('aria-pressed', 'true');
+      if (heading) await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
+    });
+  }
+}
+
+test('#sky-window still opens the sky window, and Back returns to it from the calendar', async ({ page }) => {
+  await open(page);
+  await page.goto('/#sky-window');
+  await expect(title(page)).toHaveText('The sky above Milpitas');
+  await page.getByRole('link', { name: 'Calendar and other pages' }).click();
+  await expect(page.getByText('Hindu Calendar & Astronomical Almanac')).toBeVisible();
+  await page.goBack();
+  await expect(title(page)).toHaveText('The sky above Milpitas');
+});

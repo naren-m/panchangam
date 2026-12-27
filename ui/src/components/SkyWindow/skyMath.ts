@@ -3,6 +3,7 @@
 // ecliptic north pole. No Sun or Moon position is computed here; they come
 // from /api/v1/sky-view.
 import { Quaternion, Vector3 } from 'three';
+import { popularLocations } from '../../services/locationData';
 import type { SkySnapshot } from '../../services/skyViewApi';
 
 export const R = Math.PI / 180;
@@ -15,21 +16,21 @@ export const smooth = (a: number, b: number, x: number) => {
 };
 
 export interface Place {
+  /** The words for the place in the picture and the panel. */
   name: string;
+  /** How the place list names it. */
+  label?: string;
   latitude: number;
   longitude: number;
   timezone: string;
 }
 
-export const PLACES: Place[] = ([
-  ['Milpitas', 37.43, -121.9, 'America/Los_Angeles'],
-  ['Hyderabad', 17.39, 78.49, 'Asia/Kolkata'],
-  ['Vijayawada', 16.51, 80.65, 'Asia/Kolkata'],
-  ['Bengaluru', 12.97, 77.59, 'Asia/Kolkata'],
-  ['Ujjain', 23.18, 75.77, 'Asia/Kolkata'],
-  ['London', 51.51, -0.13, 'Europe/London'],
-  ['Sydney', -33.87, 151.21, 'Australia/Sydney'],
-] as const).map(([name, latitude, longitude, timezone]) => ({ name, latitude, longitude, timezone }));
+/** The app's own places. The picture and the panel say the city; the list says the full name. */
+export const PLACES: Place[] = popularLocations.map(({ name, latitude, longitude, timezone }) =>
+  ({ name: name.split(',')[0], label: name, latitude, longitude, timezone }));
+
+/** Two cities may share a name, and "your location" moves, so loaded skies are kept by position. */
+export const placeKey = ({ latitude, longitude }: Place) => `${latitude}|${longitude}`;
 
 /** Unit vector of an ecliptic longitude and latitude, degrees. */
 export const dirE = (lon: number, lat = 0) =>

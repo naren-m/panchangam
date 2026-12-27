@@ -1,7 +1,7 @@
 // The month the slider covers in "One month" mode: hourly moments, loaded once, so dragging asks for nothing.
 import { useEffect, useRef, useState } from 'react';
 import { fetchSkyViewSeries } from '../../services/skyViewApi';
-import { toMoment, type Place, type SkyMoment } from './skyMath';
+import { placeKey, toMoment, type Place, type SkyMoment } from './skyMath';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -31,9 +31,10 @@ const NONE: SkyMoment[] = [];
 
 export function useMonthSky(place: Place, base: number, wanted: boolean) {
   const start = monthStart(base);
-  const key = `${place.name}|${start}`;
+  const at = placeKey(place);
+  const key = `${at}|${start}`;
   const cache = useRef(new Map<string, Promise<SkyMoment[]>>());
-  const [result, setResult] = useState({ key: '', place: '', moments: NONE, failed: false });
+  const [result, setResult] = useState({ key: '', at: '', moments: NONE, failed: false });
 
   useEffect(() => {
     if (!wanted) return;
@@ -41,11 +42,11 @@ export function useMonthSky(place: Place, base: number, wanted: boolean) {
     const loading = cache.current.get(key) ?? loadMonth(place, start);
     cache.current.set(key, loading);
     loading.then(
-      moments => { if (!stale) setResult({ key, place: place.name, moments, failed: false }); },
+      moments => { if (!stale) setResult({ key, at: placeKey(place), moments, failed: false }); },
       (error: Error) => {
         console.error(error);
         cache.current.delete(key);
-        if (!stale) setResult({ key, place: place.name, moments: NONE, failed: true });
+        if (!stale) setResult({ key, at: placeKey(place), moments: NONE, failed: true });
       },
     );
     return () => { stale = true; };
@@ -53,7 +54,7 @@ export function useMonthSky(place: Place, base: number, wanted: boolean) {
 
   return {
     // Yesterday's month still covers most of today's while that loads; another place's does not.
-    moments: result.place === place.name ? result.moments : NONE,
+    moments: result.at === at ? result.moments : NONE,
     failed: result.key === key && result.failed,
   };
 }
