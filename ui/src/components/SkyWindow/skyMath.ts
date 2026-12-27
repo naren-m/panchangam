@@ -135,3 +135,33 @@ export function momentAt(moments: SkyMoment[], ms: number): SkyMoment | null {
     gast: angle(a.gast, b.gast),
   };
 }
+
+export const NAKSHATRAS = 'Ashwini,Bharani,Krittika,Rohini,Mrigashira,Ardra,Punarvasu,Pushya,Ashlesha,Magha,Purva Phalguni,Uttara Phalguni,Hasta,Chitra,Swati,Vishakha,Anuradha,Jyeshtha,Mula,Purva Ashadha,Uttara Ashadha,Shravana,Dhanishta,Shatabhisha,Purva Bhadrapada,Uttara Bhadrapada,Revati'.split(',');
+export const RASHIS = 'Mesha,Vrishabha,Mithuna,Karka,Simha,Kanya,Tula,Vrischika,Dhanu,Makara,Kumbha,Meena'.split(',');
+
+/** Degrees the Moon is ahead of the Sun, 0 to 360. */
+export const moonFromSun = (sun: number, moon: number) => mod(moon - sun, 360);
+/** 0 to 29: the slice of 12° that the Moon is in, counted from the Sun. */
+export const tithiSlice = (sun: number, moon: number) => Math.floor(moonFromSun(sun, moon) / 12);
+/** 0 to 26, from the Moon's tropical longitude. */
+export const nakshatraIndex = (moon: number, ayanamsa: number) => Math.floor(mod(moon - ayanamsa, 360) * 60 / 800);
+/** 0 to 11, from the Moon's tropical longitude. */
+export const rashiIndex = (moon: number, ayanamsa: number) => Math.floor(mod(moon - ayanamsa, 360) / 30);
+
+/** How far the zone's clock is ahead of UTC at `ms`, in milliseconds. */
+function zoneOffset(timeZone: string, ms: number): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
+  }).formatToParts(ms);
+  const get = (type: string) => Number(parts.find(part => part.type === type)!.value);
+  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute')) - Math.floor(ms / 60_000) * 60_000;
+}
+
+/**
+ * The moment `minutes` from `base`. With `sameClock`, whole days keep the place's
+ * clock time when the clocks change in between.
+ */
+export function sliderTime(timeZone: string, base: number, minutes: number, sameClock: boolean): number {
+  const ms = base + minutes * 60_000;
+  return sameClock ? ms + zoneOffset(timeZone, base) - zoneOffset(timeZone, ms) : ms;
+}

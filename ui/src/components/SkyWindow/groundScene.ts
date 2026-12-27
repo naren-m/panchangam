@@ -1,4 +1,4 @@
-// The view from the ground, ported from docs/prototypes/204-sky-window/index.html.
+// The picture, from the ground and from space, ported from docs/prototypes/204-sky-window/index.html.
 // The prototype runs on three r128, which has no colour management: it is off
 // here while the scene lives, so the colours come out as they do there.
 import {
@@ -11,10 +11,9 @@ import { LAND } from '../../data/sky/land';
 import { STARS } from '../../data/sky/stars';
 import { ZLINES } from '../../data/sky/zodiacLines';
 import {
-  R, TILT, altaz, clamp, dirE, frameAt, mix, mod, skyColours, smooth, type Place, type SkyMoment,
+  NAKSHATRAS, R, TILT, altaz, clamp, dirE, frameAt, mix, nakshatraIndex, skyColours, smooth, type Place, type SkyMoment,
 } from './skyMath';
-
-const NAK = 'Ashwini,Bharani,Krittika,Rohini,Mrigashira,Ardra,Punarvasu,Pushya,Ashlesha,Magha,Purva Phalguni,Uttara Phalguni,Hasta,Chitra,Swati,Vishakha,Anuradha,Jyeshtha,Mula,Purva Ashadha,Uttara Ashadha,Shravana,Dhanishta,Shatabhisha,Purva Bhadrapada,Uttara Bhadrapada,Revati'.split(',');
+import { createSpaceObjects, spaceNames } from './spaceScene';
 
 const MARIA = [[-.3, .42, .27], [.2, .4, .17], [.36, .14, .19], [.68, .3, .1], [-.62, .1, .24], [-.55, -.12, .2], [-.22, -.32, .17], [-.52, -.42, .11], [.58, -.08, .14], [.42, -.24, .1], [0, .12, .1]];
 const CR = [[-.12, -.7, .05], [-.33, .16, .045], [-.55, .13, .03], [.3, -.62, .04], [.1, -.45, .035], [-.2, -.58, .03], [.05, .75, .035], [.55, .6, .03], [.7, -.45, .035], [-.7, .4, .03]];
@@ -127,6 +126,10 @@ export interface GroundView {
   pitch: number;
   gfov: number;
   see: boolean;
+  /** How far the camera has pulled back: 0 on the ground, 1 in space. */
+  zoom: number;
+  /** Where the camera is going or has arrived. */
+  space: boolean;
 }
 
 export interface GroundScene {
@@ -205,7 +208,10 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
   person.renderOrder = 20;
   scene.add(person);
 
-  // Moon and Sun, centred on the person
+  const space = createSpaceObjects();
+  scene.add(space.air);
+
+  // Moon and Sun; their centre slides from the person to the Earth
   const sky = new Group();
   scene.add(sky);
   const moonMap = canvas2d(1024, 512, c => {
@@ -229,6 +235,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
   const sun = new Mesh(new SphereGeometry(1, 40, 24), new MeshBasicMaterial({ color: 0xfff6e2, transparent: true }));
   sun.renderOrder = 5;
   sky.add(sun);
+  sky.add(space.flat);
 
   // horizon and path of the Sun
   const horizon = new Line(
@@ -255,67 +262,85 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       camera.aspect = W / H;
     },
 
-    draw({ place, moment, yaw, pitch, gfov, see }) {
+    draw({ place, moment, yaw, pitch, gfov, see, zoom: t, space: going }) {
       if (W < 2) return;
       const frame = frameAt(place, moment.gast), { up, east, north } = frame;
       const sunDir = dirE(moment.sun), moonDir = dirE(moment.moon, moment.moonLatitude);
       const sunAlt = altaz(sunDir, frame).alt, moonAlt = altaz(moonDir, frame).alt;
 
       const colours = skyColours(sunAlt), u = skyMaterial.uniforms;
+      const domeShown = 1 - smooth(.1, .6, t);
       u.top.value.setRGB(...colours.top);
       u.low.value.setRGB(...colours.low);
       u.u.value.copy(up);
       u.s.value.copy(sunDir);
       u.glow.value = colours.glow;
-      u.a.value = see ? mix(1, .3, colours.day) : 1;
+      u.a.value = domeShown * (see ? mix(1, .3, colours.day) : 1);
       renderer.setClearColor(0x05070c);
-      const starsShown = Math.max(colours.night, see ? .9 : 0);
+      const starsShown = Math.max(colours.night, 1 - domeShown, see ? .9 : 0);
       starMaterial.uniforms.o.value = starsShown;
       lineMaterial.opacity = .26 * starsShown;
       starGroup.rotation.y = .0139666 * (moment.ms - 946728e6) / 31557600000 * R;
 
       earth.rotation.y = moment.gast * R;
       earthMaterial.uniforms.s.value.copy(sunDir);
-      earthMaterial.uniforms.o.value = see ? .4 : 1;
-      earthMaterial.depthWrite = !see;
+      earthMaterial.uniforms.o.value = see ? mix(.4, 1, t) : 1;
+      earthMaterial.depthWrite = !(see && t < .5);
 
-      sky.position.copy(up);
-      const shown = (altitude: number) => Math.max(see ? .45 : 0, smooth(-2, .5, altitude));
+      const centre = up.clone().multiplyScalar(1 - t), k = Math.pow(9, 1 - t);
+      sky.position.copy(centre);
+      const shown = (altitude: number) =>
+        Math.max(see ? .45 : 0, t > .02 ? smooth(.02, .3, t) : 0, smooth(-2, .5, altitude));
       const moonShown = shown(moonAlt), sunShown = shown(sunAlt);
-      moon.position.copy(moonDir).multiplyScalar(4.2 * 9);
-      moon.scale.setScalar(.3 * 9);
+      moon.position.copy(moonDir).multiplyScalar(4.2 * k);
+      moon.scale.setScalar(mix(.3, .52, t) * k);
       moon.up.set(0, 1, 0);
-      moon.lookAt(up);
+      moon.lookAt(centre);
       moonMaterial.uniforms.s.value.copy(sunDir);
       moonMaterial.uniforms.o.value = moonShown;
-      moonMaterial.uniforms.da.value = 1 - colours.day * .93;
+      moonMaterial.uniforms.da.value = mix(1 - colours.day * .93, 1, 1 - domeShown);
       moon.visible = moonShown > .01;
-      sun.position.copy(sunDir).multiplyScalar(6 * 9);
-      sun.scale.setScalar(.34 * 9);
+      sun.position.copy(sunDir).multiplyScalar(6 * k);
+      sun.scale.setScalar(mix(.34, .72, t) * k);
       halo.position.copy(sun.position);
-      halo.scale.setScalar(2.2 * 9);
+      halo.scale.setScalar(mix(2.2, 3, t) * k);
       sun.material.opacity = halo.material.opacity = sunShown;
       sun.visible = halo.visible = sunShown > .01;
+      space.update(moment, sunDir, moonDir, centre, t);
 
+      const onGround = 1 - smooth(0, .25, t);
       horizon.position.copy(up);
       horizon.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), up);
-      horizon.material.opacity = .45;
+      horizon.material.opacity = .45 * onGround;
       ecliptic.position.copy(up);
-      ecliptic.material.opacity = .45 * starsShown;
+      ecliptic.material.opacity = .45 * onGround * starsShown;
+      horizon.visible = ecliptic.visible = onGround > 0;
 
-      // camera
-      camera.fov = gfov;
+      // camera: from behind the person to high above the plane of the Sun and Moon
+      const portrait = W / H < 1, spaceFov = 34, fov = mix(gfov, spaceFov, smooth(0, .8, t));
+      camera.fov = fov;
       camera.updateProjectionMatrix();
       const heading = north.clone().multiplyScalar(Math.cos(yaw * R)).addScaledVector(east, Math.sin(yaw * R));
       const eye = up.clone().multiplyScalar(1.15).addScaledVector(heading, -.44);
       const forward = heading.clone().multiplyScalar(Math.cos(pitch * R)).addScaledVector(up, Math.sin(pitch * R));
-      camera.position.copy(eye);
-      camera.quaternion.copy(new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(eye, eye.clone().add(forward), up)));
+      const fit = 9.7, tan = Math.tan(spaceFov / 2 * R);
+      const distance = Math.max(fit / (tan * W / H), fit / (tan * (H < 560 ? .80 : .84)));
+      const above = new Vector3(0, 1, 0).multiplyScalar(Math.cos(12 * R)).addScaledVector(sunDir, -Math.sin(12 * R));
+      const from = eye.clone().normalize();
+      const turn = new Quaternion().setFromUnitVectors(from, above);
+      const toward = from.clone().applyQuaternion(new Quaternion().slerp(turn, smooth(.1, 1, t)));
+      camera.position.copy(toward).multiplyScalar(eye.length() * Math.pow(distance / eye.length(), t));
+      if (t === 0) camera.position.copy(eye);
+      const look = (position: Vector3, ahead: Vector3, top: Vector3) =>
+        new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(position, position.clone().add(ahead), top));
+      camera.quaternion.copy(look(eye, forward, up))
+        .slerp(look(camera.position, camera.position.clone().negate(), sunDir), smooth(0, .36, t));
+      camera.setViewOffset(W, H, 0, Math.round((portrait ? -4 : -H * .01) * t), W, H);
       camera.updateMatrixWorld();
 
       // the person faces the camera and stands on up
       person.position.copy(up);
-      person.scale.setScalar(.2);
+      person.scale.setScalar(mix(.2, 1.5, smooth(.15, 1, t)));
       const toCamera = camera.position.clone().sub(person.position);
       const x = up.clone().cross(toCamera).normalize(), z = x.clone().cross(up).normalize();
       person.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, up, z));
@@ -331,22 +356,27 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
         const q = project(v);
         if (q) names.push([q[0], q[1] + dy, text, className]);
       };
-      const radius = (r: number, distance: number) => r / distance / Math.tan(gfov / 2 * R) * H / 2;
-      const moonAt = moon.position.clone().add(up), sunAt = sun.position.clone().add(up);
+      const radius = (r: number, away: number) => r / away / Math.tan(fov / 2 * R) * H / 2;
+      const moonAt = moon.position.clone().add(centre), sunAt = sun.position.clone().add(centre);
       const moonRadius = radius(moon.scale.x, moonAt.distanceTo(camera.position));
       const sunRadius = radius(sun.scale.x, sunAt.distanceTo(camera.position));
-      if (moonShown > .3) name(moonAt, 'Moon' + (moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12);
-      if (sunShown > .3) name(sunAt, 'Sun' + (sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + 14);
-      for (const [text, a] of [['North', 0], ['East', 90], ['South', 180], ['West', 270]] as const) {
-        name(up.clone().addScaledVector(north, Math.cos(a * R) * 300).addScaledVector(east, Math.sin(a * R) * 300), text, 'dim', 10);
+      if (moonShown > .3) name(moonAt, 'Moon' + (t < .1 && moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12);
+      if (sunShown > .3) name(sunAt, 'Sun' + (t < .1 && sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + (t > .5 ? 10 : 14));
+      // the ring names wait until the camera has all but arrived
+      if (t > .92) for (const spaceName of spaceNames(moment, W)) name(spaceName.at, spaceName.text, spaceName.className, 0);
+      if (t < .08) {
+        for (const [text, a] of [['North', 0], ['East', 90], ['South', 180], ['West', 270]] as const) {
+          name(up.clone().addScaledVector(north, Math.cos(a * R) * 300).addScaledVector(east, Math.sin(a * R) * 300), text, 'dim', 10);
+        }
+        if (starsShown > .5 && moonShown > .3) {
+          name(moonAt, 'in ' + NAKSHATRAS[nakshatraIndex(moment.moon, moment.ayanamsa)], 'dim', moonRadius + 29);
+        }
       }
-      const nakshatra = Math.floor(mod(moment.moon - moment.ayanamsa, 360) * 60 / 800);
-      if (starsShown > .5 && moonShown > .3) name(moonAt, 'in ' + NAK[nakshatra], 'dim', moonRadius + 29);
 
       let n = 0;
       const boxes: number[][] = [];
       const feet = project(up.clone()), head = project(up.clone().multiplyScalar(1.2));
-      if (feet && head) boxes.push([head[0] - 34, head[1], head[0] + 34, feet[1]]);
+      if (t < .08 && feet && head) boxes.push([head[0] - 34, head[1], head[0] + 34, feet[1]]);
       for (const [x0, y, text, className] of names) {
         let element = tagElements[n];
         if (!element) {
@@ -361,7 +391,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
         const left = clamp(x0 - w / 2, 4, W - w - 4), top = y - h / 2;
         // keep names off the title, the buttons, the person and each other
         if (x0 < -20 || x0 > W + 20 || y < 0 || y > H
-          || (top < 74 && left < 250) || (top + h > H - (W < 560 ? 112 : 62) && left < 640)
+          || (top < 74 && left < 250) || (top + h > H - (W < 560 && !going ? 112 : 62) && left < (going ? 215 : 640))
           || boxes.some(b => left < b[2] && left + w > b[0] && top < b[3] && top + h > b[1])) {
           element.hidden = true;
           continue;
