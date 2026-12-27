@@ -16,6 +16,14 @@ interface PanelVerse {
   sum: (numbers: SkyNumbers, placeName: string) => ReactNode;
 }
 
+/** "More from the book": the other verses on each button's topic, in the order shown. A fixed list, never picked at run time. */
+export const MORE_VERSES: Record<VerseKey, readonly string[]> = {
+  you: ['13.15', '13.03', '12.54', '12.32', '12.38', '12.39', '12.40', '12.41', '12.55', '12.70', '12.71', '12.72'],
+  tithi: ['14.12', '14.14', '2.69'],
+  nak: ['2.65', '3.09', '3.10', '14.09'],
+  moon: ['10.01', '10.15'],
+};
+
 const minutes = (degrees: number) => Math.round(degrees * 60).toLocaleString('en');
 
 const entry = (verse: PanelVerse) => ({ ...verse, verse: VERSES.find(v => v.id === verse.id)! });

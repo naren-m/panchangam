@@ -65,6 +65,7 @@ export function SkyWindow() {
   const [month, setMonth] = useState(false);
   const [noPicture, setNoPicture] = useState(false);
   const [verse, setVerse] = useState<VerseKey>('you');
+  const [related, setRelated] = useState<string>();
   const { light, look, toggle } = useLook();
   const tip = useTip();
   const book = useRef<HTMLDivElement>(null);
@@ -228,8 +229,13 @@ export function SkyWindow() {
     const box = e.currentTarget.getBoundingClientRect();
     return { box, x: e.clientX - box.left, y: e.clientY - box.top };
   };
-  const openVerse = (key: VerseKey) => {
+  // a button, on the panel or in the picture, always starts at its own verse
+  const chooseVerse = (key: VerseKey) => {
     setVerse(key);
+    setRelated(undefined);
+  };
+  const openVerse = (key: VerseKey) => {
+    chooseVerse(key);
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     book.current?.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
   };
@@ -333,7 +339,7 @@ export function SkyWindow() {
         <input type="range" id="time" aria-label="Slide time" min={-half} max={half} step={step}
           value={offset} onChange={e => { setOffset(Number(e.target.value)); setLive(false); }} />
         <div className="ends"><span>{end(-half)}</span><span>{end(half)}</span></div>
-        <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={setVerse} bookRef={book} tip={tip} />
+        <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
         <div className="row place">
           <label htmlFor="place">Standing in</label>
           <select id="place" value={placeIndex} onChange={e => choosePlace(Number(e.target.value))}>
