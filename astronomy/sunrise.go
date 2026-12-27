@@ -2,7 +2,7 @@ package astronomy
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"math"
 	"time"
 
@@ -104,8 +104,8 @@ func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.T
 			attribute.String("final_sunset", found.Sunset.Format("15:04:05")))
 		return found, nil
 	}
-	err = fmt.Errorf("no sunrise and sunset on %s in %s at latitude %.4f, longitude %.4f",
-		date.Format("2006-01-02"), date.Location(), loc.Latitude, loc.Longitude)
+	// Without the date and the place: this text is logged, and they can be somebody's birth.
+	err = errors.New("no sunrise and sunset on this date at this place")
 	span.RecordError(err)
 	return nil, err
 }

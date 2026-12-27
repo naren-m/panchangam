@@ -112,7 +112,7 @@ func (s limbSpec) crossing(ctx context.Context, m *ephemeris.Manager, from time.
 	// from points a few seconds apart would only amplify ephemeris noise.
 	rate := (d1 - d0) / t1.Sub(t0).Hours() // degrees per hour
 	if rate <= 0 {
-		return time.Time{}, fmt.Errorf("%s angle is not increasing near %s", s.kind, from.Format(time.RFC3339))
+		return time.Time{}, fmt.Errorf("%s angle is not increasing", s.kind)
 	}
 	for i := 0; i < crossingMaxIter; i++ {
 		if math.Abs(d1) < crossingTolerance {
@@ -125,7 +125,7 @@ func (s limbSpec) crossing(ctx context.Context, m *ephemeris.Manager, from time.
 		}
 		d1 = signedDelta(a1, target)
 	}
-	return time.Time{}, fmt.Errorf("%s boundary near %s did not converge", s.kind, from.Format(time.RFC3339))
+	return time.Time{}, fmt.Errorf("%s boundary did not converge", s.kind)
 }
 
 // indexAt returns the zero-based value index in force at t.
@@ -176,7 +176,7 @@ func (s limbSpec) intervals(ctx context.Context, m *ephemeris.Manager, from, to 
 			return nil, err
 		}
 		if len(out) > 8 {
-			return nil, fmt.Errorf("too many %s intervals between %s and %s", s.kind, from.Format(time.RFC3339), to.Format(time.RFC3339))
+			return nil, fmt.Errorf("too many %s intervals in one day", s.kind)
 		}
 	}
 }

@@ -46,14 +46,15 @@ func TestWriteHealthCheckResponseReturnsWriteError(t *testing.T) {
 func TestLoggingMiddleware(t *testing.T) {
 	const asked = "date=2014-11-13&time=03:30:00&lat=16.5062&lng=80.648&tz=Asia/Kolkata"
 	tests := []struct {
-		name, path, query, logged string
+		name, path, query string
 	}{
-		{"no query", "/test", "", `query=""`},
-		{"another route keeps its query", "/api/v1/eclipses", "count=3", `query="count=3"`},
-		{"a birthday", indianBirthdayPath, asked, "query=[redacted]"},
-		{"a day's panchangam", panchangamPath, asked, "query=[redacted]"},
-		{"a sky", skyViewPath, asked, "query=[redacted]"},
-		{"a private route without a query", skyViewPath, "", `query=""`},
+		{"no query", "/test", ""},
+		{"a birthday", indianBirthdayPath, asked},
+		{"a day's panchangam", "/api/v1/panchangam", asked},
+		{"a sky", "/api/v1/sky-view", asked},
+		{"the current tithi", "/api/v1/tithi/current", asked},
+		{"eclipses", "/api/v1/eclipses", asked},
+		{"a route of tomorrow", "/api/v2/anything", asked},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -78,8 +79,9 @@ func TestLoggingMiddleware(t *testing.T) {
 			assert.Equal(t, "test-123", w.Header().Get("X-Request-Id"))
 			assert.NotEmpty(t, w.Header().Get("X-Response-Time"))
 			assert.Contains(t, logs.String(), "path="+tt.path)
-			assert.Contains(t, logs.String(), tt.logged)
-			assert.NotContains(t, logs.String(), "2014-11-13")
+			for _, secret := range []string{"2014-11-13", "03:30", "16.5062", "80.648", "Kolkata"} {
+				assert.NotContains(t, logs.String(), secret)
+			}
 		})
 	}
 }

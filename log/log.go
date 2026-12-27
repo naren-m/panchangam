@@ -3,11 +3,12 @@ package log
 import (
 	"context"
 	"fmt"
-	"github.com/naren-m/panchangam/observability"
-	"go.opentelemetry.io/otel/attribute"
 	"io"
 	"log/slog"
 	"os"
+
+	"github.com/naren-m/panchangam/observability"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 var logger *slog.Logger
@@ -24,8 +25,7 @@ var privateKeys = map[string]bool{
 	"latitude": true, "longitude": true, "location": true, "timezone": true, "region": true,
 	"tithi": true, "nakshatra": true, "raasi": true, "yoga": true, "karana": true, "vara": true, "month": true,
 	"sunrise": true, "sunset": true, "utc_sunrise": true, "utc_sunset": true, "local_sunrise": true, "local_sunset": true,
-	"warning": true, // the time zone warning repeats the coordinates
-	"key":     true, // a cache key is made of the date and the coordinates
+	"key": true, // a cache key is made of the date and the coordinates
 }
 
 func newLogger(w io.Writer) *slog.Logger {
@@ -33,6 +33,9 @@ func newLogger(w io.Writer) *slog.Logger {
 		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 			if privateKeys[a.Key] {
 				a.Value = slog.StringValue("[redacted]")
+			}
+			if err, ok := a.Value.Any().(error); ok {
+				a.Value = slog.StringValue(observability.ErrorForLog(err))
 			}
 			return a
 		},

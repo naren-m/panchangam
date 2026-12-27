@@ -138,7 +138,7 @@ func TestCalculateSunTimes(t *testing.T) {
 			location: Location{Latitude: 64.1466, Longitude: -21.9426},
 			date:     time.Date(2027, 6, 17, 0, 0, 0, 0, loadZone(t, "Atlantic/Reykjavik")),
 			desc:     "No sunset on the asked date",
-			wantErr:  "no sunrise and sunset on 2027-06-17",
+			wantErr:  "no sunrise and sunset on this date at this place",
 		},
 	}
 

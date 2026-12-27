@@ -5,6 +5,8 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // publicAttributes are the only attributes that may leave the process in a trace
@@ -40,6 +42,16 @@ func publicOnly(attributes []attribute.KeyValue) []attribute.KeyValue {
 		}
 	}
 	return kept
+}
+
+// ErrorForLog is what a log may say about an error. An InvalidArgument error tells
+// the caller what was wrong with the request, often by repeating it, so the log
+// gets its code only. Every other error text must hold no request data.
+func ErrorForLog(err error) string {
+	if s, ok := status.FromError(err); ok && s.Code() == codes.InvalidArgument {
+		return s.Code().String()
+	}
+	return err.Error()
 }
 
 // privateExporter passes spans on with their names, times and status, and only

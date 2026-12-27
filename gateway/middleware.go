@@ -48,18 +48,10 @@ func handleGRPCError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-const (
-	indianBirthdayPath = "/api/v1/indian-birthday"
-	panchangamPath     = "/api/v1/panchangam"
-	skyViewPath        = "/api/v1/sky-view"
-)
+const indianBirthdayPath = "/api/v1/indian-birthday"
 
-// privatePaths are the routes whose request data must never be logged. The sky of
-// a birth is asked for like any other sky, so those two routes are always here: a
-// mark on the births alone would itself say which ones they are.
-var privatePaths = map[string]bool{indianBirthdayPath: true, panchangamPath: true, skyViewPath: true}
-
-// loggingMiddleware adds request logging.
+// loggingMiddleware adds request logging. It never logs the query: the sky of a birth
+// is asked for like any other sky, so any query can hold a birth date and place.
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -74,16 +66,9 @@ func loggingMiddleware(next http.Handler) http.Handler {
 		duration := time.Since(start)
 		w.Header().Set("X-Response-Time", duration.String())
 
-		// Birth details must never reach the logs, even from a misdirected query string.
-		query := r.URL.RawQuery
-		if privatePaths[r.URL.Path] && query != "" {
-			query = "[redacted]"
-		}
-
 		logger.Info("HTTP request",
 			"method", r.Method,
 			"path", r.URL.Path,
-			"query", query,
 			"status", wrapper.statusCode,
 			"duration", duration,
 			"request_id", requestID,

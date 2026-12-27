@@ -1,6 +1,7 @@
 package panchangam
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -42,7 +43,7 @@ func (tp *TimezoneParser) ParseTimezone(tz string) (*time.Location, error) {
 		return loc, nil
 	}
 
-	return nil, fmt.Errorf("invalid timezone '%s': must be a valid IANA timezone identifier (e.g., 'Asia/Kolkata') or UTC offset (e.g., '+05:30', '-08:00')", tz)
+	return nil, errors.New("must be a valid IANA timezone identifier (e.g., 'Asia/Kolkata') or UTC offset (e.g., '+05:30', '-08:00')")
 }
 
 // parseUTCOffset parses UTC offset formats like "+05:30", "-08:00", "UTC+5:30"
