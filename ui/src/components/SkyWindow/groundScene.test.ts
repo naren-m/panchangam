@@ -88,13 +88,15 @@ describe('the picture from space', () => {
     expect(ground({ see: true, through: 1 })).toEqual(ground({ see: true }));
     expect(ground({ see: true, through: .5 })).not.toEqual(ground({ see: true }));
 
-    // a longer title keeps more names away
+    // a longer title, or more over the buttons, keeps more names away
     const written = () => [...tags.querySelectorAll('span')].filter(e => !e.hidden).length;
-    ground({ see: true, yaw: 330 });
+    ground({ see: true, yaw: 30 });
     const all = written();
-    ground({ see: true, yaw: 330, title: { right: 1200, bottom: 760 } });
+    ground({ see: true, yaw: 30, title: { right: 1200, bottom: 760 } });
     expect(all).toBeGreaterThan(0);
     expect(written()).toBe(0);
+    ground({ see: true, yaw: 30, buttons: 760 });
+    expect(written()).toBeLessThan(all);
     picture.dispose();
   });
 });

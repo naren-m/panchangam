@@ -154,6 +154,7 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   // the scene that already has its one redraw for late fonts
   const redrawnForFonts = useRef<GroundScene | null>(null);
   const head = useRef<HTMLDivElement>(null);
+  const acts = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const camera = useRef({ yaw: 0, pitch: 14, gfov: 76, zoom: 0, through: 1 });
   // Set at once by go(), so a second turn of the wheel does not start the move again.
@@ -176,11 +177,11 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   const draw = useCallback(() => {
     const { place: at, moment: m, see: through, space: away, look: colours } = latest.current;
     if (!m) return;
-    // a birth sky's title is longer, with lines under it, so names keep off all of it
+    // a birth sky's title is longer, and its buttons can have lines above them, so names keep off all of it
     const box = at.personal ? head.current : null;
     scene.current?.draw({
       place: at, moment: m, see: through, space: away, look: colours, ...camera.current,
-      ...(box && { title: { right: box.offsetLeft + box.offsetWidth, bottom: box.offsetTop + box.offsetHeight } }),
+      ...(box && { title: { right: box.offsetLeft + box.offsetWidth, bottom: box.offsetTop + box.offsetHeight }, buttons: acts.current!.offsetHeight + 16 }),
     });
   }, []);
 
@@ -487,7 +488,6 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
             {place.name}, {format(place, now, noMoment ? DATE : { ...DATE, ...CLOCK })}
             {live ? ' (now)' : ''}
           </p>
-          {birth && <div role="status">{birthLines.map(line => <p key={String(line)}>{line}</p>)}</div>}
           <SavedNotice saved={saved} place={place} className="saved" />
           {failed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
         </div>
@@ -499,7 +499,8 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
           </p>
         )}
         {noPicture && !noMoment && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
-        <div className="acts">
+        <div className="acts" ref={acts}>
+          {birth && <div role="status" className="said">{birthLines.map(line => <p key={String(line)}>{line}</p>)}</div>}
           {birth && noMoment
             ? <button type="button" id="zoom" onClick={() => setEditing(birth.person)}>{birthClock ? 'Change the birth time' : 'Add the birth time'}</button>
             : <button type="button" id="zoom" onClick={() => go(!space)}>{space ? 'Back to the ground' : 'Pull back to space'}</button>}

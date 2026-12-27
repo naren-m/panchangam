@@ -84,7 +84,10 @@
 /* Birth sky (#246): the page's own buttons and lines, and the Birthdays form in the page's colours */
 .sky-window .head.born{right:auto;max-width:calc(100% - 32px)}
 .sky-window .head.born h1:focus{outline:none}
-.sky-window .head.born [role=status] p{font-size:15px;line-height:1.35;margin-top:6px;width:fit-content;max-width:min(100%,40ch);background:#0b0f16b8;border-radius:8px;padding:6px 10px}
+.sky-window .said{flex:1 0 100%}
+.sky-window .said:empty{display:none}
+.sky-window .said p{font-size:15px;line-height:1.3;width:fit-content;background:#0b0f16b8;border-radius:8px;padding:4px 10px}
+.sky-window .said p+p{margin-top:4px}
 .sky-window .seg[hidden]{display:none}
 .sky-window .row #now:only-of-type{margin-left:auto}
 .sky-window .twice{margin-top:10px}

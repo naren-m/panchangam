@@ -104,7 +104,7 @@ function answerFrom({ moment, sky: [sun, moon, latitude, degrees, sidereal], nam
 const view = () => webgl.views[webgl.views.length - 1] as GroundView;
 const button = (name: string) => screen.getByRole('button', { name });
 const title = () => screen.getByRole('heading', { level: 1 });
-const lines = () => [...document.querySelectorAll('.head [role=status] p')].map(p => p.textContent);
+const lines = () => [...document.querySelectorAll('.said p')].map(p => p.textContent);
 const facts = () => Object.fromEntries([...document.querySelectorAll('#facts dt')]
   .map(term => [term.textContent, term.nextElementSibling!.textContent]));
 const words = () => [...document.querySelectorAll('#facts .w')].map(word => word.getAttribute('data-w'));

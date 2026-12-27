@@ -100,6 +100,8 @@ export interface GroundView {
   through?: number;
   /** The right and bottom edges of the title, where names must not go. */
   title?: { right: number; bottom: number };
+  /** The height of the buttons' part of the picture, where names must not go. */
+  buttons?: number;
   /** How far the camera has pulled back: 0 on the ground, 1 in space. */
   zoom: number;
   /** Where the camera is going or has arrived. */
@@ -243,7 +245,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
     },
 
     draw({
-      place, moment, yaw, pitch, gfov, see, through = 1, title = { right: 250, bottom: 74 }, zoom: t, space: going, look: palette,
+      place, moment, yaw, pitch, gfov, see, through = 1, title = { right: 250, bottom: 74 }, buttons, zoom: t, space: going, look: palette,
     }) {
       if (W < 2) return;
       const frame = frameAt(place, moment.gast), { up, east, north } = frame;
@@ -403,7 +405,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
         const left = clamp(x0 - w / 2, 4, W - w - 4), top = y - h / 2;
         // keep names off the title, the buttons, the person and each other
         if (x0 < -20 || x0 > W + 20 || y < 0 || y > H
-          || (top < title.bottom && left < title.right) || (top + h > H - (W < 560 && !going ? 112 : 62) && left < (going ? 215 : 640))
+          || (top < title.bottom && left < title.right) || (top + h > H - (buttons ?? (W < 560 && !going ? 112 : 62)) && left < (going ? 215 : 640))
           || boxes.some(b => left < b[2] && left + w > b[0] && top < b[3] && top + h > b[1])) {
           element.hidden = true;
           continue;
