@@ -29,7 +29,7 @@ describe('fetchSkyView', () => {
     await expect(fetchSkyView({
       latitude: 37.4323,
       longitude: -121.9066,
-    })).rejects.toThrow('Sky view service unavailable');
+    })).rejects.toMatchObject({ message: 'Sky view service unavailable', status: 503 });
 
     expect(console.error).not.toHaveBeenCalled();
   });

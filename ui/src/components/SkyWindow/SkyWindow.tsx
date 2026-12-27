@@ -2,7 +2,9 @@
 // docs/prototypes/204-sky-window/index.html. The first page.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useDaySky } from '../../hooks/useDaySky';
+import { lastSavedAt, mergeSpans } from '../../services/savedSky';
 import type { Settings } from '../../types/panchangam';
+import { SavedNotice } from '../common/SavedNotice/SavedNotice';
 import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
 import { PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, sliderTime, toMoment, wordAt, type Place, type SkyMoment } from './skyMath';
@@ -45,7 +47,12 @@ function useSkyMoments(place: Place, base: number) {
       .sort((a, b) => a.ms - b.ms),
     [before.data, today.data, after.data, place.longitude],
   );
-  return { moments, failed: Boolean(before.error || today.error || after.error) };
+  return {
+    moments,
+    failed: Boolean(before.error || today.error || after.error),
+    settled: [before, today, after].every(({ data, error }) => data || error),
+    saved: mergeSpans([before.data?.saved, today.data?.saved, after.data?.saved]),
+  };
 }
 
 const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
@@ -84,6 +91,21 @@ export function SkyWindow() {
   }, [month, monthSky.moments, day.moments, now]);
   const panel = usePanelDay(place, now);
   const failed = (day.failed && !moment) || (month && monthSky.failed) || panel.failed;
+  const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
+
+  // With no network and nothing for this moment, go to the time of the last saved sky.
+  const stranded = live && !moment && day.failed && day.settled;
+  useEffect(() => {
+    if (!stranded) return;
+    let stale = false;
+    lastSavedAt(place).then(at => {
+      if (stale || at === null) return;
+      setLive(false);
+      setBase(at);
+      setOffset(0);
+    });
+    return () => { stale = true; };
+  }, [stranded, place]);
 
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -307,6 +329,7 @@ export function SkyWindow() {
             {place.name}, {format(place, now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
             {live ? ' (now)' : ''}
           </p>
+          <SavedNotice saved={saved} place={place} className="saved" />
           {failed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
         </div>
         {noPicture && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
