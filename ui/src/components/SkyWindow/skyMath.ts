@@ -101,13 +101,15 @@ export interface SkyMoment {
 
 export function toMoment(snapshot: SkySnapshot, longitude: number): SkyMoment {
   const body = (id: string) => snapshot.bodies.find(b => b.id === id)!.ecliptic_coords;
+  // The API always sends it. SkySnapshot declares it from #232 on.
+  const { local_sidereal_time: sidereal } = snapshot as SkySnapshot & { local_sidereal_time: number };
   return {
     ms: Date.parse(snapshot.timestamp),
     sun: body('sun').longitude,
     moon: body('moon').longitude,
     moonLatitude: body('moon').latitude,
     ayanamsa: snapshot.ayanamsa.degrees,
-    gast: mod(snapshot.local_sidereal_time! - longitude, 360),
+    gast: mod(sidereal - longitude, 360),
   };
 }
 
