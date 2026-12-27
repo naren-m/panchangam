@@ -1,15 +1,21 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/go-redis/redis/v8"
+	"github.com/naren-m/panchangam/cache"
 	ppb "github.com/naren-m/panchangam/proto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -214,5 +220,68 @@ func TestHandlePanchangam_GRPCErrors(t *testing.T) {
 
 			mockClient.AssertExpectations(t)
 		})
+	}
+}
+
+// memoryRedis is a go-redis hook that answers GET and SET from a map, so no server or network is used.
+type memoryRedis map[string]string
+
+var errServedFromMemory = errors.New("served from memory")
+
+func (m memoryRedis) BeforeProcess(ctx context.Context, _ redis.Cmder) (context.Context, error) {
+	return ctx, errServedFromMemory // stops the client from dialing
+}
+
+func (m memoryRedis) AfterProcess(_ context.Context, cmd redis.Cmder) error {
+	cmd.SetErr(nil)
+	key := fmt.Sprint(cmd.Args()[1])
+	switch c := cmd.(type) {
+	case *redis.StringCmd:
+		if value, ok := m[key]; ok {
+			c.SetVal(value)
+		} else {
+			c.SetErr(redis.Nil)
+		}
+	case *redis.StatusCmd:
+		m[key] = string(cmd.Args()[2].([]byte))
+	}
+	return nil
+}
+
+func (m memoryRedis) BeforeProcessPipeline(ctx context.Context, _ []redis.Cmder) (context.Context, error) {
+	return ctx, errServedFromMemory
+}
+
+func (m memoryRedis) AfterProcessPipeline(context.Context, []redis.Cmder) error { return nil }
+
+// The entry is seeded directly because the handler's own cache writes do not work:
+// convertResponseToCache returns nil for the gRPC response type.
+func TestHandlePanchangam_CacheIsPerLocale(t *testing.T) {
+	client := redis.NewClient(&redis.Options{})
+	defer func() { _ = client.Close() }()
+	client.AddHook(memoryRedis{})
+	store := cache.NewRedisCacheWithClient(client, time.Hour)
+
+	key := store.GenerateCacheKey("2024-01-15", "global", "Drik", "ta", 12.9716, 77.5946)
+	require.NoError(t, store.Set(context.Background(), key, &cache.PanchangamCacheData{Nakshatra: "cached-ta"}))
+
+	mockClient := new(MockPanchangamClient)
+	mockClient.On("Get", mock.Anything, mock.Anything).Return(&ppb.GetPanchangamResponse{
+		PanchangamData: &ppb.PanchangamData{Nakshatra: "from-service"},
+	}, nil)
+	server := &GatewayServer{cache: store}
+	handler := server.handlePanchangam(mockClient)
+
+	for _, c := range []struct{ query, cache, nakshatra string }{
+		{"&locale=ta", "HIT", "cached-ta"},
+		{"&locale=hi", "MISS", "from-service"},
+		{"&locale=en", "MISS", "from-service"},
+		{"", "MISS", "from-service"},
+	} {
+		w := httptest.NewRecorder()
+		handler(w, httptest.NewRequest("GET", "/api/v1/panchangam?date=2024-01-15&lat=12.9716&lng=77.5946"+c.query, nil))
+
+		assert.Equal(t, c.cache, w.Header().Get("X-Cache"), c.query)
+		assert.Contains(t, w.Body.String(), c.nakshatra, c.query)
 	}
 }
