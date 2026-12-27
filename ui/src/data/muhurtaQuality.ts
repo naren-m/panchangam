@@ -2,7 +2,8 @@
 // 1-15 are the day muhurtas and 16-30 the night muhurtas.
 //
 // Both citations were written from memory and have not been compared with a
-// printed edition.
+// printed edition. Their source strings say "unverified", and the UI shows them
+// as written. Keep the label until the text is checked (issue #253).
 
 export interface MuhurtaQuality {
   quality: 'good' | 'bad';
@@ -17,7 +18,7 @@ export interface MuhurtaQuality {
 export const MUHURTA_QUALITY: Partial<Record<number, MuhurtaQuality>> = {
   // 29 is the 14th night muhurta, the Brahma muhurta. The verse advises rising
   // in it: "brahme muhurta uttisthet svastho raksartham ayusah".
-  29: { quality: 'good', source: 'Vagbhata, Ashtanga Hridayam, Sutrasthana 2.1' },
+  29: { quality: 'good', source: 'Vagbhata, Ashtanga Hridayam, Sutrasthana 2.1 (unverified)' },
 };
 
 /**
@@ -40,7 +41,7 @@ export const DURMUHURTAM_BY_WEEKDAY: readonly (readonly number[])[] = [
   [1, 2], // Saturday: Isha, Sarpa
 ];
 
-export const DURMUHURTAM_SOURCE = 'Muhurta Chintamani, Vivaha Prakarana';
+export const DURMUHURTAM_SOURCE = 'Muhurta Chintamani, Vivaha Prakarana (unverified)';
 
 /** Durmuhurtam numbers for a local calendar date, YYYY-MM-DD; none if it can't be read. */
 export function durmuhurtamNumbers(dateKey: string): readonly number[] {
