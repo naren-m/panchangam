@@ -21,6 +21,8 @@ func TestCalculateSunTimes(t *testing.T) {
 		desc     string
 		// Optional local "15:04:05" times, compared within tolerance, and tithi at sunrise.
 		// A wantSet before wantRise is on the next date.
+		// Unless desc names a reference, the times are what our formula gives. "First" and "last" are its days
+		// too: the real sky can differ by a minute or two, which moves them by one date.
 		wantRise, wantSet string
 		tolerance         time.Duration
 		wantTithi         int
