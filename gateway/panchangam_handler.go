@@ -7,6 +7,7 @@ import (
 	"time"
 
 	ppb "github.com/naren-m/panchangam/proto"
+	"github.com/naren-m/panchangam/services/panchangam"
 )
 
 // handlePanchangam handles HTTP requests to the panchangam endpoint with caching.
@@ -63,9 +64,11 @@ func (g *GatewayServer) handlePanchangam(client ppb.PanchangamClient) http.Handl
 			region = "global"
 		}
 
-		calculationMethod := query.Get("method")
-		if calculationMethod == "" {
-			calculationMethod = "traditional"
+		// Checked here too: a cache hit never reaches the service.
+		calculationMethod, err := panchangam.ResolveCalculationMethod(query.Get("method"))
+		if err != nil {
+			handleGRPCError(w, r, err)
+			return
 		}
 
 		locale := query.Get("locale")

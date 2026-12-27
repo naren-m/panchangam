@@ -35,7 +35,7 @@ func createGetCommand() *cobra.Command {
 	cmd.Flags().StringVar(&timezone, "tz", "", "Timezone (e.g., America/New_York)")
 	cmd.Flags().StringVarP(&location, "location", "l", "", "Predefined location (use 'locations' command to see available)")
 	cmd.Flags().StringVar(&region, "region", "", "Regional system (e.g., Tamil Nadu, Kerala)")
-	cmd.Flags().StringVar(&method, "method", "", "Calculation method (e.g., Drik, Vakya)")
+	cmd.Flags().StringVar(&method, "method", "", "Calculation method (only Drik is supported)")
 	cmd.Flags().StringVar(&locale, "locale", "", "Language/locale (e.g., en, ta)")
 
 	return cmd

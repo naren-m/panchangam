@@ -22,7 +22,7 @@ func TestServiceFeatureCoverage(t *testing.T) {
 		Longitude:         77.5946,
 		Timezone:          "Asia/Kolkata",
 		Region:            "India",
-		CalculationMethod: "traditional",
+		CalculationMethod: "Drik",
 		Locale:            "en",
 	}
 

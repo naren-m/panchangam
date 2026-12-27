@@ -112,19 +112,28 @@ func TestHandlePanchangam_MissingParameters(t *testing.T) {
 
 func TestHandlePanchangam_InvalidParameters(t *testing.T) {
 	tests := []struct {
-		name        string
-		queryString string
-		expectedMsg string
+		name         string
+		queryString  string
+		expectedCode string
+		expectedMsg  string
 	}{
 		{
-			name:        "Invalid latitude",
-			queryString: "date=2024-01-15&lat=invalid&lng=77.5946",
-			expectedMsg: "Invalid latitude format",
+			name:         "Invalid latitude",
+			queryString:  "date=2024-01-15&lat=invalid&lng=77.5946",
+			expectedCode: "INVALID_PARAMETER",
+			expectedMsg:  "Invalid latitude format",
 		},
 		{
-			name:        "Invalid longitude",
-			queryString: "date=2024-01-15&lat=12.9716&lng=invalid",
-			expectedMsg: "Invalid longitude format",
+			name:         "Invalid longitude",
+			queryString:  "date=2024-01-15&lat=12.9716&lng=invalid",
+			expectedCode: "INVALID_PARAMETER",
+			expectedMsg:  "Invalid longitude format",
+		},
+		{
+			name:         "Vakya method",
+			queryString:  "date=2024-01-15&lat=12.9716&lng=77.5946&method=Vakya",
+			expectedCode: "INVALID_PARAMETERS",
+			expectedMsg:  `calculation_method "Vakya" is not supported yet; use "Drik"`,
 		},
 	}
 
@@ -144,7 +153,7 @@ func TestHandlePanchangam_InvalidParameters(t *testing.T) {
 			var errResp APIError
 			err := json.Unmarshal(w.Body.Bytes(), &errResp)
 			assert.NoError(t, err)
-			assert.Equal(t, "INVALID_PARAMETER", errResp.Error.Code)
+			assert.Equal(t, tt.expectedCode, errResp.Error.Code)
 			assert.Equal(t, tt.expectedMsg, errResp.Error.Message)
 		})
 	}

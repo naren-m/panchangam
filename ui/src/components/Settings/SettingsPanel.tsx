@@ -63,18 +63,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   <div className="text-xs text-gray-500">Based on astronomical calculations</div>
                 </div>
               </label>
-              <label className="flex items-center space-x-3">
+              <label className="flex items-center space-x-3 opacity-50 cursor-not-allowed">
                 <input
                   type="radio"
                   name="calculation_method"
                   value="Vakya"
-                  checked={settings.calculation_method === 'Vakya'}
-                  onChange={(e) => handleChange('calculation_method', e.target.value as Settings['calculation_method'])}
-                  className="text-orange-500 focus:ring-orange-500"
+                  disabled
                 />
                 <div>
                   <div className="font-medium">Vakya (Traditional)</div>
-                  <div className="text-xs text-gray-500">Based on traditional formulas</div>
+                  <div className="text-xs text-gray-500">Not available yet</div>
                 </div>
               </label>
             </div>

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	ppb "github.com/naren-m/panchangam/proto"
+	"github.com/naren-m/panchangam/services/panchangam"
 )
 
 type currentTithiResponse struct {
@@ -116,9 +117,11 @@ func (g *GatewayServer) handleCurrentTithi(client ppb.PanchangamClient) http.Han
 		if region == "" {
 			region = "global"
 		}
-		method := queryValue(query, "method", "calculation_method")
-		if method == "" {
-			method = "traditional"
+		// Checked here too: a cache hit never reaches the service.
+		method, err := panchangam.ResolveCalculationMethod(queryValue(query, "method", "calculation_method"))
+		if err != nil {
+			handleGRPCError(w, r, err)
+			return
 		}
 		locale := queryValue(query, "locale")
 		if locale == "" {

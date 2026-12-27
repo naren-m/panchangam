@@ -156,7 +156,7 @@ message GetPanchangamRequest {
     // Optional: Regional system (e.g., "Tamil Nadu", "Kerala")
     string region = 5;
 
-    // Optional: Calculation method (e.g., "Drik", "Vakya")
+    // Optional: Calculation method. Empty or "Drik"; other values are rejected.
     string calculation_method = 6;
 
     // Optional: Language/locale (e.g., "en", "ta")

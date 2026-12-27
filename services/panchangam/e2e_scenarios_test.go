@@ -172,7 +172,7 @@ func testUserScenarios(t *testing.T) {
 				Longitude:         77.2090,
 				Timezone:          "Asia/Kolkata",
 				Region:            "India",
-				CalculationMethod: "traditional",
+				CalculationMethod: "Drik",
 				Locale:            "en",
 			},
 			validation: func(t *testing.T, resp *ppb.GetPanchangamResponse) {

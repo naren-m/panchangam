@@ -86,6 +86,17 @@ func (s *PanchangamServer) Get(ctx context.Context, req *ppb.GetPanchangamReques
 		return nil, err
 	}
 
+	if _, err := ResolveCalculationMethod(req.CalculationMethod); err != nil {
+		observability.RecordValidationFailure(ctx, "calculation_method", req.CalculationMethod, "only Drik is supported")
+		observability.RecordEvent(ctx, "Validation failure detected", map[string]interface{}{
+			"field":      "calculation_method",
+			"value":      req.CalculationMethod,
+			"error_type": "unsupported_value",
+		})
+		span.RecordError(err)
+		return nil, err
+	}
+
 	logger.DebugContext(ctx, "Request parameters validated successfully")
 	logger.InfoContext(ctx, "Fetching panchangam data")
 

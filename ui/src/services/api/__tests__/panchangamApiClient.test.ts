@@ -396,7 +396,7 @@ describe('PanchangamApiClient', () => {
         lng: 80.2707,
         tz: 'UTC',
         region: '',
-        method: 'traditional',
+        method: 'Drik',
         locale: 'en'
       });
 

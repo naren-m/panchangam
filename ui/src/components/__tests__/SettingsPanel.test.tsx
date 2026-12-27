@@ -120,16 +120,13 @@ describe('SettingsPanel Component', () => {
     expect(mockOnClose).toHaveBeenCalledTimes(1);
   });
 
-  it('calls onSettingsChange when calculation method is changed', () => {
+  it('does not let Vakya be chosen', () => {
     render(<SettingsPanel {...defaultProps} />);
 
     const vakyaRadio = screen.getByLabelText(/Vakya \(Traditional\)/i);
-    fireEvent.click(vakyaRadio);
 
-    expect(mockOnSettingsChange).toHaveBeenCalledWith({
-      ...mockSettings,
-      calculation_method: 'Vakya',
-    });
+    expect(vakyaRadio).toBeDisabled();
+    expect(vakyaRadio).toHaveAccessibleName(/Not available yet/);
   });
 
   it('calls onSettingsChange when time format is changed', () => {
