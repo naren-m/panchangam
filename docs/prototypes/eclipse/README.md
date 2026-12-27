@@ -13,9 +13,12 @@ It is the sky window prototype (`../204-sky-window/`) with eclipses added. It is
 
 ## The app's set
 
-`app/` holds the app's own screenshots (#237), with the same clock, place, mode and motion, to compare with `*-whole`
-and `*-close` here. The API's answers came from the gateway. Taken on macOS without Google Fonts, so the fallback
-letters differ. Still to come from other issues under #235: the "Stand in" button and the panel's eclipse text.
+`app/` holds the app's own screenshots (#237, #238), with the same names, clock, place, mode and motion, to compare
+with `reference/`. The API's answers came from the gateway. Taken on macOS without Google Fonts, so the fallback
+letters differ. `*-ground-light` has no reference.
+
+The place to stand comes from the eclipse API, so two of them differ: Accra and not Abidjan (2027-02-06), and
+Hyderabad and not Bangkok (2028-12-31). The sky and the horizon move with the place.
 
 ## Credits
 

@@ -7,6 +7,7 @@ const fixture = JSON.parse(readFileSync(new URL('../src/components/SkyWindow/ecl
 const NOW = Date.parse('2026-12-26T20:00:00Z');
 const eclipse = fixture.eclipses[0];
 const sky = fixture.skies['2027-02-06'][1];
+const inAccra = { visible: true, fraction: .84, start: '2027-02-06T16:42:07Z', middle: '2027-02-06T17:50:07Z', end: '2027-02-06T18:12:01Z' };
 
 async function open(page: Page) {
   // the eclipse's middle, at whatever time is asked
@@ -17,7 +18,10 @@ async function open(page: Page) {
     return route.fulfill({ json: { snapshots: Array.from({ length: Number(query.get('count')) },
       (_, i) => ({ ...sky, timestamp: new Date(start + i * step).toISOString() })) } });
   });
-  await page.route('**/api/v1/eclipses*', route => route.fulfill({ json: { eclipses: [eclipse] } }));
+  // Milpitas does not see it, and Accra does
+  await page.route('**/api/v1/eclipses*', route => route.fulfill({ json: { eclipses: [
+    route.request().url().includes('lat=5.6&') ? { ...eclipse, local: inAccra } : eclipse,
+  ] } }));
   await page.route('**/api/v1/panchangam*', route => route.fulfill({ status: 503, json: {} }));
   await page.clock.setFixedTime(NOW);
   await page.goto('/');
