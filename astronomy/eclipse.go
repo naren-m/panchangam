@@ -126,9 +126,10 @@ func julianDayUTC(jd float64) time.Time {
 
 // sunMoonAt computes both bodies from the app's ephemeris at a UT Julian day.
 func sunMoonAt(jd float64) sunMoon {
-	tt := jd + terrestrialTimeOffset.Hours()/24
-	moon := ephemeris.ApparentMoon(ephemeris.JulianDay(tt))
-	longitude, distance := ephemeris.ApparentSun(ephemeris.JulianDay(tt))
+	jde := ephemeris.TerrestrialTime(ephemeris.JulianDay(jd))
+	tt := float64(jde)
+	moon := ephemeris.ApparentMoon(jde)
+	longitude, distance := ephemeris.ApparentSun(jde)
 	_, dEpsilon := nutation.Nutation(tt)
 	sinE, cosE := math.Sincos((nutation.MeanObliquity(tt) + dEpsilon).Rad())
 	sinL, cosL := math.Sincos(longitude * DegToRad)
@@ -273,7 +274,7 @@ func NextEclipses(after time.Time, count int) []Eclipse {
 
 // eclipseNear checks the new or full Moon near the mean one at seed.
 func eclipseNear(body string, seed float64) (Eclipse, bool) {
-	moon := ephemeris.ApparentMoon(ephemeris.JulianDay(seed + terrestrialTimeOffset.Hours()/24))
+	moon := ephemeris.ApparentMoon(ephemeris.TerrestrialTime(ephemeris.JulianDay(seed)))
 	if math.Abs(moon.Latitude) > eclipseLatitudeLimit {
 		return Eclipse{}, false
 	}

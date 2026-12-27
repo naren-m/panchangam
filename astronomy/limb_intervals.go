@@ -64,13 +64,8 @@ const (
 	crossingProbe     = time.Hour
 )
 
-// terrestrialTimeOffset is TT minus UT, about 69 seconds in the 2020s. The
-// ephemeris providers treat the Julian day they are given as terrestrial time,
-// but callers pass UT, so boundaries would come about a minute late without it.
-const terrestrialTimeOffset = 69 * time.Second
-
 func (s limbSpec) angleAt(ctx context.Context, m *ephemeris.Manager, t time.Time) (float64, error) {
-	positions, err := m.GetPlanetaryPositions(ctx, ephemeris.TimeToJulianDay(t.Add(terrestrialTimeOffset)))
+	positions, err := m.GetPlanetaryPositions(ctx, ephemeris.TerrestrialTime(ephemeris.TimeToJulianDay(t)))
 	if err != nil {
 		return 0, fmt.Errorf("failed to get planetary positions: %w", err)
 	}

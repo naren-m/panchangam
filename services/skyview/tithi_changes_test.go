@@ -2,12 +2,14 @@ package skyview
 
 import (
 	"context"
+	"math"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/naren-m/panchangam/astronomy"
 	"github.com/naren-m/panchangam/astronomy/ephemeris"
 )
 
@@ -50,4 +52,46 @@ func TestTithiChangesSkyAndBookTimes(t *testing.T) {
 			assert.InDelta(t, tc.bookAfterSkyMin, change.BookTime.Sub(change.SkyTime).Minutes(), 3, "difference")
 		})
 	}
+}
+
+// Sky view and the day view's limb_intervals must change tithi and nakshatra
+// together (issue #260).
+func TestSkyViewAgreesWithLimbIntervalsForAMonth(t *testing.T) {
+	const within = 4 * time.Second
+	ctx := context.Background()
+	observer := Observer{Latitude: 17.385, Longitude: 78.4867, Timezone: "Asia/Kolkata"}
+	swiss := ephemeris.NewSwissProvider()
+	service := NewSkyViewService(swiss)
+	cache := ephemeris.NewMemoryCache(1000, time.Hour)
+	defer func() { _ = cache.Close() }()
+	manager := ephemeris.NewManager(swiss, nil, cache)
+
+	counts := map[astronomy.LimbKind]int{astronomy.LimbTithi: 30, astronomy.LimbNakshatra: 27}
+	edges := 0
+	// One day at a time, as the day view asks for them.
+	month := time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	for day := month; day.Before(month.AddDate(0, 1, 0)); day = day.AddDate(0, 0, 1) {
+		intervals, err := astronomy.CalculateLimbIntervals(ctx, manager, day, day.AddDate(0, 0, 1))
+		require.NoError(t, err)
+		for _, interval := range intervals {
+			count := counts[interval.Kind]
+			// An interval that began before this day was checked on its own day.
+			if count == 0 || interval.Start.Before(day) || !interval.Start.Before(day.AddDate(0, 0, 1)) {
+				continue
+			}
+			edges++
+			previous := (interval.Number+count-2)%count + 1
+			for offset, want := range map[time.Duration]int{-within: previous, within: interval.Number} {
+				got, err := service.GetSkyView(ctx, observer, interval.Start.Add(offset))
+				require.NoError(t, err)
+				value := got.Bodies[1].Nakshatra
+				if interval.Kind == astronomy.LimbTithi {
+					apart := got.Bodies[1].EclipticCoords.Longitude - got.Bodies[0].EclipticCoords.Longitude
+					value = int(math.Mod(apart+360, 360)/12) + 1
+				}
+				assert.Equal(t, want, value, "%s %s %+v", interval.Kind, interval.Start, offset)
+			}
+		}
+	}
+	assert.Greater(t, edges, 55)
 }

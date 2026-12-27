@@ -16,7 +16,7 @@ func calculateLunarPositionJD(ctx context.Context, jd float64) *LunarPosition {
 
 	span.SetAttributes(attribute.Float64("julian_day", jd))
 
-	moon := ephemeris.ApparentMoon(ephemeris.JulianDay(jd + terrestrialTimeOffset.Hours()/24))
+	moon := ephemeris.ApparentMoon(ephemeris.TerrestrialTime(ephemeris.JulianDay(jd)))
 
 	span.SetAttributes(
 		attribute.Float64("right_ascension", moon.RightAscension),
