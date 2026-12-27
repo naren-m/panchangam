@@ -70,7 +70,7 @@ export interface Location {
 }
 
 export interface Settings {
-  calculation_method: 'Drik' | 'Vakya';
+  calculation_method: 'Drik';
   calendar_system?: 'purnimanta' | 'amanta' | 'lunar' | 'solar';
   locale: 'en' | 'hi' | 'ta' | 'ml' | 'bn' | 'gu' | 'mr';
   region: string;

@@ -126,7 +126,7 @@ class PanchangamUser(HttpUser):
         today = datetime.now().strftime("%Y-%m-%d")
 
         regions = ["global", "north", "south"]
-        methods = ["traditional", "modern"]
+        methods = ["Drik"]
         locales = ["en", "hi", "ta", "te"]
 
         params = {

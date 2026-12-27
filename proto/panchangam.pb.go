@@ -577,7 +577,7 @@ type GetPanchangamRequest struct {
 	Timezone string `protobuf:"bytes,4,opt,name=timezone,proto3" json:"timezone,omitempty"`
 	// Optional: Regional system (e.g., "Tamil Nadu", "Kerala")
 	Region string `protobuf:"bytes,5,opt,name=region,proto3" json:"region,omitempty"`
-	// Optional: Calculation method (e.g., "Drik", "Vakya")
+	// Optional: Calculation method. Empty or "Drik"; other values are rejected.
 	CalculationMethod string `protobuf:"bytes,6,opt,name=calculation_method,json=calculationMethod,proto3" json:"calculation_method,omitempty"`
 	// Optional: Language/locale (e.g., "en", "ta")
 	Locale        string `protobuf:"bytes,7,opt,name=locale,proto3" json:"locale,omitempty"`

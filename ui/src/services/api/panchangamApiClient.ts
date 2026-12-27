@@ -227,7 +227,7 @@ export class PanchangamApiClient {
         lng: params.longitude,
         tz: params.timezone || 'UTC',
         region: params.region || '',
-        method: params.calculation_method || 'traditional',
+        method: params.calculation_method || 'Drik',
         locale: params.locale || 'en'
       };
 

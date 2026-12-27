@@ -56,6 +56,47 @@ func TestPanchangamServer_Get(t *testing.T) {
 			},
 		},
 		{
+			name: "Drik in any letter case",
+			request: &ppb.GetPanchangamRequest{
+				Date:              "2024-03-15",
+				Latitude:          13.0827,
+				Longitude:         80.2707,
+				CalculationMethod: "drik",
+			},
+			validateFunc: func(t *testing.T, resp *ppb.GetPanchangamResponse, err error) {
+				require.NoError(t, err)
+				assert.NotNil(t, resp.PanchangamData)
+			},
+		},
+		{
+			name: "Vakya is not supported",
+			request: &ppb.GetPanchangamRequest{
+				Date:              "2024-03-15",
+				Latitude:          13.0827,
+				Longitude:         80.2707,
+				CalculationMethod: "Vakya",
+			},
+			validateFunc: func(t *testing.T, resp *ppb.GetPanchangamResponse, err error) {
+				assert.Nil(t, resp)
+				assert.Equal(t, codes.InvalidArgument, status.Code(err))
+				assert.ErrorContains(t, err, "not supported yet")
+			},
+		},
+		{
+			name: "Unknown method is not supported",
+			request: &ppb.GetPanchangamRequest{
+				Date:              "2024-03-15",
+				Latitude:          13.0827,
+				Longitude:         80.2707,
+				CalculationMethod: "traditional",
+			},
+			validateFunc: func(t *testing.T, resp *ppb.GetPanchangamResponse, err error) {
+				assert.Nil(t, resp)
+				assert.Equal(t, codes.InvalidArgument, status.Code(err))
+				assert.ErrorContains(t, err, "not supported yet")
+			},
+		},
+		{
 			name: "Valid request - London",
 			request: &ppb.GetPanchangamRequest{
 				Date:      "2024-12-21",
