@@ -195,7 +195,7 @@ export const VERSES: Verse[] = [
     words: [
       ['रवि-इन्दु-योग-लिप्ताभ्यः', 'from the Sun\'s and Moon\'s places added, in minutes'], ['योगाः', 'the yogas'],
       ['भ-भोग-भाजिताः', 'divided by 800'], ['गताः गम्याः च', 'the part gone and the part to come'],
-      ['षष्टिघ्न्यः', 'times sixty'], ['भुक्ति-योग-आप्त', 'divided by the two daily motions added'],
+      ['षष्टि-घ्न्यः', 'times sixty'], ['भुक्ति-योग-आप्त', 'divided by the two daily motions added'],
       ['नाडिकाः', 'give nadikas (24 minutes each)'],
     ],
     meaning: 'Add the places of the Sun and Moon and divide by 800 minutes to count the yogas. Multiply the part gone, or still to come, by sixty and divide by the sum of their daily motions to get the time in nadikas.',
@@ -209,7 +209,7 @@ export const VERSES: Verse[] = [
     words: [
       ['अर्क-ऊन-चन्द्र-लिप्ताभ्यः', 'from the Moon\'s place minus the Sun\'s, in minutes'], ['तिथयः', 'the tithis'],
       ['भोग-भाजिताः', 'divided by the tithi stretch'], ['गताः गम्याः च', 'the part gone and the part to come'],
-      ['षष्टिघ्न्यः', 'times sixty'], ['नाड्यः', 'give nadikas'], ['भुक्ति-अन्तर-उद्धृताः', 'divided by the difference of the daily motions'],
+      ['षष्टि-घ्न्यः', 'times sixty'], ['नाड्यः', 'give nadikas'], ['भुक्ति-अन्तर-उद्धृताः', 'divided by the difference of the daily motions'],
     ],
     meaning: 'Take the Sun\'s place away from the Moon\'s and divide by 720 minutes to count the tithis. Multiply the part gone, or still to come, by sixty and divide by the difference of their daily motions to get the time in nadikas.',
     computes: 'The tithi, and when it starts and ends.',
@@ -222,7 +222,7 @@ export const VERSES: Verse[] = [
     words: [
       ['तिथि-अर्ध-भोगम्', 'the stretch of half a tithi'], ['सर्वेषाम् करणानाम्', 'for all the karanas'],
       ['प्रकल्पयेत्', 'one should assign'], ['एषा', 'this'], ['स्फुट-गतिः', 'true motion'], ['प्रोक्ता', 'has been told'],
-      ['सूर्य-आदीनाम् खचारिणाम्', 'of the Sun and the other sky travellers'],
+      ['सूर्य-आदीनाम् ख-चारिणाम्', 'of the Sun and the other sky travellers'],
     ],
     meaning: 'Give every karana half a tithi. This ends the account of the true motion of the Sun and the other planets.',
     computes: 'The length of a karana: half a tithi.',
@@ -250,7 +250,7 @@ export const VERSES: Verse[] = [
     topic: 'Drift of the sky',
     sanskrit: ['तद्दोस्त्रिघ्ना दशाप्तांशा विज्ञेया अयनाभिधाः ।', 'तत्संस्कृताद्ग्रहात्क्रान्तिच्छायाचरदलादिकम् ।।'],
     words: [
-      ['तत्-दोः', 'the arc made from that result'], ['त्रिघ्नाः', 'times three'], ['दश-आप्त', 'divided by ten'],
+      ['तत्-दोः', 'the arc made from that result'], ['त्रि-घ्नाः', 'times three'], ['दश-आप्त', 'divided by ten'],
       ['अंशाः', 'degrees'], ['विज्ञेयाः', 'are to be known as'],
       ['अयन-अभिधाः', 'what is called the ayana, the drift'],
       ['तत्-संस्कृतात् ग्रहात्', 'from a planet\'s place corrected by it'],

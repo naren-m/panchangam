@@ -131,6 +131,9 @@ describe('Read the book page', () => {
     const page = await screen.findByRole('region', { name: 'Read the book' });
 
     expect(within(page).getAllByRole('note')).toHaveLength(VERSES.length);
+    expect(within(page).getAllByText(
+      'We compared the word splits with our Sanskrit Analyzer. No Sanskrit reader has checked them yet.',
+    )).toHaveLength(1);
     expect(within(page).getByRole('link', { name: 'CC BY-SA 4.0' }))
       .toHaveAttribute('href', 'https://creativecommons.org/licenses/by-sa/4.0/');
     expect(within(page).getByRole('link', { name: 'Sanskrit Wikisource' })).toBeInTheDocument();

@@ -22,6 +22,9 @@ export const BookPage: React.FC<{ settings: Settings }> = ({ settings }) => (
         <a href={LICENCE_URL} target="_blank" rel="noreferrer" className={LINK}>CC BY-SA 4.0</a>.
         The text is one copy, not a critical edition, and it has typing errors.
       </p>
+      <p className="mt-2 text-xs text-gray-600">
+        We compared the word splits with our Sanskrit Analyzer. No Sanskrit reader has checked them yet.
+      </p>
     </div>
 
     <BookChapters />
@@ -45,8 +48,9 @@ export const BookPage: React.FC<{ settings: Settings }> = ({ settings }) => (
 
         <h4 className="mt-3 font-semibold">Words</h4>
         <ul className="text-sm">
-          {verse.words.map(([word, means]) => (
-            <li key={word}><span lang="sa" className="font-semibold">{word}</span>: {means}</li>
+          {verse.words.map(([word, means], i) => (
+            // A verse can repeat a word, so the word alone is not a key.
+            <li key={`${i}-${word}`}><span lang="sa" className="font-semibold">{word}</span>: {means}</li>
           ))}
         </ul>
         <h4 className="mt-3 font-semibold">Meaning</h4>
