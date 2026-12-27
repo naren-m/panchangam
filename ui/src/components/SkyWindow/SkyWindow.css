@@ -70,6 +70,12 @@
 .sky-window .words div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;padding:4px 0;font-size:16px}
 .sky-window .words div span:first-child{font-family:"Tiro Devanagari Sanskrit",serif}
 .sky-window a{color:var(--sa);text-decoration:underline}
+.sky-window .back{margin-bottom:12px}
+.sky-window .more{margin-top:12px}
+.sky-window .more ul{margin:8px 0;display:grid;gap:6px}
+.sky-window .more li button{width:100%;text-align:left}
+.sky-window .more [aria-current]{border-color:var(--acc)}
+.sky-window .more a{display:inline-flex;align-items:center;min-height:44px}
 .sky-window .pages{margin-top:12px}
 .sky-window .pages a{display:inline-flex;align-items:center;min-height:44px}
 .sky-window .note{font-size:14px;line-height:1.45;margin-top:12px;color:var(--soft)}
