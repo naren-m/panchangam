@@ -55,6 +55,9 @@ function useSkyMoments(place: Place, base: number) {
   };
 }
 
+const skyAt = (skies: SkyMoment[][], ms: number) =>
+  skies.reduce<SkyMoment | null>((found, moments) => found ?? momentAt(moments, ms), null);
+
 const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
   body === 'sun' ? dirE(m.sun) : dirE(m.moon, m.moonLatitude);
 
@@ -86,16 +89,23 @@ export function SkyWindow() {
   const day = useSkyMoments(place, base);
   const monthSky = useMonthSky(place, base, month);
   // The other set covers the moment while one is still loading.
-  const moment = useMemo(() => {
-    const [first, second] = month ? [monthSky.moments, day.moments] : [day.moments, monthSky.moments];
-    return momentAt(first, now) ?? momentAt(second, now);
-  }, [month, monthSky.moments, day.moments, now]);
+  const skies = useMemo(
+    () => (month ? [monthSky.moments, day.moments] : [day.moments, monthSky.moments]),
+    [month, monthSky.moments, day.moments],
+  );
+  const loaded = useMemo(() => skyAt(skies, now), [skies, now]);
   const panel = usePanelDay(place, now);
-  const failed = (day.failed && !moment) || (month && monthSky.failed) || panel.failed;
+  const failed = (day.failed && !loaded) || (month && monthSky.failed) || panel.failed;
+  // The Sun, the Moon and the Earth's turn are the same everywhere at one instant, so the
+  // last sky draws a new place until its own arrives, and still when it cannot load.
+  const last = useRef({ skies, place, saved: day.saved });
+  if (loaded) last.current = { skies, place, saved: mergeSpans([day.saved, monthSky.saved]) };
+  const moment = useMemo(() => loaded ?? skyAt(last.current.skies, now), [loaded, now]);
   const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
+  const savedLast = !loaded && moment ? last.current.saved : undefined;
 
   // With no network and nothing for this moment, go to the time of the last saved sky.
-  const stranded = live && !moment && day.failed && day.settled;
+  const stranded = live && !loaded && day.failed && day.settled;
   useEffect(() => {
     if (!stranded) return;
     let stale = false;
@@ -335,7 +345,7 @@ export function SkyWindow() {
             {place.name}, {format(place, now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
             {live ? ' (now)' : ''}
           </p>
-          <SavedNotice saved={saved} place={place} className="saved" />
+          <SavedNotice saved={savedLast ?? saved} place={savedLast ? last.current.place : place} className="saved" />
           {failed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
         </div>
         {noPicture && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
@@ -362,7 +372,7 @@ export function SkyWindow() {
         <input type="range" id="time" aria-label="Slide time" min={-half} max={half} step={step}
           value={offset} onChange={e => { setOffset(Number(e.target.value)); setLive(false); }} />
         <div className="ends"><span>{end(-half)}</span><span>{end(half)}</span></div>
-        <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
+        <SkyPanel place={place} moment={loaded} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
         <div className="row place">
           <label htmlFor="place">Standing in</label>
           <select id="place" value={placeIndex} onChange={e => choosePlace(Number(e.target.value))}>

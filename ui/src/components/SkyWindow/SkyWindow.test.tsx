@@ -7,7 +7,7 @@ import { fakeCaches } from '../../test/fakeCaches';
 import type { PanchangamData } from '../../types/panchangam';
 import type { GroundView } from './groundScene';
 import month from './skyMonthMilpitas.fixture.json';
-import { nakshatraIndex, tithiSlice } from './skyMath';
+import { aimAt, altaz, dirE, frameAt, nakshatraIndex, tithiSlice } from './skyMath';
 import { SkyWindow } from './SkyWindow';
 
 const webgl = vi.hoisted(() => ({ fake: true, views: [] as unknown[] }));
@@ -157,6 +157,53 @@ describe('SkyWindow', () => {
     Reflect.deleteProperty(navigator, 'geolocation');
     fireEvent.click(button('Use my location'));
     expect(screen.getByRole('status')).toHaveTextContent('Still showing your location.');
+  });
+
+  // The Sun, the Moon and the Earth's turn are the same everywhere at one instant.
+  it.each([
+    ['loads', false, () => new Promise<never>(() => {})],
+    ['cannot load', false, () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['cannot load, after opening on saved data', true, () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('stands on a new place at once while its sky %s', async (_, openedOffline, answer) => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('caches', fakeCaches());
+    const away = () => {
+      vi.mocked(fetchSkyViewSeries).mockImplementation(answer);
+      vi.mocked(panchangamApiClient.getPanchangam).mockImplementation(answer);
+    };
+    let page = render(<SkyWindow />);
+    await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+    if (openedOffline) {
+      page.unmount();
+      away();
+      webgl.views = [];
+      page = render(<SkyWindow />);
+      await waitFor(() => expect(screen.getByText('Offline: saved data.')).toBeInTheDocument());
+    }
+    const { gast, sun, moon } = view().moment;
+    away();
+
+    const standIn = (label: string) => {
+      const list = screen.getByLabelText('Standing in');
+      const option = [...list.querySelectorAll('option')].find(o => o.textContent === label)!;
+      fireEvent.change(list, { target: { value: option.value } });
+    };
+    standIn('Sydney, Australia');
+    expect(view().place.name).toBe('Sydney');
+    expect(view().moment).toMatchObject({ sun, moon });
+    expect(view().moment.gast).toBeCloseTo(gast, 6);
+    // the camera turns to the Moon of the new place, as it does with a loaded sky
+    const { yaw } = aimAt(altaz(dirE(moon, 1), frameAt(view().place, gast)), 390, 506);
+    expect(view().yaw).toBeCloseTo(yaw, 6);
+    // a saved sky says so, with the place it was computed for
+    const notice = screen.queryByText('Offline: saved data.')?.parentElement;
+    if (openedOffline) expect(notice).toHaveTextContent(/, at Milpitas \(37\.43/);
+    else expect(notice).toBeUndefined();
+
+    fireEvent.click(button('Pull back to space'));
+    standIn('London, England');
+    expect(view()).toMatchObject({ place: { name: 'London' }, zoom: 1 });
   });
 
   // the first row also sees the first paint, before the sky window's code has arrived
