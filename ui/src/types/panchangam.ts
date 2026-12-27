@@ -75,6 +75,8 @@ export interface Settings {
   locale: 'en' | 'hi' | 'ta' | 'ml' | 'bn' | 'gu' | 'mr';
   region: string;
   time_format: '12' | '24';
+  /** Also show day-detail times as naazhikai from sunrise. Off when absent. */
+  naazhikai?: boolean;
   location: Location;
 }
 

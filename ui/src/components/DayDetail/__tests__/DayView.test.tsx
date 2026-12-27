@@ -326,3 +326,35 @@ describe('DayDetailModal with events as the API sends them', () => {
     expect(container.textContent).not.toMatch(/auspicious|avoid|time for|influences|affects/i);
   });
 });
+
+describe('naazhikai', () => {
+  const data: PanchangamData = {
+    ...base,
+    events: [...base.events, { name: 'Sunrise', time: '06:30:00', event_type: 'SUNRISE', quality: 'neutral' }],
+    muhurtas: [{ number: 1, name: 'Rudra', is_night: false, start: `2025-01-13T06:30:00${IST}`, end: `2025-01-13T07:18:00${IST}` }],
+  };
+  const modal = (naazhikai: boolean) => (
+    <DayDetailModal date={new Date(2025, 0, 13)} data={data} settings={{ ...settings, naazhikai }} onClose={() => {}} />
+  );
+
+  it('switches the day-detail times to naazhikai and back', () => {
+    const { container, rerender } = render(modal(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
+    expect(container).not.toHaveTextContent('naazhikai');
+
+    rerender(modal(true));
+    for (const text of [
+      'Sunrise0 naazhikai 0 vinaazhikai (6:30 AM)', // timings
+      'Sunset28 naazhikai 45 vinaazhikai (6:00 PM)',
+      'until 8 naazhikai 15 vinaazhikai (9:48 AM), then Krishna Pratipada', // five angas
+      'Tithi changes to Krishna Pratipada at 8 naazhikai 15 vinaazhikai (9:48 AM)', // day bar
+      'Rahu Kalam3 naazhikai 45 vinaazhikai (8:00 AM)', // traditional periods
+      '(6:30 AM) to 2 naazhikai 0 vinaazhikai (7:18 AM)', // muhurtas
+      'Sunrise0 naazhikai 0 vinaazhikai (6:30 AM)The Sun comes up', // events list
+    ]) expect(container).toHaveTextContent(text);
+
+    rerender(modal(false));
+    expect(container).not.toHaveTextContent('naazhikai');
+    expect(container).toHaveTextContent('until 9:48 AM, then Krishna Pratipada');
+  });
+});

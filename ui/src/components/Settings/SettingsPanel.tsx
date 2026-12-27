@@ -148,6 +148,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 />
                 <span>24-hour</span>
               </label>
+              <label className="flex items-center space-x-3">
+                <input
+                  type="checkbox"
+                  checked={settings.naazhikai ?? false}
+                  onChange={(e) => handleChange('naazhikai', e.target.checked)}
+                  className="text-orange-500 focus:ring-orange-500"
+                />
+                <div>
+                  <div>Naazhikai (நாழிகை)</div>
+                  <div className="text-xs text-gray-500">Day details count from sunrise; 1 naazhikai is 24 minutes</div>
+                </div>
+              </label>
             </div>
           </div>
 
