@@ -5,12 +5,14 @@ import {
 } from '../../utils/placeTime';
 import { currentIndex, intervalsFor, LIMB_KINDS } from '../../utils/limbs';
 import { limbContent } from '../../utils/whyThisOne';
+import { clockOnly, type TimeLabel } from '../../utils/naazhikai';
 import { ExplainableName, type ExplanationContent } from './NameExplanationDialog';
 
 interface DayBarProps {
   data: PanchangamData;
   settings: Settings;
   now?: Date;
+  label?: TimeLabel;
 }
 
 interface Segment {
@@ -72,7 +74,7 @@ function periodMinutes(
   return [start, start + day / (type === 'ABHIJIT_MUHURTA' ? 15 : 8)];
 }
 
-export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
+export const DayBar: React.FC<DayBarProps> = ({ data, settings, now, label = clockOnly }) => {
   const clock = buildClock(data);
   const format = settings?.time_format ?? '12';
   const sunrise = minutesFromClockText(data.sunrise_time ?? '', clock);
@@ -80,7 +82,7 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
   const sunset = minutesFromClockText(data.sunset_time ?? '', clock);
   const barEnd = sunrise + 1440;
   const pct = (m: number) => Math.min(100, Math.max(0, ((m - sunrise) / 1440) * 100));
-  const fmt = (m: number) => formatDayMinutes(m, format);
+  const fmt = (m: number) => label(formatDayMinutes(m, format), m);
 
   const when = now ?? new Date();
   const nowMin = minutesFromNow(when.getTime(), clock);
@@ -92,7 +94,7 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
     const cur = currentIndex(intervals, isToday ? nowMin : null);
     const segments: Segment[] = intervals.map((i, idx) => ({
       label: i.name, start: Math.max(i.startMin, sunrise), end: Math.min(i.endMin, barEnd), isNow: idx === cur,
-      content: limbContent(data, kind, i, idx === cur, when, format),
+      content: limbContent(data, kind, i, idx === cur, when, format, label),
     })).filter(s => s.end > s.start);
     return { title: kind[0].toUpperCase() + kind.slice(1), segments };
   }).filter(r => r.segments.length > 0);

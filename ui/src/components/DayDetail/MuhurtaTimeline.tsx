@@ -1,7 +1,7 @@
 import React from 'react';
 import { Clock } from 'lucide-react';
 import { Event, Muhurta, Settings } from '../../types/panchangam';
-import { formatTimeRange } from '../../utils/dateHelpers';
+import { clockOnly, eventTimeLabel, type TimeLabel } from '../../utils/naazhikai';
 import { customLabel } from '../../utils/customLabel';
 import { describeTime, minutesFromIso, formatDayMinutes, offsetMinutesOf } from '../../utils/placeTime';
 
@@ -13,9 +13,10 @@ interface MuhurtaTimelineProps {
   /** Selected date, YYYY-MM-DD, and the place's IANA zone, for reading muhurta times. */
   date?: string;
   timezone?: string;
+  label?: TimeLabel;
 }
 
-export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settings, muhurtas, date, timezone }) => {
+export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settings, muhurtas, date, timezone, label = clockOnly }) => {
   const [open, setOpen] = React.useState(false);
   const format = settings?.time_format ?? '12';
   const clock = {
@@ -27,7 +28,7 @@ export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settin
     const a = describeTime(m.start, clock, format);
     const bMin = minutesFromIso(m.end, clock);
     if (!a || bMin === null) return null;
-    return `${a} to ${formatDayMinutes(bMin, format)}`;
+    return `${label(a, minutesFromIso(m.start, clock))} to ${label(formatDayMinutes(bMin, format), bMin)}`;
   };
   const hasMuhurtas = !!muhurtas && muhurtas.length > 0;
 
@@ -97,7 +98,7 @@ export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settin
               <div className="flex-1">
                 <div className="font-semibold text-gray-800">{event.name}</div>
                 <div className="text-sm text-gray-600">
-                  {formatTimeRange(event.time, settings.time_format)}
+                  {eventTimeLabel(event.time, settings.time_format, label)}
                 </div>
               </div>
               <div className={`

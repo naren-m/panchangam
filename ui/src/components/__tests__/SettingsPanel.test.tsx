@@ -142,6 +142,9 @@ describe('SettingsPanel Component', () => {
       ...mockSettings,
       time_format: '24',
     });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Naazhikai/ }));
+    expect(mockOnSettingsChange).toHaveBeenLastCalledWith({ ...mockSettings, naazhikai: true });
   });
 
   it('displays modal overlay', () => {

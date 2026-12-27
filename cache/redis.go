@@ -99,8 +99,13 @@ func NewRedisCache(addr, password string, db int, ttl time.Duration) (*RedisCach
 const cacheKeyVersion = "v3"
 
 // GenerateCacheKey generates a cache key for panchangam data
-func (r *RedisCache) GenerateCacheKey(date, region, method string, lat, lng float64) string {
-	return fmt.Sprintf("panchangam:%s:%s:%s:%s:%.4f:%.4f", cacheKeyVersion, date, region, method, lat, lng)
+func (r *RedisCache) GenerateCacheKey(date, region, method, locale string, lat, lng float64) string {
+	key := fmt.Sprintf("panchangam:%s:%s:%s:%s:%.4f:%.4f", cacheKeyVersion, date, region, method, lat, lng)
+	// Names in the response depend on the locale. English keeps the key without a suffix.
+	if locale != "" && locale != "en" {
+		key += ":" + locale
+	}
+	return key
 }
 
 // Get retrieves cached panchangam data

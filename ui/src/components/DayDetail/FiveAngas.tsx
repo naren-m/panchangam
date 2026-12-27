@@ -1,11 +1,12 @@
 import React from 'react';
 import { PanchangamData, Settings } from '../../types/panchangam';
 import { Moon, Star, Sun, Zap, Calendar } from 'lucide-react';
-import { buildClock, describeTime, minutesFromNow } from '../../utils/placeTime';
+import { buildClock, describeTime, minutesFromIso, minutesFromNow } from '../../utils/placeTime';
 import { currentIndex, intervalsFor, LimbKind, type TimedInterval } from '../../utils/limbs';
 import { lookupKarana, lookupNakshatra, lookupTithi, lookupVara, lookupYoga } from '../../utils/nameLookup';
 import { limbContent, whyKaranaNow, whyNakshatraNow, whyTithiNow, whyVaraNow, whyYogaNow } from '../../utils/whyThisOne';
 import { ExplainableName, type ExplanationContent } from './NameExplanationDialog';
+import { clockOnly, type TimeLabel } from '../../utils/naazhikai';
 
 /** A change line; `named` is the interval whose name it shows, between `before` and `after`. */
 interface ChangeLine {
@@ -21,9 +22,10 @@ interface FiveAngasProps {
   settings: Settings;
   /** Current moment; set by tests. Defaults to the real clock. */
   now?: Date;
+  label?: TimeLabel;
 }
 
-export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => {
+export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now, label = clockOnly }) => {
   const clock = buildClock(data);
   const nowMin = minutesFromNow((now ?? new Date()).getTime(), clock);
   // Only "today" in the place's zone has a current moment (minutes inside 0..1440 of the selected date).
@@ -34,8 +36,9 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
     const intervals = intervalsFor(data, kind, clock);
     const current = currentIndex(intervals, todayMin);
     const lines = intervals.flatMap((interval, i): ChangeLine[] => {
-      const end = describeTime(interval.end, clock, format);
-      if (!end) return [];
+      const clockEnd = describeTime(interval.end, clock, format);
+      if (!clockEnd) return [];
+      const end = label(clockEnd, minutesFromIso(interval.end, clock));
       const isNow = i === current;
       const next = intervals[i + 1];
       if (next) {
@@ -179,7 +182,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
                       Now:{' '}
                       <ExplainableName
                         label={changes.now.name}
-                        content={limbContent(data, anga.kind, changes.now, true, when, format)}
+                        content={limbContent(data, anga.kind, changes.now, true, when, format, label)}
                         className="inline-block min-h-6 leading-6 font-bold text-right break-words"
                       />
                     </div>
@@ -196,7 +199,7 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now }) => 
                           {line.named && anga.kind && (
                             <ExplainableName
                               label={line.named.name}
-                              content={limbContent(data, anga.kind, line.named, line.namedIsNow, when, format)}
+                              content={limbContent(data, anga.kind, line.named, line.namedIsNow, when, format, label)}
                             />
                           )}
                           {line.after}
