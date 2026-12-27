@@ -2,14 +2,15 @@
 import { useEffect, useState } from 'react';
 import { panchangamApiClient } from '../../services/api/panchangamApiClient';
 import type { PanchangamData } from '../../types/panchangam';
-import { dateAt, type Place } from './skyMath';
+import { dateAt, placeKey, type Place } from './skyMath';
 
 export function usePanelDay(place: Place, now: number) {
   // Before sunrise the sky day is yesterday's, so both dates are asked for.
   const today = dateAt(place.timezone, now, 0), yesterday = dateAt(place.timezone, now, -1);
-  const key = `${place.name}|${today}`;
-  const [result, setResult] = useState<{ key: string; place: string; days: PanchangamData[]; failed: boolean }>(
-    { key: '', place: '', days: [], failed: false },
+  const at = placeKey(place);
+  const key = `${at}|${today}`;
+  const [result, setResult] = useState<{ key: string; at: string; days: PanchangamData[]; failed: boolean }>(
+    { key: '', at: '', days: [], failed: false },
   );
 
   useEffect(() => {
@@ -18,16 +19,16 @@ export function usePanelDay(place: Place, now: number) {
     Promise.all([yesterday, today].map(date => panchangamApiClient.getPanchangam({
       date, latitude, longitude, timezone, region: name, calculation_method: 'Drik', locale: 'en',
     }))).then(
-      days => { if (!stale) setResult({ key, place: name, days, failed: false }); },
+      days => { if (!stale) setResult({ key, at: placeKey(place), days, failed: false }); },
       (error: Error) => {
         console.error(error);
-        if (!stale) setResult({ key, place: name, days: [], failed: true });
+        if (!stale) setResult({ key, at: placeKey(place), days: [], failed: true });
       },
     );
     return () => { stale = true; };
   }, [key, place, today, yesterday]);
 
-  const day = result.place !== place.name ? undefined : result.days.find(({ muhurtas }) =>
+  const day = result.at !== at ? undefined : result.days.find(({ muhurtas }) =>
     muhurtas?.length && now >= Date.parse(muhurtas[0].start) && now < Date.parse(muhurtas[muhurtas.length - 1].end));
   // offline, the API client answers with a placeholder day that has no sunrise
   const failed = result.key === key && (result.failed || result.days.some(d => !d.muhurtas?.length));

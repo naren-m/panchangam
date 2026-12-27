@@ -64,6 +64,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   window.location.hash = '';
   Reflect.deleteProperty(document, 'fonts');
+  Reflect.deleteProperty(navigator, 'geolocation');
   document.documentElement.removeAttribute('style');
   document.body.removeAttribute('style');
 });
@@ -74,15 +75,23 @@ describe('SkyWindow', () => {
     const ready = new Promise<void>(resolve => { fontsArrive = resolve; });
     Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } });
 
+    const asked: { found: PositionCallback; refused: PositionErrorCallback }[] = [];
+    Object.defineProperty(navigator, 'geolocation', { configurable: true, value: {
+      getCurrentPosition: (found: PositionCallback, refused: PositionErrorCallback) => asked.push({ found, refused }),
+    } });
+    const standingIn = () => screen.getByLabelText('Standing in');
+    const answer = (latitude: number, longitude: number) => ({ coords: { latitude, longitude } }) as GeolocationPosition;
+
     render(<SkyWindow />);
     await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+    expect(asked).toHaveLength(0);
 
     const drawn = webgl.views.length;
     await act(async () => fontsArrive());
     expect(webgl.views).toHaveLength(drawn + 1);
 
     expect(view().moment).toMatchObject({ sun: 275, moon: 135, moonLatitude: 1, ayanamsa: 24.23 });
-    expect(view().moment.gast).toBeCloseTo((273 + 121.9) % 360, 6);
+    expect(view().moment.gast).toBeCloseTo((273 + 121.9066) % 360, 6);
     expect(button('See through')).toHaveAttribute('aria-pressed', 'false');
     expect(view().see).toBe(false);
     const towardSun = view().yaw;
@@ -116,20 +125,55 @@ describe('SkyWindow', () => {
     fireEvent.click(button('Now'));
     expect(screen.getByText(/11:50 AM \(now\)/)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Standing in'), { target: { value: '6' } });
-    expect(screen.getByRole('heading', { name: 'The sky above Sydney' })).toBeInTheDocument();
-    await waitFor(() => expect(view().place.name).toBe('Sydney'));
-    expect(fetchSkyViewSeries).toHaveBeenCalledWith(expect.objectContaining({ latitude: -33.87, longitude: 151.21 }));
+    fireEvent.change(standingIn(), { target: { value: '1' } });
+    expect(screen.getByRole('heading', { name: 'The sky above London' })).toBeInTheDocument();
+    await waitFor(() => expect(view().place.name).toBe('London'));
+    expect(fetchSkyViewSeries).toHaveBeenCalledWith(expect.objectContaining({ latitude: 51.5074, longitude: -0.1278 }));
+
+    // refused: the chosen place stays, and one line says so until the next choice
+    fireEvent.click(button('Use my location'));
+    act(() => asked[0].refused({} as GeolocationPositionError));
+    expect(screen.getByRole('status')).toHaveTextContent('Could not get your location. Still showing London.');
+    expect(screen.getByRole('heading', { name: 'The sky above London' })).toBeInTheDocument();
+
+    // an answer that arrives after another place was chosen is dropped
+    fireEvent.click(button('Use my location'));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    fireEvent.change(standingIn(), { target: { value: '0' } });
+    act(() => asked[1].found(answer(12.5, 77.5)));
+    expect(screen.getByRole('heading', { name: 'The sky above Milpitas' })).toBeInTheDocument();
+
+    fireEvent.click(button('Use my location'));
+    act(() => asked[2].found(answer(17.5, 78.25)));
+    expect(screen.getByRole('heading', { name: 'The sky above your location' })).toBeInTheDocument();
+    expect(standingIn()).toHaveDisplayValue('My location');
+    await waitFor(() => expect(view().place).toMatchObject({ latitude: 17.5, longitude: 78.25 }));
+    expect(panchangamApiClient.getPanchangam).toHaveBeenCalledWith(expect.objectContaining({
+      latitude: 17.5, longitude: 78.25, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    }));
+
+    // a browser with no geolocation says the same
+    Reflect.deleteProperty(navigator, 'geolocation');
+    fireEvent.click(button('Use my location'));
+    expect(screen.getByRole('status')).toHaveTextContent('Still showing your location.');
   });
 
-  it('is at #sky-window, and shows a message without WebGL', async () => {
+  // the first row also sees the first paint, before the sky window's code has arrived
+  it.each(['', '#sky-window'])('is at "%s", and shows a message without WebGL', async hash => {
     webgl.fake = false;
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    window.location.hash = '#sky-window';
+    window.location.hash = hash;
     const page = [document.documentElement, document.body];
     page.forEach(element => { element.style.background = 'rgb(1, 2, 3)'; });
 
     const { unmount } = render(<Root />);
+
+    if (!hash) {
+      expect(screen.getByRole('heading', { name: 'The sky above Milpitas' })).toBeInTheDocument();
+      expect(screen.getByRole('status')).toHaveTextContent('Loading the sky picture');
+      expect(screen.getByText(/11:50 AM \(now\)/)).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: 'Calendar and other pages' })).toHaveAttribute('href', '#calendar');
+    }
 
     expect(await screen.findByText(/The picture could not load here/)).toBeInTheDocument();
     fireEvent.click(button('See through'));

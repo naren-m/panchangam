@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NAKSHATRAS, PLACES, RASHIS, aimAt, altaz, dirE, frameAt, momentAt, nakshatraIndex, rashiIndex, skyColours, sliderTime,
+  NAKSHATRAS, RASHIS, aimAt, altaz, dirE, frameAt, momentAt, nakshatraIndex, rashiIndex, skyColours, sliderTime,
   tithiSlice, type Rgb, type SkyMoment,
 } from './skyMath';
 
-const [milpitas, sydney] = [PLACES[0], PLACES[6]];
+const milpitas = { name: 'Milpitas', latitude: 37.43, longitude: -121.9, timezone: 'America/Los_Angeles' };
+const sydney = { name: 'Sydney', latitude: -33.87, longitude: 151.21, timezone: 'Australia/Sydney' };
 const hex = (c: Rgb) => c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
 
 describe('directions', () => {

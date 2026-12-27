@@ -1,5 +1,5 @@
 // The sky window (#204): the view from the ground and from space. Ported from
-// docs/prototypes/204-sky-window/index.html. Reached only at #sky-window.
+// docs/prototypes/204-sky-window/index.html. The first page.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useDaySky } from '../../hooks/useDaySky';
 import type { Settings } from '../../types/panchangam';
@@ -7,6 +7,7 @@ import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
 import { PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, sliderTime, toMoment, wordAt, type Place, type SkyMoment } from './skyMath';
 import { SkyPanel } from './SkyPanel';
+import { Note, OtherPages } from './SkyWindowLoading';
 import { useLook } from './useLook';
 import { useMonthSky } from './useMonthSky';
 import { usePanelDay } from './usePanelDay';
@@ -14,6 +15,9 @@ import { useTip } from './useTip';
 import './SkyWindow.css';
 
 const HALF_DAY_MINUTES = 720;
+const LOCATE_TIMEOUT_MS = 10_000;
+/** The list's value for the person's own location. */
+const MINE = -1;
 const HALF_MONTH_MINUTES = 21_600;
 const CAMERA_MOVE_MS = 2600;
 const PAGE_BACKGROUND = { obs: '#101215', atlas: '#f3f3f0' };
@@ -49,6 +53,10 @@ const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
 
 export function SkyWindow() {
   const [placeIndex, setPlaceIndex] = useState(0);
+  const [mine, setMine] = useState<Place | null>(null);
+  const [locateFailed, setLocateFailed] = useState(false);
+  // Counts choices of place, so a late answer does not undo a newer one.
+  const choice = useRef(0);
   const [base, setBase] = useState(() => Date.now());
   const [offset, setOffset] = useState(0);
   const [live, setLive] = useState(true);
@@ -61,7 +69,7 @@ export function SkyWindow() {
   const tip = useTip();
   const book = useRef<HTMLDivElement>(null);
 
-  const place = PLACES[placeIndex];
+  const place = placeIndex === MINE ? mine! : PLACES[placeIndex];
   // In space the month goes by the hour; on the ground by the day, at the same clock time.
   const step = !month ? 5 : space ? 60 : 1440;
   const half = month ? HALF_MONTH_MINUTES : HALF_DAY_MINUTES;
@@ -260,6 +268,28 @@ export function SkyWindow() {
     endDrag();
   };
 
+  const choosePlace = (index: number) => {
+    choice.current += 1;
+    setLocateFailed(false);
+    pendingAim.current = 'moon';
+    setPlaceIndex(index);
+  };
+
+  // The browser asks for permission here and nowhere else, so only a tap on the button can raise the question.
+  const locate = () => {
+    const asked = ++choice.current;
+    setLocateFailed(false);
+    const failed = () => { if (asked === choice.current) setLocateFailed(true); };
+    if (!navigator.geolocation) return failed();
+    navigator.geolocation.getCurrentPosition(({ coords: { latitude, longitude } }) => {
+      if (asked !== choice.current) return;
+      // the device is where the person is, so its zone is the place's zone
+      setMine({ name: 'your location', label: 'My location', latitude, longitude, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      pendingAim.current = 'moon';
+      setPlaceIndex(MINE);
+    }, failed, { timeout: LOCATE_TIMEOUT_MS });
+  };
+
   const end = (minutes: number) =>
     format(place, timeAt(minutes), month ? { month: 'short', day: 'numeric' } : { weekday: 'short', hour: 'numeric' });
 
@@ -306,18 +336,16 @@ export function SkyWindow() {
         <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={setVerse} bookRef={book} tip={tip} />
         <div className="row place">
           <label htmlFor="place">Standing in</label>
-          <select id="place" value={placeIndex}
-            onChange={e => { pendingAim.current = 'moon'; setPlaceIndex(Number(e.target.value)); }}>
-            {PLACES.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}
+          <select id="place" value={placeIndex} onChange={e => choosePlace(Number(e.target.value))}>
+            {mine && <option value={MINE}>{mine.label}</option>}
+            {PLACES.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
           </select>
+          <button type="button" id="locate" onClick={locate}>Use my location</button>
           <button type="button" onClick={toggle}>{light ? 'Dark mode' : 'Light mode'}</button>
         </div>
-        <p className="note">
-          Prototype. Sun and Moon use modern positions, and nakshatras use the Lahiri ayanamsa. Sizes and distances are not to
-          scale, and the Moon and Sun are drawn much bigger than they look. Sanskrit text:{' '}
-          <a href="https://sa.wikisource.org/wiki/सूर्यसिद्धान्तः">Sanskrit Wikisource</a>, CC BY-SA 4.0. Stars and star lines: d3-celestial,
-          © 2015 Olaf Frohn, BSD licence. Coastlines: Natural Earth.
-        </p>
+        {locateFailed && <p role="status">Could not get your location. Still showing {place.name}.</p>}
+        <OtherPages />
+        <Note />
       </section>
       {tip.note}
     </main>

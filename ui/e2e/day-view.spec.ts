@@ -46,7 +46,7 @@ async function openDay(page: Page) {
   );
   // Noon on the fixture's date, so the card shows its "Now:" names.
   await page.clock.setFixedTime(new Date('2026-12-26T12:00:00-08:00'));
-  await page.goto('/');
+  await page.goto('/#calendar');
   await expect(page.locator('h1').first()).toContainText('Panchangam');
   // The month view: every day is loaded, nothing is cut off and the page does not scroll sideways.
   await expect(page.getByRole('button', { name: /festival: Vaikuntha Ekadashi/ })).toHaveCount(42);

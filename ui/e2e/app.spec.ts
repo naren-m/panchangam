@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Panchangam Application - Core Functionality', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#calendar');
     // Wait for the app to load - use first() to handle multiple h1 elements
     await expect(page.locator('h1').first()).toContainText('Panchangam');
   });
@@ -36,7 +36,7 @@ test.describe('Panchangam Application - Core Functionality', () => {
 
 test.describe('Panchangam Application - Navigation', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#calendar');
     await expect(page.locator('h1').first()).toContainText('Panchangam');
   });
 
@@ -105,7 +105,7 @@ test.describe('Panchangam Application - Navigation', () => {
 
 test.describe('Panchangam Application - View Switching', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#calendar');
     await expect(page.locator('h1').first()).toContainText('Panchangam');
   });
 
@@ -154,7 +154,7 @@ test.describe('Panchangam Application - View Switching', () => {
 
 test.describe('Panchangam Application - Calendar Interaction', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#calendar');
     await expect(page.locator('h1').first()).toContainText('Panchangam');
     // Wait for calendar to load
     await page.waitForTimeout(2000);
@@ -186,7 +186,7 @@ test.describe('Panchangam Application - Calendar Interaction', () => {
 
 test.describe('Panchangam Application - Settings and Location', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#calendar');
     await expect(page.locator('h1').first()).toContainText('Panchangam');
   });
 
@@ -205,7 +205,7 @@ test.describe('Panchangam Application - Settings and Location', () => {
 
 test.describe('Panchangam Application - Footer', () => {
   test('should display calculation method and location in footer', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#calendar');
     await expect(page.locator('h1').first()).toContainText('Panchangam');
 
     // Check footer content - wait for page to fully load
@@ -215,7 +215,7 @@ test.describe('Panchangam Application - Footer', () => {
   });
 
   test('should display the footer line', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#calendar');
     await page.waitForTimeout(1000);
 
     await expect(page.getByText(/Look up tonight/i)).toBeVisible();
@@ -224,7 +224,7 @@ test.describe('Panchangam Application - Footer', () => {
 
 test.describe('Panchangam Application - Accessibility', () => {
   test('should have no critical accessibility violations on main page', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#calendar');
     await expect(page.locator('h1').first()).toContainText('Panchangam');
 
     // Basic accessibility checks
@@ -240,7 +240,7 @@ test.describe('Panchangam Application - Accessibility', () => {
   });
 
   test('should support keyboard navigation', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/#calendar');
 
     // Tab through the page
     await page.keyboard.press('Tab');
@@ -256,7 +256,7 @@ test.describe('Panchangam Application - Accessibility', () => {
 test.describe('Panchangam Application - Responsive Design', () => {
   test('should display correctly on mobile viewport', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 667 });
-    await page.goto('/');
+    await page.goto('/#calendar');
 
     await expect(page.getByRole('heading', { name: /Panchangam/i })).toBeVisible();
     await expect(page.getByText('Hindu Calendar & Astronomical Almanac')).toBeVisible();
@@ -264,7 +264,7 @@ test.describe('Panchangam Application - Responsive Design', () => {
 
   test('should display correctly on tablet viewport', async ({ page }) => {
     await page.setViewportSize({ width: 768, height: 1024 });
-    await page.goto('/');
+    await page.goto('/#calendar');
 
     await expect(page.getByRole('heading', { name: /Panchangam/i })).toBeVisible();
     await expect(page.getByText('Hindu Calendar & Astronomical Almanac')).toBeVisible();
@@ -272,7 +272,7 @@ test.describe('Panchangam Application - Responsive Design', () => {
 
   test('should display correctly on desktop viewport', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
-    await page.goto('/');
+    await page.goto('/#calendar');
 
     await expect(page.getByRole('heading', { name: /Panchangam/i })).toBeVisible();
     await expect(page.getByText('Hindu Calendar & Astronomical Almanac')).toBeVisible();
@@ -282,7 +282,7 @@ test.describe('Panchangam Application - Responsive Design', () => {
 test.describe('Panchangam Application - Loading States', () => {
   test('should load the page successfully', async ({ page }) => {
     // Navigate and check for successful load
-    await page.goto('/');
+    await page.goto('/#calendar');
 
     // Wait for the main heading to appear
     await expect(page.getByRole('heading', { name: /Panchangam/i })).toBeVisible({ timeout: 15000 });
@@ -297,7 +297,7 @@ test.describe('Panchangam Application - Error Handling', () => {
     // Block API requests to simulate network failure
     await page.route('**/api/**', route => route.abort());
 
-    await page.goto('/');
+    await page.goto('/#calendar');
 
     // Wait for page to attempt to load
     await page.waitForTimeout(5000);
