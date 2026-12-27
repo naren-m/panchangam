@@ -3,6 +3,7 @@ import { PanchangamApiError } from './types';
 import { requestCache } from './requestCache';
 import { formatDateForApi, getCalendarDayDifference, parseApiDate } from '../../utils/dateHelpers';
 import type { PanchangamData, GetPanchangamRequest, Event as PanchangamEvent, LimbInterval, Muhurta, FestivalInfo, LunarMonth } from '../../types/panchangam';
+import { durmuhurtamNumbers } from '../../data/muhurtaQuality';
 
 // API Response interface that matches the actual gRPC response
 interface ApiPanchangamEvent {
@@ -47,7 +48,9 @@ function getVaraDetails(date: string): Pick<PanchangamData, 'vara' | 'planetary_
   };
 }
 
-function getEventQuality(eventType: string): PanchangamEvent['quality'] {
+function getEventQuality(eventType: string, date: string): PanchangamEvent['quality'] {
+  // Abhijit is the 8th muhurta, which is Durmuhurtam on some weekdays.
+  if (eventType === 'ABHIJIT_MUHURTA' && durmuhurtamNumbers(date).includes(8)) return 'inauspicious';
   if (AUSPICIOUS_EVENT_TYPES.has(eventType)) return 'auspicious';
   if (INAUSPICIOUS_EVENT_TYPES.has(eventType)) return 'inauspicious';
   return 'neutral';
@@ -161,7 +164,7 @@ function transformApiResponse(apiData: ApiPanchangamData, requestDate: string): 
       name: event.name,
       time: event.time,
       event_type: event.event_type as PanchangamEvent['event_type'],
-      quality: getEventQuality(event.event_type)
+      quality: getEventQuality(event.event_type, apiData.date)
     })),
     // The API sends each festival as an event named "Festival: <name>".
     festivals: apiData.events

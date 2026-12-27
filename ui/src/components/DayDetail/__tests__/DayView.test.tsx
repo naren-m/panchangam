@@ -5,6 +5,7 @@ import { FiveAngas } from '../FiveAngas';
 import { DayBar } from '../DayBar';
 import { MuhurtaTimeline } from '../MuhurtaTimeline';
 import { DayDetailModal } from '../DayDetailModal';
+import { TraditionalPeriods } from '../TraditionalPeriods';
 import { LunarMonthLine } from '../LunarMonthLine';
 import type { LimbInterval, Muhurta, PanchangamData, Settings } from '../../../types/panchangam';
 
@@ -207,6 +208,21 @@ describe('DayBar', () => {
     expect(screen.queryByText('Tithi')).toBeNull();
     expect(screen.getByRole('img', { name: 'Rahu Kalam, 8:00 AM to 9:26 AM' })).toBeInTheDocument();
     expect(container.textContent).not.toMatch(/00:00:00|Invalid Date/);
+  });
+});
+
+describe('Abhijit on the day bar and the period cards', () => {
+  it.each([
+    ['a Wednesday', 'inauspicious' as const, 'Abhijit (Durmuhurtam)', /it is Durmuhurtam/],
+    ['another day', 'auspicious' as const, 'Abhijit', /see it as a good time/],
+  ])('on %s', (_day, quality, label, explanation) => {
+    const events: PanchangamData['events'] = [{ name: 'Abhijit Muhurta', time: '11:52:00', event_type: 'ABHIJIT_MUHURTA', quality }];
+    render(<>
+      <DayBar data={{ ...base, events }} settings={settings} now={NOT_TODAY} />
+      <TraditionalPeriods events={events} settings={settings} />
+    </>);
+    expect(screen.getByRole('img', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}, `) })).toBeInTheDocument();
+    expect(screen.getByText(explanation)).toBeInTheDocument();
   });
 });
 

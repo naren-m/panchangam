@@ -100,7 +100,10 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now }) => {
   const periodRows = PERIODS.flatMap(p => {
     const ev = data.events?.find(e => e.event_type === p.type);
     const range = ev ? periodMinutes(p.type, ev.time, clock, sunrise, sunset, data.muhurtas) : null;
-    return range ? [{ ...p, range }] : [];
+    if (!range) return [];
+    // The API client marks Abhijit inauspicious on the day it is Durmuhurtam.
+    const durmuhurtam = p.type === 'ABHIJIT_MUHURTA' && ev?.quality === 'inauspicious';
+    return [{ ...p, range, ...(durmuhurtam && { label: 'Abhijit (Durmuhurtam)', border: 'border-dashed border-red-600 bg-red-100' }) }];
   });
 
   if (limbRows.length === 0 && periodRows.length === 0) return null;
