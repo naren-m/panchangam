@@ -41,6 +41,6 @@ export function usePanelDay(place: Place, now: number) {
   // offline, the API client answers with a placeholder day that has no sunrise
   const failed = result.key === key && (result.failed || result.days.some(d => !d.muhurtas?.length));
   const saved = result.at === at ? result.saved : undefined;
-  useOnReconnect(Boolean(saved), retry);
+  useOnReconnect(Boolean(saved) || failed, retry);
   return { day, failed, saved };
 }

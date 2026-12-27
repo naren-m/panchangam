@@ -12,7 +12,7 @@ import { birthBase, birthSky } from './birthSky';
 import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
 import {
-  NAKSHATRAS, PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, nakshatraIndex, skyColours, sliderTime, toMoment, wordAt,
+  NAKSHATRAS, PLACES, SUN_UP, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, nakshatraIndex, skyColours, sliderTime, toMoment, wordAt,
   type Place, type SkyMoment,
 } from './skyMath';
 import { SkyPanel } from './SkyPanel';
@@ -167,6 +167,8 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   const revealTimer = useRef(0);
   const revealFrame = useRef(0);
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; far: number } | null>(null);
+  /** Whether the canvas holds a birth's sky. */
+  const drewBirth = useRef(false);
   const latest = useRef({ place, moment, see, space, look });
   latest.current = { place, moment, see, space, look };
 
@@ -177,6 +179,7 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   const draw = useCallback(() => {
     const { place: at, moment: m, see: through, space: away, look: colours } = latest.current;
     if (!m) return;
+    drewBirth.current = Boolean(at.personal);
     // a birth sky's title is longer, and its buttons can have lines above them, so names keep off all of it
     const box = at.personal ? head.current : null;
     scene.current?.draw({
@@ -238,6 +241,12 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
     }
   }, [moment, see, space, place, look, aim, draw]);
 
+  // From the Birthdays page, the button that had the focus is gone.
+  const openedOnBirth = useRef(Boolean(birth));
+  useEffect(() => {
+    if (openedOnBirth.current) title.current?.focus({ preventScroll: true });
+  }, []);
+
   /** Ends a reveal that is waiting or under way. What is already switched on stays on. */
   const stopReveal = () => {
     revealDue.current = false;
@@ -254,9 +263,10 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   useEffect(() => {
     if (!moment || !revealDue.current) return;
     revealDue.current = false;
-    if (skyColours(altitudeOf('sun', moment, place)).night > .5) {
-      // by night the stars show at once, and so does a Moon that is under the ground
-      if (altitudeOf('moon', moment, place) < 0) setSee(true);
+    const sun = altitudeOf('sun', moment, place);
+    if (sun < SUN_UP) {
+      // by night the stars show at once, also those that twilight hides, and so does a Moon under the ground
+      if (skyColours(sun).night <= .5 || altitudeOf('moon', moment, place) < 0) setSee(true);
       return;
     }
     if (reducedMotion()) return;
@@ -465,12 +475,14 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
     return birth && atBirth ? `The sky when ${birth.person.name} was born` : `The sky above ${place.name}`;
   };
   // What the picture shows, in words: only at the birth moment, and only once it is on show.
-  const starsHidden = moment && skyColours(altitudeOf('sun', moment, place)).night <= .5;
-  const birthLines = atBirth && moment && !space && (see || !starsHidden) ? [
-    starsHidden && 'The stars were there all along. The Sun was too bright to see them.',
+  const byDay = moment && altitudeOf('sun', moment, place) >= SUN_UP;
+  const birthLines = atBirth && moment && !space && (see || !byDay) ? [
+    byDay && 'The stars were there all along. The Sun was too bright to see them.',
     altitudeOf('moon', moment, place) < 0
       && `The Moon was below your feet, in ${NAKSHATRAS[nakshatraIndex(moment.moon, moment.ayanamsa)]}.`,
   ].filter(Boolean) : [];
+  // While a birth's sky loads the canvas still holds another sky, and after it that birth's: neither fits the title.
+  const noPictureYet = !moment && (Boolean(birth) || drewBirth.current);
   const birthClock = birth?.person.birthTime
     && new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...CLOCK }).format(Date.parse(`2000-01-01T${birth.person.birthTime}Z`));
 
@@ -479,11 +491,11 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
       <link rel="stylesheet" href={FONTS} />
       <section id="stage" ref={stage} aria-label="Sky picture">
         <canvas id="gl" ref={canvas} role="img" aria-label="You on top of the globe, with the Sun, Moon and stars"
-          style={noMoment ? { visibility: 'hidden' } : undefined} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
+          style={noPictureYet ? { visibility: 'hidden' } : undefined} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
         {/* the names are clickable through the canvas; focus is how a keyboard reaches them */}
-        <div id="tags" ref={tags} hidden={noMoment} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
+        <div id="tags" ref={tags} hidden={noPictureYet} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
         <div className={birth ? 'head born' : 'head'} ref={head}>
-          <h1 ref={title} tabIndex={birth ? -1 : undefined}>{heading()}</h1>
+          <h1 ref={title} tabIndex={-1}>{heading()}</h1>
           <p id="when">
             {place.name}, {format(place, now, noMoment ? DATE : { ...DATE, ...CLOCK })}
             {live ? ' (now)' : ''}
@@ -502,7 +514,7 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
         <div className="acts" ref={acts}>
           {birth && <div role="status" className="said">{birthLines.map(line => <p key={String(line)}>{line}</p>)}</div>}
           {birth && noMoment
-            ? <button type="button" id="zoom" onClick={() => setEditing(birth.person)}>{birthClock ? 'Change the birth time' : 'Add the birth time'}</button>
+            ? <button type="button" id="zoom" onClick={() => setEditing({ ...birth.person })}>{birthClock ? 'Change the birth time' : 'Add the birth time'}</button>
             : <button type="button" id="zoom" onClick={() => go(!space)}>{space ? 'Back to the ground' : 'Pull back to space'}</button>}
           {!space && !noMoment && (
             <>
@@ -519,7 +531,7 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
             <button type="button" aria-pressed={!month} onClick={() => restartSlider(false)}>One day</button>
             <button type="button" aria-pressed={month} onClick={() => restartSlider(true)}>One month</button>
           </div>
-          <button type="button" id="now" disabled={live} onClick={backToNow}>{birth ? 'Back to now' : 'Now'}</button>
+          <button type="button" id="now" disabled={live} onClick={() => { backToNow(); if (birth) title.current?.focus({ preventScroll: true }); }}>{birth ? 'Back to now' : 'Now'}</button>
         </div>
         {birth && noMoment ? <MoonThatDay birth={birth} moments={day.moments} tip={tip} /> : (
           <>

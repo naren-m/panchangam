@@ -12,6 +12,8 @@ const BIRTHS = {
 } as const;
 const people = [
   ...Object.entries(BIRTHS).map(([name, { date, time }]) => ({ id: name, name, birthDate: date, birthTime: time, place: vijayawada })),
+  // 40 letters without a space
+  { id: 'long', name: 'Ashalata'.repeat(5), birthDate: '2014-11-13', birthTime: '09:00', place: vijayawada },
   { id: 'Tara', name: 'Tara', birthDate: '2014-11-13', place: vijayawada },
 ];
 
@@ -55,7 +57,7 @@ async function open(page: Page, path = '/') {
 
 async function choose(page: Page, name: string) {
   await page.getByRole('button', { name: 'Birth sky' }).click();
-  await page.getByRole('list', { name: 'Whose birth sky' }).getByRole('button', { name }).click();
+  await page.getByRole('list', { name: 'Whose birth sky' }).getByRole('button', { name, exact: true }).click();
 }
 
 const title = (page: Page) => page.getByRole('heading', { level: 1 });
@@ -121,10 +123,10 @@ for (const colorScheme of ['dark', 'light'] as const) {
       const asked = await open(page, '/#calendar');
       await page.getByRole('button', { name: 'Switch to Birthdays view' }).click();
       const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
-      await page.getByRole('button', { name: 'See the birth sky of Asha' }).waitFor();
+      await page.getByRole('button', { name: 'See the birth sky of Asha', exact: true }).waitFor();
       expect(await fits()).toBe(true);
       asked.length = 0; // the Birthdays page itself asks for the Indian birthday, as before
-      await page.getByRole('button', { name: 'See the birth sky of Asha' }).click();
+      await page.getByRole('button', { name: 'See the birth sky of Asha', exact: true }).click();
 
       await expect(page.getByRole('heading', { name: 'The sky when Asha was born' })).toBeVisible();
       await expect(page.locator('#facts')).toContainText('Pushya');
@@ -132,6 +134,11 @@ for (const colorScheme of ['dark', 'light'] as const) {
       await page.getByRole('button', { name: 'Birth sky' }).click();
       await page.getByRole('button', { name: 'Someone new' }).click();
       expect(await fits()).toBe(true);
+
+      await page.getByRole('button', { name: 'Birth sky' }).click();
+      await choose(page, 'Ashalata'.repeat(5));
+      await expect(title(page)).toContainText('Ashalata');
+      expect(await title(page).evaluate(h1 => h1.scrollWidth <= h1.clientWidth)).toBe(true);
 
       const sent = asked.filter(url => url.includes('lat=16.5062')).map(decodeURIComponent);
       expect(sent.length).toBeGreaterThan(0);

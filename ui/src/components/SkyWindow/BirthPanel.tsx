@@ -62,6 +62,7 @@ export function BirthChooser({ saved: { people, loadError, save }, editing, onEd
   const [adding, setAdding] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const form = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
   const showForm = Boolean(editing) || (open && (adding || people.length === 0));
 
   useEffect(() => {
@@ -70,11 +71,14 @@ export function BirthChooser({ saved: { people, loadError, save }, editing, onEd
     form.current?.querySelector<HTMLInputElement>('input[type=time]')?.focus({ preventScroll: true });
   }, [editing]);
 
-  const choose = (person: SavedPerson) => {
-    setOpen(false);
+  const show = (opened: boolean) => {
+    setOpen(opened);
     setAdding(false);
     setProblem(null);
     onEditingDone();
+  };
+  const choose = (person: SavedPerson) => {
+    show(false);
     onChoose(person);
   };
   const submit = (person: SavedPerson) => {
@@ -86,10 +90,10 @@ export function BirthChooser({ saved: { people, loadError, save }, editing, onEd
 
   return (
     <div className="birth">
-      <button type="button" aria-expanded={open || showForm} aria-controls="birth-choice"
-        onClick={() => { setOpen(!(open || showForm)); setAdding(false); onEditingDone(); }}>Birth sky</button>
+      <button type="button" ref={opener} aria-expanded={open || showForm} aria-controls="birth-choice"
+        onClick={() => show(!(open || showForm))}>Birth sky</button>
       <div id="birth-choice" hidden={!open && !showForm} ref={form}>
-        {!editing && people.length > 0 && (
+        {open && !editing && people.length > 0 && (
           <ul aria-label="Whose birth sky">
             {people.map(person => (
               <li key={person.id}><button type="button" onClick={() => choose(person)}>{person.name}</button></li>
@@ -101,7 +105,7 @@ export function BirthChooser({ saved: { people, loadError, save }, editing, onEd
         {showForm && (
           <>
             <PersonForm key={editing?.id ?? 'new'} person={editing} disabled={loadError !== null}
-              onSubmit={submit} onCancel={onEditingDone} />
+              onSubmit={submit} onCancel={() => { show(false); opener.current?.focus(); }} />
             <p className="note">Saved on this device only. The name stays here.</p>
           </>
         )}

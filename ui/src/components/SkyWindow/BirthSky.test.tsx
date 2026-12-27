@@ -1,13 +1,14 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Root } from '../../Root';
 import { PADA_EXPLANATION, RASHI_EXPLANATIONS } from '../../data/nameExplanations';
+import { requestCache } from '../../services/api/requestCache';
 import { STORAGE_KEY, type SavedPerson } from '../../services/birthdayStorage';
 import { fakeCaches } from '../../test/fakeCaches';
 import { birthSky, moonDay } from './birthSky';
 import type { GroundView } from './groundScene';
 import { tithiName, wordMeaning } from './panelText';
-import { NAKSHATRAS, RASHIS, nakshatraIndex, padaOf, rashiIndex, tithiSlice, type SkyMoment } from './skyMath';
+import { NAKSHATRAS, RASHIS, aimAt, altaz, dirE, frameAt, nakshatraIndex, padaOf, rashiIndex, tithiSlice, type SkyMoment } from './skyMath';
 
 const webgl = vi.hoisted(() => ({ views: [] as unknown[] }));
 vi.mock('./groundScene', () => ({
@@ -18,6 +19,7 @@ const HOUR = 3_600_000;
 const NOW = Date.parse('2026-12-26T19:50:00Z');
 const vijayawada = { name: 'Vijayawada, India', latitude: 16.5062, longitude: 80.648, timezone: 'Asia/Kolkata' };
 const milpitas = { name: 'Milpitas, California', latitude: 37.4323, longitude: -121.9066, timezone: 'America/Los_Angeles' };
+const tromso = { name: 'Tromso, Norway', latitude: 69.6492, longitude: 18.9553, timezone: 'Europe/Oslo' };
 
 /** An invented birth, and what the API answers for that moment and place. */
 interface Birth {
@@ -29,12 +31,14 @@ interface Birth {
   names: [number, number, number, number];
   byDay: boolean;
   moonBelow: boolean;
+  /** The Sun is down, but the sky is still too bright for the stars. */
+  twilight: boolean;
 }
 
 const birth = (
   birthDate: string, birthTime: string, place: SavedPerson['place'], moment: string,
-  sky: Birth['sky'], names: Birth['names'], byDay: boolean, moonBelow: boolean,
-): Birth => ({ person: { birthDate, birthTime, place }, moment, sky, names, byDay, moonBelow });
+  sky: Birth['sky'], names: Birth['names'], byDay: boolean, moonBelow: boolean, twilight = false,
+): Birth => ({ person: { birthDate, birthTime, place }, moment, sky, names, byDay, moonBelow, twilight });
 
 const BIRTHS: Record<string, Birth> = {
   'by day': birth('2014-11-13', '09:00', vijayawada, '2014-11-13T03:30:00Z',
@@ -53,6 +57,13 @@ const BIRTHS: Record<string, Birth> = {
     [102.624979, 247.271102, -4.5331, 23.720164, 119.4588], [13, 17, 4, 8], true, true),
   'in the year 1900, on local mean time': birth('1900-06-15', '06:00', vijayawada, '1900-06-15T00:38:50Z',
     [83.440301, 287.215369, 3.117, 22.462194, 353.1985], [17, 20, 4, 9], true, false),
+  // the Sun's centre is at -0.66° and at -0.89°, and it is down below -0.833°
+  'in the last minute of the day': birth('2014-11-30', '17:32', vijayawada, '2014-11-30T12:02:00Z',
+    [248.199102, 352.305529, 2.2415, 24.061108, 330.4312], [9, 25, 3, 11], true, false),
+  'in the first minute after sunset': birth('2014-11-30', '17:33', vijayawada, '2014-11-30T12:03:00Z',
+    [248.199805, 352.315266, 2.2407, 24.061108, 330.6819], [9, 25, 3, 11], false, false, true),
+  'at noon in the polar night': birth('2010-12-21', '12:00', tromso, '2010-12-21T11:00:00Z',
+    [269.467699, 90.935771, .1668, 24.006034, 273.8639], [16, 6, 1, 3], false, false, true),
 };
 
 const save = (people: SavedPerson[]) => localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 1, people }));
@@ -61,13 +72,13 @@ const asha = (data: Birth, more: Partial<SavedPerson> = {}): SavedPerson => ({ i
 const requests: { url: URL; init: RequestInit }[] = [];
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
-/** Answers like the API: the Moon moves half a degree an hour, and passes the birth's own place at its moment. */
-function answerFrom({ moment, sky: [sun, moon, latitude, degrees, sidereal], names }: Birth, down = () => false) {
+/** Answers like the API, or when `down` settles: the Moon moves half a degree an hour, and passes the birth's own place at its moment. */
+function answerFrom({ moment, sky: [sun, moon, latitude, degrees, sidereal], names }: Birth, down: () => boolean | Promise<boolean> = () => false) {
   const born = Date.parse(moment);
   vi.stubGlobal('fetch', vi.fn(async (address: string, init: RequestInit = {}) => {
     const url = new URL(address);
     requests.push({ url, init });
-    if (down()) return new Response('{}', { status: 503 });
+    if (await down()) return new Response('{}', { status: 503 });
     const get = (name: string) => url.searchParams.get(name)!;
     if (url.pathname.endsWith('/sky-view')) {
       const start = Date.parse(`${get('date')}T${get('time')}Z`), step = Number(get('step_minutes')) * 60_000;
@@ -108,6 +119,16 @@ const lines = () => [...document.querySelectorAll('.said p')].map(p => p.textCon
 const facts = () => Object.fromEntries([...document.querySelectorAll('#facts dt')]
   .map(term => [term.textContent, term.nextElementSibling!.textContent]));
 const words = () => [...document.querySelectorAll('#facts .w')].map(word => word.getAttribute('data-w'));
+/** The camera's turn to the Moon of the moment on show. */
+const facingMoon = ({ person: { place } }: Birth) => {
+  const { moment: { moon, moonLatitude, gast } } = view();
+  return aimAt(altaz(dirE(moon, moonLatitude), frameAt({ ...place, label: '' }, gast)), 390, 506);
+};
+const pictureHidden = () => {
+  const { hidden } = document.getElementById('tags')!;
+  expect(document.getElementById('gl')!.style.visibility).toBe(hidden ? 'hidden' : '');
+  return hidden;
+};
 const altitudeLines = ({ byDay, moonBelow, names }: Birth) => [
   ...(byDay ? ['The stars were there all along. The Sun was too bright to see them.'] : []),
   ...(moonBelow ? [`The Moon was below your feet, in ${NAKSHATRAS[names[1] - 1]}.`] : []),
@@ -129,6 +150,7 @@ const seek = (ms: number) => act(() => {
 
 beforeEach(() => {
   localStorage.clear();
+  requestCache.clear();
   requests.length = 0;
   webgl.views = [];
   calm = true;
@@ -193,12 +215,16 @@ describe('the birth sky', () => {
     save([asha(data)]);
     answerFrom(data);
     render(<Root />);
+    await screen.findByRole('button', { name: 'Birth sky' });
+    expect(document.body.innerHTML).not.toContain('Asha');
     await choose();
     await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
     await waitFor(() => expect(facts().Vara).toBeDefined());
 
     expect(title()).toHaveTextContent(/^The sky when Asha was born$/);
     expect(view().moment.ms).toBe(Date.parse(data.moment));
+    expect(view()).toMatchObject(facingMoon(data));
+    expect(title()).toHaveFocus();
     const [tithi, nakshatra, pada, rashi] = data.names;
     expect(document.getElementById('tName')).toHaveTextContent(tithiName(tithi - 1));
     expect(facts()).toMatchObject({ "Moon's rashi": RASHIS[rashi - 1] });
@@ -206,10 +232,10 @@ describe('the birth sky', () => {
     expect(words()).toEqual([NAKSHATRAS[nakshatra - 1], 'Pada', RASHIS[rashi - 1], facts().Vara]);
     words().forEach(word => expect(wordMeaning(word!)).not.toBe(''));
 
-    // long after any wait, only what is needed to see a hidden Moon by night is on
+    // long after any wait, only what is needed to see the stars or a hidden Moon by night is on
     act(() => { vi.advanceTimersByTime(20_000); });
     expect(frames).toHaveLength(0);
-    const on = !data.byDay && data.moonBelow;
+    const on = !data.byDay && (data.moonBelow || data.twilight);
     expect(view().see).toBe(on);
     expect(lines()).toEqual(data.byDay ? [] : altitudeLines(data));
     if (!on) fireEvent.click(button('See through'));
@@ -218,6 +244,68 @@ describe('the birth sky', () => {
     fireEvent.click(button('See through'));
     expect(view().see).toBe(false);
     expect(lines()).toEqual(data.byDay ? [] : altitudeLines(data));
+  });
+
+  it.each(['by night, with the Moon below the horizon', 'in the first minute after sunset', 'at noon in the polar night'])('%s: the stars show at once, also without reduced motion', async name => {
+    calm = false;
+    const data = BIRTHS[name];
+    save([asha(data)]);
+    answerFrom(data);
+    render(<Root />);
+    await choose();
+    await waitFor(() => expect(view()).toMatchObject({ see: true, through: 1 }));
+    expect(lines()).toEqual(altitudeLines(data));
+    act(() => { vi.advanceTimersByTime(20_000); });
+    expect(frames).toHaveLength(0);
+    expect(view()).toMatchObject({ see: true, through: 1 });
+  });
+
+  it.each([
+    ['another birth, offline', () => choose('Kiran'), 'The sky when Kiran was born', true],
+    ['another birth, on a slow answer', () => choose('Kiran'), 'The sky when Kiran was born', false],
+    ['the present, on a slow answer', async () => { fireEvent.click(button('Back to now')); }, 'The sky above Milpitas', false],
+  ])('hides the picture of one birth until the next sky is there: %s', async (_, leave, heading, offline) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const data = BIRTHS['by day'];
+    save([asha(data), asha(BIRTHS['by night'], { id: 'id-2', name: 'Kiran' })]);
+    let answer: (down: boolean) => void = () => {}, down: boolean | Promise<boolean> = false;
+    answerFrom(data, () => down);
+    render(<Root />);
+    await choose();
+    await waitFor(() => expect(view()?.moment.ms).toBe(Date.parse(data.moment)));
+    expect(pictureHidden()).toBe(false);
+
+    down = offline || new Promise<boolean>(resolve => { answer = resolve; });
+    await leave();
+    // offline, wait until the client has given up on the sky and on the panel
+    if (offline) await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+    expect(screen.queryAllByRole('alert')).toHaveLength(offline ? 1 : 0);
+    expect(title()).toHaveTextContent(heading);
+    expect(pictureHidden()).toBe(true);
+
+    down = false;
+    answer(false);
+    if (offline) act(() => { window.dispatchEvent(new Event('online')); });
+    await waitFor(() => expect(pictureHidden()).toBe(false));
+    expect(view().moment.ms).not.toBe(Date.parse(data.moment));
+    // the panel asks again too, and the message goes
+    await waitFor(() => expect(facts().Vara).toBeDefined());
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('ignores an answer about the own location that comes after a birth was chosen', async () => {
+    let found: PositionCallback = () => {};
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { geolocation: { getCurrentPosition: (ok: PositionCallback) => { found = ok; } } }));
+    save([asha(BIRTHS['by night'])]);
+    answerFrom(BIRTHS['by night']);
+    render(<Root />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Use my location' }));
+    await choose();
+    act(() => found({ coords: { latitude: 51.5, longitude: -.1 } } as GeolocationPosition));
+    await waitFor(() => expect(facts().Vara).toBeDefined());
+    expect(title()).toHaveTextContent('The sky when Asha was born');
+    fireEvent.click(button('Back to now'));
+    expect(title()).toHaveTextContent('The sky above Milpitas');
   });
 
   it('shows the true day first, then fades it, and any use of the page ends the reveal', async () => {
@@ -242,6 +330,14 @@ describe('the birth sky', () => {
     seek(2600);
     expect(view().through).toBe(1);
     expect(frames).toHaveLength(0);
+
+    // the present sky is not seen through, and the focus is not lost with the button
+    button('Back to now').focus();
+    fireEvent.click(button('Back to now'));
+    expect(button('See through')).toHaveAttribute('aria-pressed', 'false');
+    expect(title()).toHaveFocus();
+    await choose();
+    await waitFor(() => expect(view()?.moment.ms).toBe(Date.parse(data.moment)));
 
     // away from the birth moment the title and the line would be wrong
     fireEvent.change(screen.getByRole('slider'), { target: { value: '60' } });
@@ -297,11 +393,22 @@ describe('the birth sky', () => {
     fireEvent.wheel(document.getElementById('gl')!, { deltaY: 100 });
     expect(title()).toHaveTextContent('The day Asha was born');
 
-    fireEvent.click(button('Add the birth time'));
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    onTestFinished(() => { delete (Element.prototype as Partial<Element>).scrollIntoView; });
+    // the second time the form is open already, and the button still leads to it
+    for (const times of [1, 2]) {
+      button('Add the birth time').focus();
+      fireEvent.click(button('Add the birth time'));
+      expect(scrolled).toHaveBeenCalledTimes(times);
+      expect(screen.getByLabelText('Birth time (optional)')).toHaveFocus();
+    }
     expect(screen.getByLabelText('Name')).toHaveValue('Asha');
     expect(screen.getByLabelText('Birth date')).toHaveValue('2014-11-13');
+    button('Cancel').focus();
     fireEvent.click(button('Cancel'));
     expect(screen.queryByLabelText('Name')).not.toBeInTheDocument();
+    expect(button('Birth sky')).toHaveFocus();
     fireEvent.click(button('Add the birth time'));
     fireEvent.change(screen.getByLabelText('Birth time (optional)'), { target: { value: '09:00' } });
     fireEvent.click(button('Save changes'));
@@ -340,20 +447,28 @@ describe('the birth sky', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Birth sky' }));
     // nobody is saved, so the form is open at once
     const type = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
-    type('Name', 'Asha');
-    type('Birth date', '2014-11-08');
-    type('Birth time (optional)', '21:00');
-    type('Birth place', 'manual');
-    type('Place name (optional)', "Asha's house");
-    type('Latitude', '16.5062');
-    type('Longitude', '80.648');
-    type('Time zone', 'Asia/Kolkata');
+    const fill = () => {
+      type('Name', 'Asha');
+      type('Birth date', '2014-11-08');
+      type('Birth time (optional)', '21:00');
+      type('Birth place', 'manual');
+      type('Place name (optional)', "Asha's house");
+      type('Latitude', '16.5062');
+      type('Longitude', '80.648');
+      type('Time zone', 'Asia/Kolkata');
+    };
+    fill();
 
     const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new DOMException('', 'QuotaExceededError'); });
     fireEvent.click(button('Add person'));
     expect(screen.getByRole('alert')).toHaveTextContent('Storage on this device is full');
     expect(title()).toHaveTextContent('The sky above Milpitas');
     full.mockRestore();
+    // closed and opened again, the old message is gone
+    fireEvent.click(button('Birth sky'));
+    fireEvent.click(button('Birth sky'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    fill();
 
     fireEvent.click(button('Add person'));
     await waitFor(() => expect(view()?.moment?.ms).toBe(Date.parse(data.moment)));
@@ -365,13 +480,16 @@ describe('the birth sky', () => {
     fireEvent.click(button('Someone new'));
     expect(screen.getByLabelText('Name')).toHaveValue('');
 
+    screen.getByLabelText('Standing in').focus();
     fireEvent.change(screen.getByLabelText('Standing in'), { target: { value: '1' } });
+    expect(screen.getByLabelText('Standing in')).toHaveFocus();
     expect(title()).toHaveTextContent('The sky above London');
     expect(document.getElementById('when')).toHaveTextContent(/\(now\)$/);
   });
 
   it('opens from the Birthdays page, and is still there after going away and back', async () => {
-    const data = BIRTHS['by night'];
+    // by day with the Moon down, where the ordinary page opens on the Sun
+    const data = BIRTHS['in California, on daylight saving time'];
     save([asha(data)]);
     answerFrom(data);
     window.location.hash = '#calendar';
@@ -379,6 +497,8 @@ describe('the birth sky', () => {
     fireEvent.click(button('Switch to Birthdays view'));
     fireEvent.click(await screen.findByRole('button', { name: 'See the birth sky of Asha' }));
     await waitFor(() => expect(title()).toHaveTextContent('The sky when Asha was born'));
+    expect(title()).toHaveFocus();
+    await waitFor(() => expect(view()).toMatchObject(facingMoon(data)));
 
     const go = (hash: string) => act(async () => { window.location.hash = hash; window.dispatchEvent(new HashChangeEvent('hashchange')); });
     await go('#calendar');
@@ -386,7 +506,12 @@ describe('the birth sky', () => {
     expect(title()).toHaveTextContent('The sky when Asha was born');
     fireEvent.click(button('Back to now'));
     await go('#calendar');
+    await go('#sky-window');
+    expect(title()).toHaveTextContent('The sky above Milpitas');
+
     // a person who was deleted is gone from here too
+    await choose();
+    await go('#calendar');
     localStorage.clear();
     await go('#sky-window');
     expect(title()).toHaveTextContent('The sky above Milpitas');
