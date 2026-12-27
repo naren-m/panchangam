@@ -2,7 +2,7 @@
 // docs/prototypes/204-sky-window/index.html. The first page.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useDaySky } from '../../hooks/useDaySky';
-import { lastSavedAt, mergeSpans } from '../../services/savedSky';
+import { lastSavedAt, mergeSpans, type SavedSpan } from '../../services/savedSky';
 import type { Settings } from '../../types/panchangam';
 import { SavedNotice } from '../common/SavedNotice/SavedNotice';
 import { createGroundScene, type GroundScene } from './groundScene';
@@ -55,8 +55,12 @@ function useSkyMoments(place: Place, base: number) {
   };
 }
 
-const skyAt = (skies: SkyMoment[][], ms: number) =>
-  skies.reduce<SkyMoment | null>((found, moments) => found ?? momentAt(moments, ms), null);
+/** A sky that loaded, and the place it was asked for. */
+interface LoadedSky {
+  moments: SkyMoment[];
+  saved?: SavedSpan;
+  place: Place;
+}
 
 const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
   body === 'sun' ? dirE(m.sun) : dirE(m.moon, m.moonLatitude);
@@ -89,20 +93,23 @@ export function SkyWindow() {
   const day = useSkyMoments(place, base);
   const monthSky = useMonthSky(place, base, month);
   // The other set covers the moment while one is still loading.
-  const skies = useMemo(
-    () => (month ? [monthSky.moments, day.moments] : [day.moments, monthSky.moments]),
-    [month, monthSky.moments, day.moments],
-  );
-  const loaded = useMemo(() => skyAt(skies, now), [skies, now]);
+  const loaded = useMemo(() => {
+    const [first, second] = month ? [monthSky.moments, day.moments] : [day.moments, monthSky.moments];
+    return momentAt(first, now) ?? momentAt(second, now);
+  }, [month, monthSky.moments, day.moments, now]);
   const panel = usePanelDay(place, now);
   const failed = (day.failed && !loaded) || (month && monthSky.failed) || panel.failed;
-  // The Sun, the Moon and the Earth's turn are the same everywhere at one instant, so the
-  // last sky draws a new place until its own arrives, and still when it cannot load.
-  const last = useRef({ skies, place, saved: day.saved });
-  if (loaded) last.current = { skies, place, saved: mergeSpans([day.saved, monthSky.saved]) };
-  const moment = useMemo(() => loaded ?? skyAt(last.current.skies, now), [loaded, now]);
+  // The Sun, the Moon and the Earth's turn are the same everywhere at one instant. So the last
+  // day and month that loaded draw a new place until its own sky arrives, and still when it
+  // cannot load. They do so only when they cover that time: an old sky is never drawn as now.
+  // Written while rendering, which is safe: any loaded sky is true, whichever render kept it.
+  const last = useRef<{ day?: LoadedSky; month?: LoadedSky }>({});
+  if (momentAt(day.moments, now)) last.current.day = { moments: day.moments, saved: day.saved, place };
+  if (month && momentAt(monthSky.moments, now)) last.current.month = { ...monthSky, place };
+  const lent = loaded ? undefined
+    : [last.current.day, last.current.month].find(sky => sky && momentAt(sky.moments, now));
+  const moment = useMemo(() => loaded ?? (lent ? momentAt(lent.moments, now) : null), [loaded, lent, now]);
   const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
-  const savedLast = !loaded && moment ? last.current.saved : undefined;
 
   // With no network and nothing for this moment, go to the time of the last saved sky.
   const stranded = live && !loaded && day.failed && day.settled;
@@ -111,6 +118,8 @@ export function SkyWindow() {
     let stale = false;
     lastSavedAt(place).then(at => {
       if (stale || at === null) return;
+      // the sky of another place may have aimed the camera already, at today's Moon
+      pendingAim.current ??= 'moon';
       setLive(false);
       setBase(at);
       setOffset(0);
@@ -345,7 +354,8 @@ export function SkyWindow() {
             {place.name}, {format(place, now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
             {live ? ' (now)' : ''}
           </p>
-          <SavedNotice saved={savedLast ?? saved} place={savedLast ? last.current.place : place} className="saved" />
+          <SavedNotice saved={saved} place={place} className="saved" />
+          {lent && <SavedNotice saved={lent.saved} place={lent.place} className="saved" />}
           {failed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
         </div>
         {noPicture && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
