@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Mesh, MeshBasicMaterial, Scene, ShaderMaterial } from 'three';
+import type { Mesh, MeshBasicMaterial, Scene, ShaderMaterial, Sprite, Vector4 } from 'three';
 import type { SkySnapshot } from '../../services/skyViewApi';
-import { nodePlaces, toEclipseMoment } from './eclipseMath';
+import { SUN_DRAWN } from './eclipseGround';
+import { nodePlaces, toEclipseMoment, type EclipseMoment } from './eclipseMath';
 import fixture from './eclipses.fixture.json';
 import { createGroundScene, type GroundView } from './groundScene';
-import { PLACES, dirE, type SkyMoment } from './skyMath';
+import { PLACES, R, dirE, type Place, type SkyMoment } from './skyMath';
 
 const drawn = vi.hoisted(() => ({ scene: null as unknown }));
 // jsdom has no WebGL: keep the real scene and only record what would be rendered.
@@ -81,7 +82,7 @@ describe('the picture from space', () => {
 });
 
 describe('the eclipse view', () => {
-  const at = (day: keyof typeof fixture.skies) => toEclipseMoment(fixture.skies[day][1] as unknown as SkySnapshot, -121.9066);
+  const at = (day: keyof typeof fixture.skies) => toEclipseMoment(fixture.skies[day][1] as unknown as SkySnapshot, PLACES[0]);
 
   it('names the things, keeps Rahu and Ketu apart, and lights the Moon and the globe by the shadows', () => {
     const paint: object = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }), set: () => true });
@@ -103,7 +104,7 @@ describe('the eclipse view', () => {
     const shown = () => [...tags.querySelectorAll('span')].filter(e => !e.hidden);
     const names = () => shown().map(e => e.textContent).filter(Boolean);
     const show = (day: keyof typeof fixture.skies, body: 'sun' | 'moon', cT: number, orbit = { ua: 0, ue: 0, uz: 0 }) => {
-      const eclipse: GroundView['eclipse'] = { at: at(day), body, eT: 1, cT, orbit, turned: false, open: true };
+      const eclipse: GroundView['eclipse'] = { at: at(day), body, eT: 1, cT, gE: 0, orbit, turned: false, open: true, ground: false };
       picture.draw({
         place: PLACES[0], moment: at(day), yaw: 0, pitch: 14, gfov: 76, see: false, look: 'obs', zoom: 1, space: false, eclipse,
       });
@@ -113,8 +114,9 @@ describe('the eclipse view', () => {
     expect(names()).toEqual(expect.arrayContaining(['Rahu', 'Ketu', 'Earth', 'Sun', 'Moon', "Earth's shadow", "Moon's path", "Sun's path", "Moon's shadow"]));
     // the tithi's rings and their names have given way
     expect(tags.textContent).not.toContain('Paksha');
-    expect(picture.hits().map(h => h.word)).toEqual(['Rahu', 'Ketu']);
-    expect(picture.hits().every(h => !h.verse)).toBe(true);
+    expect(picture.hits().map(h => h.word).filter(Boolean)).toEqual(['Rahu', 'Ketu']);
+    // the Earth and the Moon open the book
+    expect(new Set(picture.hits().map(h => h.verse).filter(Boolean))).toEqual(new Set(['moon', 'you']));
     expect([...tags.querySelectorAll('[tabindex]')].map(e => e.getAttribute('data-w'))).toEqual(['Rahu', 'Ketu']);
     expect([moonKind(), earthKind()]).toEqual([0, 2]);
 
@@ -145,6 +147,62 @@ describe('the eclipse view', () => {
     const far = { ua: 0, ue: 0, uz: -50 };
     show('2028-12-31', 'moon', 0, far);
     expect(far.uz).toBeCloseTo(Math.log(1 / 1.6), 6);
+    picture.dispose();
+  });
+
+  const [accra, luxor] = fixture.ground;
+  const seenFrom = (place: { latitude: number; longitude: number }, sky: unknown): [Place, EclipseMoment] => {
+    const at = { ...place, name: '', timezone: 'UTC' };
+    return [at, toEclipseMoment(sky as SkySnapshot, at)];
+  };
+  it.each([
+    // the part covered, from the API; the light of the open Sun, the corona and the stars
+    ['a total Sun', 'sun', ...seenFrom(luxor, luxor.steps[3].sky), { corona: true, halo: 0, stars: .75, names: false }],
+    ['a part of the Sun', 'sun', ...seenFrom(accra, accra.steps[2].sky), { corona: false, halo: 1, stars: 0, names: false }],
+    ['the red Moon', 'moon', PLACES.find(p => p.name === 'Hyderabad')!, null, { corona: false, halo: 0, stars: 1, names: true }],
+  ] as const)('from the ground draws %s large, in the sky of that moment', (_, body, place, seen, wanted) => {
+    const paint: object = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(paint as never);
+    const tags = document.createElement('div');
+    const picture = createGroundScene(document.createElement('canvas'), tags);
+    picture.resize(1200, 760);
+    const moment = seen ?? toEclipseMoment(fixture.skies['2028-12-31'][1] as unknown as SkySnapshot, PLACES[0]);
+    const show = (gE: number, open = true) => picture.draw({
+      place, moment, yaw: 0, pitch: 40, gfov: 90, see: false, look: 'obs', zoom: 0, space: false,
+      eclipse: { at: moment, body, eT: 0, cT: 0, gE, orbit: { ua: 0, ue: 0, uz: 0 }, turned: false, open, ground: open },
+    });
+    const find = <T,>(test: (o: T) => unknown) => {
+      let found: T | undefined;
+      (drawn.scene as Scene).traverse(o => { if (test(o as T)) found = o as T; });
+      return found!;
+    };
+    const moon = () => find<Mesh>(o => (o.material as ShaderMaterial)?.uniforms?.soft?.value === .05);
+    const earth = () => (find<Mesh>(o => (o.material as ShaderMaterial)?.uniforms?.soft?.value === .18).material as ShaderMaterial).uniforms;
+    const sun = () => find<Mesh>(o => (o.material as MeshBasicMaterial)?.color?.getHex?.() === 0xfff6e2);
+    const sprites = () => { const all: Sprite[] = []; (drawn.scene as Scene).traverse(o => { if ((o as Sprite).isSprite) all.push(o as Sprite); }); return all; };
+    const drawnRadius = (m: Mesh) => Math.atan(m.scale.x / m.position.length()) / R;
+
+    show(1);
+    expect(drawnRadius(sun())).toBeCloseTo(SUN_DRAWN, 6);
+    expect(drawnRadius(moon())).toBeGreaterThan(5.5);
+    expect(drawnRadius(moon())).toBeLessThan(7.6);
+    const [halo, corona] = [sprites().find(s => s.position.equals(sun().position) && s.renderOrder === 4)!, sprites().filter(s => s.renderOrder === 4).pop()!];
+    expect(corona.visible).toBe(wanted.corona);
+    expect(halo.material.opacity).toBeCloseTo(wanted.halo, 1);
+    const stars = find<Mesh>(o => o.type === 'Points').material as ShaderMaterial;
+    expect(stars.uniforms.o.value).toBeCloseTo(wanted.stars, 1);
+    const names = () => [...tags.querySelectorAll('span')].map(e => e.textContent).filter(Boolean);
+    expect(names().includes('Moon')).toBe(wanted.names);
+    // no compass, no nakshatras and no Sun's name over the eclipse
+    expect(names().filter(n => n !== 'Moon')).toEqual([]);
+    // the sky shows through the new Moon, and never through the Earth
+    expect((moon().material as ShaderMaterial).uniforms.nk.value.w > 0).toBe(body === 'sun');
+    expect((earth().nk.value as Vector4).toArray()).toEqual([0, 0, 0, 0]);
+
+    // without the eclipse they are as large as on any day, and the sky is not dimmed
+    show(0);
+    expect(drawnRadius(sun())).toBeLessThan(5);
+    expect(sprites().filter(s => s.renderOrder === 4).pop()!.visible).toBe(false);
     picture.dispose();
   });
 });

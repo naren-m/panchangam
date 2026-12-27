@@ -4,7 +4,7 @@
 import { Vector3 } from 'three';
 import type { Eclipse } from '../../services/eclipseApi';
 import type { SkySnapshot } from '../../services/skyViewApi';
-import { R, clamp, dirE, mix, mod, smooth, toMoment, type SkyMoment } from './skyMath';
+import { R, clamp, dirE, frameAt, mix, mod, smooth, toMoment, type Place, type SkyMoment } from './skyMath';
 
 export interface EclipseMoment extends SkyMoment {
   /** AU. */
@@ -12,12 +12,34 @@ export interface EclipseMoment extends SkyMoment {
   moonDistance: number;
   /** Tropical longitude of the Moon's ascending node, degrees. Ketu is opposite. */
   rahu: number;
+  /** The Sun and Moon as the place itself has them: the Moon is near enough to shift by up to a degree. */
+  sunSeen: Seen;
+  moonSeen: Seen;
 }
 
-export function toEclipseMoment(snapshot: SkySnapshot, longitude: number): EclipseMoment {
+/** A body's direction and its distance in AU. */
+export interface Seen {
+  at: Vector3;
+  distance: number;
+}
+
+export function toEclipseMoment(snapshot: SkySnapshot, place: Place): EclipseMoment {
   const body = (id: string) => snapshot.bodies.find(b => b.id === id)!.ecliptic_coords as unknown as { distance: number };
+  const moment = toMoment(snapshot, place.longitude);
+  const { up, east, north } = frameAt(place, moment.gast);
+  const seen = (id: string): Seen => {
+    const { topocentric } = snapshot.bodies.find(b => b.id === id) as unknown as { topocentric: { azimuth: number; altitude: number; distance: number } };
+    const az = topocentric.azimuth * R, alt = topocentric.altitude * R;
+    return {
+      at: up.clone().multiplyScalar(Math.sin(alt))
+        .addScaledVector(north, Math.cos(alt) * Math.cos(az)).addScaledVector(east, Math.cos(alt) * Math.sin(az)),
+      distance: topocentric.distance,
+    };
+  };
   return {
-    ...toMoment(snapshot, longitude),
+    ...moment,
+    sunSeen: seen('sun'),
+    moonSeen: seen('moon'),
     sunDistance: body('sun').distance,
     moonDistance: body('moon').distance,
     rahu: (snapshot.nodes.rahu as unknown as { longitude: number }).longitude,
@@ -38,6 +60,7 @@ export function eclipseMomentAt(moments: EclipseMoment[], ms: number): EclipseMo
   const a = moments[moments.indexOf(b) - 1] ?? b;
   const t = a === b ? 0 : clamp((ms - a.ms) / (b.ms - a.ms), 0, 1);
   const angle = (x: number, y: number) => mod(x + (mod(y - x + 180, 360) - 180) * t, 360);
+  const seen = (x: Seen, y: Seen): Seen => ({ at: x.at.clone().lerp(y.at, t).normalize(), distance: mix(x.distance, y.distance, t) });
   return {
     ms,
     sun: angle(a.sun, b.sun),
@@ -48,6 +71,8 @@ export function eclipseMomentAt(moments: EclipseMoment[], ms: number): EclipseMo
     sunDistance: mix(a.sunDistance, b.sunDistance, t),
     moonDistance: mix(a.moonDistance, b.moonDistance, t),
     rahu: angle(a.rahu, b.rahu),
+    sunSeen: seen(a.sunSeen, b.sunSeen),
+    moonSeen: seen(a.moonSeen, b.moonSeen),
   };
 }
 

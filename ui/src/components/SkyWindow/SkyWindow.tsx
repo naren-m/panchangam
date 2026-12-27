@@ -3,14 +3,18 @@
 // is ported from docs/prototypes/eclipse/index.html.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useDaySky } from '../../hooks/useDaySky';
+import type { ComingEclipse } from '../../services/eclipseApi';
 import type { Settings } from '../../types/panchangam';
 import { eclipseName } from './eclipseMath';
+import { EclipsePanel } from './EclipsePanel';
+import { eclipseClock } from './eclipseText';
+import type { EclipseVerseKey } from './eclipseVerses';
 import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
 import { PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, sliderTime, toMoment, wordAt, type Place, type SkyMoment } from './skyMath';
 import { SkyPanel } from './SkyPanel';
 import { Note, OtherPages } from './SkyWindowLoading';
-import { calm, useEclipse, type EclipseSky } from './useEclipse';
+import { calm, useEclipse, type EclipseCamera, type EclipseSky, type Flight } from './useEclipse';
 import { useLook } from './useLook';
 import { useMonthSky } from './useMonthSky';
 import { usePanelDay } from './usePanelDay';
@@ -24,6 +28,7 @@ const MINE = -1;
 const HALF_MONTH_MINUTES = 21_600;
 const CAMERA_MOVE_MS = 2600;
 const BACK_FROM_ECLIPSE_MS = 2400;
+const LEAVE_GROUND_MS = 900;
 /** What an arrow or a plus or minus key turns or zooms by. */
 const KEY_TURNS: Record<string, [number, number, number]> = {
   ArrowLeft: [-8, 0, 0], ArrowRight: [8, 0, 0], ArrowUp: [0, 6, 0], ArrowDown: [0, -6, 0],
@@ -75,6 +80,7 @@ export function SkyWindow() {
   const [noPicture, setNoPicture] = useState(false);
   const [verse, setVerse] = useState<VerseKey>('you');
   const [related, setRelated] = useState<string>();
+  const [eclipseVerse, setEclipseVerse] = useState<EclipseVerseKey>('when');
   const { light, look, toggle } = useLook();
   const tip = useTip();
   const book = useRef<HTMLDivElement>(null);
@@ -101,7 +107,8 @@ export function SkyWindow() {
   const scene = useRef<GroundScene | null>(null);
   // the scene that already has its one redraw for late fonts
   const redrawnForFonts = useRef<GroundScene | null>(null);
-  const camera = useRef({ yaw: 0, pitch: 14, gfov: 76, zoom: 0, eT: 0, cT: 0, orbit: { ua: 0, ue: 0, uz: 0 } });
+  const camera = useRef<EclipseCamera & { yaw: number; pitch: number; gfov: number }>(
+    { yaw: 0, pitch: 14, gfov: 76, zoom: 0, eT: 0, cT: 0, gE: 0, orbit: { ua: 0, ue: 0, uz: 0 } });
   // the sky of the eclipse view, when there is one
   const sky = useRef<EclipseSky | null>(null);
   // Set at once by go(), so a second turn of the wheel does not start the move again.
@@ -123,26 +130,27 @@ export function SkyWindow() {
 
   const draw = useCallback(() => {
     const { place: at, moment: m, see: through, space: away, look: colours } = latest.current;
-    const eclipsed = sky.current, { eT, cT, orbit, ...view } = camera.current;
+    const eclipsed = sky.current, { eT, cT, gE, orbit, ...view } = camera.current;
     const shown = eclipsed?.open ? eclipsed.moment : m;
     if (!shown) return;
     scene.current?.draw({
-      place: at, moment: shown, see: through, space: away, look: colours, ...view,
-      eclipse: eclipsed ? { at: eclipsed.moment, body: eclipsed.body, turned: eclipsed.turned, open: eclipsed.open, eT, cT, orbit } : undefined,
+      place: eclipsed?.open ? eclipsed.place : at, moment: shown, see: through, space: away, look: colours, ...view,
+      eclipse: eclipsed ? { at: eclipsed.moment, body: eclipsed.body, turned: eclipsed.turned, open: eclipsed.open, ground: eclipsed.ground, eT, cT, gE, orbit } : undefined,
     });
   }, []);
 
   /** Moves the camera over `ms`, from wherever it is; a later flight takes over from this one. */
-  const fly = useCallback((to: { zoom?: number; eT?: number; cT?: number }, ms: number, done?: () => void) => {
+  const fly = useCallback((to: Flight, ms: number, done?: () => void) => {
     cancelAnimationFrame(animation.current);
     const now = camera.current;
-    const from = { zoom: now.zoom, eT: now.eT, cT: now.cT, ...now.orbit };
-    const end = { zoom: now.zoom, eT: now.eT, cT: now.cT, ...to };
+    const from = { zoom: now.zoom, eT: now.eT, cT: now.cT, gE: now.gE, ...now.orbit };
+    const end = { zoom: now.zoom, eT: now.eT, cT: now.cT, gE: now.gE, ...to };
     const set = (k: number) => {
       const at = (a: number, b: number) => (k === 1 ? b : mix(a, b, k));
       now.zoom = at(from.zoom, end.zoom);
       now.eT = at(from.eT, end.eT);
       now.cT = at(from.cT, end.cT);
+      now.gE = at(from.gE, end.gE);
       // a move in or out gives the camera back its own angle
       if (to.cT !== undefined) {
         now.orbit.ua = at(from.ua, 0);
@@ -166,8 +174,14 @@ export function SkyWindow() {
     animation.current = requestAnimationFrame(frame);
   }, [draw]);
 
-  const eclipse = useEclipse({ place, sky, camera, draw, fly });
+  const aimAtEclipse = (body: 'sun' | 'moon', m: SkyMoment, at: Place) => {
+    const { clientWidth, clientHeight } = stage.current!;
+    Object.assign(camera.current, aimAt(altaz(directionOf(body, m), frameAt(at, m.gast)), clientWidth, clientHeight, true));
+  };
+  const eclipse = useEclipse({ place, sky, camera, draw, fly, aim: aimAtEclipse });
   const eclipsed = eclipse.view;
+  /** The eclipse view from space, where a drag turns the whole picture. */
+  const eclipseInSpace = () => Boolean(sky.current?.open && !sky.current.ground);
 
   // The page takes the look's colour, so nothing white shows when a phone scrolls past the end.
   useEffect(() => {
@@ -242,7 +256,7 @@ export function SkyWindow() {
     setSpace(away);
     restartSlider(away);
     if (!away && moment) aim('moon', moment, place, stage.current!.clientWidth, stage.current!.clientHeight);
-    fly({ zoom: away ? 1 : 0, eT: 0, cT: 0 }, calm() ? 0 : CAMERA_MOVE_MS);
+    fly({ zoom: away ? 1 : 0, eT: 0, cT: 0, gE: 0 }, calm() ? 0 : CAMERA_MOVE_MS);
   };
 
   // What the eclipse view starts from: nothing of the ground or space view is left behind it.
@@ -256,20 +270,26 @@ export function SkyWindow() {
     setMonth(false);
     setVerse('you');
     setRelated(undefined);
+    setEclipseVerse('when');
     latest.current.see = false;
     latest.current.space = false;
   };
   const nextEclipse = () => { void eclipse.next(now, openEclipse); };
+  const pickEclipse = (wanted: ComingEclipse) => {
+    void eclipse.next(now, openEclipse, wanted);
+    stage.current!.scrollIntoView?.({ behavior: calm() ? 'auto' : 'smooth' });
+  };
 
   // Back to the sky window at the present moment and the same place.
   const closeEclipse = () => {
+    const onGround = eclipsed!.ground;
     eclipse.close();
     tip.hide();
     setLive(true);
     setBase(Date.now());
     setOffset(0);
     pendingAim.current = 'moon';
-    fly({ zoom: 0, eT: 0, cT: 0 }, calm() ? 0 : BACK_FROM_ECLIPSE_MS);
+    fly({ zoom: 0, eT: 0, cT: 0, gE: 0 }, calm() ? 0 : onGround ? LEAVE_GROUND_MS : BACK_FROM_ECLIPSE_MS);
   };
 
   const wheelTurn = (deltaY: number) => {
@@ -312,7 +332,9 @@ export function SkyWindow() {
     setRelated(undefined);
   };
   const openVerse = (key: VerseKey) => {
-    chooseVerse(key);
+    // the eclipse has its own verses, and a tap on its Earth or Moon opens the first
+    if (eclipsed) setEclipseVerse('rahu');
+    else chooseVerse(key);
     book.current?.scrollIntoView?.({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
   };
 
@@ -342,8 +364,8 @@ export function SkyWindow() {
     }
     const was = fingers.current.get(e.pointerId);
     fingers.current.set(e.pointerId, [e.clientX, e.clientY]);
-    const eclipseOpen = Boolean(sky.current?.open);
-    if (eclipseOpen && fingers.current.size === 2) {
+    const turning = eclipseInSpace();
+    if (turning && fingers.current.size === 2) {
       const gap = spread();
       if (pinch.current > 0 && gap > 0) eclipse.turn(0, 0, Math.log(gap / pinch.current));
       pinch.current = gap;
@@ -352,7 +374,7 @@ export function SkyWindow() {
     const dx = e.clientX - from.x, dy = e.clientY - from.y;
     from.far = Math.max(from.far, Math.hypot(dx, dy));
     if (from.far <= 6) return;
-    if (eclipseOpen) {
+    if (turning) {
       if (was) eclipse.turn((e.clientX - was[0]) * .4, (e.clientY - was[1]) * .3, 0);
       return;
     }
@@ -375,17 +397,20 @@ export function SkyWindow() {
     endDrag(e);
   };
   const keyTurn = (e: KeyboardEvent<HTMLCanvasElement>) => {
-    const by = eclipsed && KEY_TURNS[e.key];
+    const by = eclipseInSpace() && KEY_TURNS[e.key];
     if (!by) return;
     e.preventDefault();
     eclipse.turn(...by);
   };
 
   const choosePlace = (index: number) => {
-    eclipse.cancel();
     choice.current += 1;
     setLocateFailed(false);
-    pendingAim.current = 'moon';
+    // with an eclipse open only home changes: its list, its words, and in space its clock
+    if (!eclipsed) {
+      eclipse.cancel();
+      pendingAim.current = 'moon';
+    }
     setPlaceIndex(index);
   };
 
@@ -399,7 +424,7 @@ export function SkyWindow() {
       if (asked !== choice.current) return;
       // the device is where the person is, so its zone is the place's zone
       setMine({ name: 'your location', label: 'My location', latitude, longitude, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-      pendingAim.current = 'moon';
+      if (!sky.current?.open) pendingAim.current = 'moon';
       setPlaceIndex(MINE);
     }, failed, { timeout: LOCATE_TIMEOUT_MS });
   };
@@ -408,22 +433,23 @@ export function SkyWindow() {
     format(place, timeAt(minutes), month ? { month: 'short', day: 'numeric' } : { weekday: 'short', hour: 'numeric' });
   const racing = eclipsed !== null && !eclipsed.eclipse;
   const eclipseEnd = (sign: number) => (eclipsed?.eclipse
-    ? format(place, Date.parse(eclipsed.eclipse.middle) + sign * eclipsed.reach * 60_000, { hour: 'numeric', minute: '2-digit' })
+    ? format(eclipsed.place, eclipsed.middle + sign * eclipsed.reach * 60_000, { hour: 'numeric', minute: '2-digit' })
     : '');
   const title = eclipsed?.eclipse ? eclipseName(eclipsed.eclipse)
     : eclipsed ? 'When shadows line up' : space ? 'Sun, Moon and tithi' : `The sky above ${place.name}`;
   const when = !eclipsed
     ? `${place.name}, ${format(place, now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}${live ? ' (now)' : ''}`
-    : racing ? format(place, eclipsed.ms, { month: 'long', year: 'numeric' })
-      : `${place.name} time, ${format(place, eclipsed.ms, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}`;
+    : racing ? format(eclipsed.place, eclipsed.moment.ms, { month: 'long', year: 'numeric' })
+      : eclipseClock(eclipsed.place, eclipsed.ground, eclipsed.moment.ms);
+  const eclipseSpace = eclipsed !== null && !eclipsed.ground;
 
   return (
     <main className={eclipsed ? 'sky-window eclipsing' : 'sky-window'} data-look={look}>
       <link rel="stylesheet" href={FONTS} />
       <section id="stage" ref={stage} aria-label="Sky picture">
         <canvas id="gl" ref={canvas} role="img"
-          aria-label={eclipsed ? 'The Sun, Earth and Moon in space. Arrow keys turn, plus and minus zoom.' : 'You on top of the globe, with the Sun, Moon and stars'}
-          tabIndex={eclipsed ? 0 : undefined} onKeyDown={keyTurn}
+          aria-label={eclipseSpace ? 'The Sun, Earth and Moon in space. Arrow keys turn, plus and minus zoom.' : 'You on top of the globe, with the Sun, Moon and stars'}
+          tabIndex={eclipseSpace ? 0 : undefined} onKeyDown={keyTurn}
           onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
         {/* the names are clickable through the canvas; focus is how a keyboard reaches them */}
         <div id="tags" ref={tags} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
@@ -435,14 +461,16 @@ export function SkyWindow() {
         </div>
         {noPicture && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
         {eclipsed && <button type="button" id="done" onClick={closeEclipse}>Close</button>}
-        {eclipsed && !eclipsed.turned && <p id="hint">Drag to turn, pinch or scroll to zoom</p>}
+        {eclipseSpace && !eclipsed.turned && <p id="hint">Drag to turn, pinch or scroll to zoom</p>}
         <div className="acts">
+          {eclipsed?.ground && <button type="button" id="zoom" onClick={eclipse.toSpace}>See it from space</button>}
           {!eclipsed && <button type="button" id="zoom" onClick={() => go(!space)}>{space ? 'Back to the ground' : 'Pull back to space'}</button>}
           {!racing && <button type="button" onClick={nextEclipse}>{eclipsed ? 'Next one' : 'Next eclipse'}</button>}
           {eclipsed?.eclipse && (
             <>
               <button type="button" onClick={eclipse.togglePlay}>{eclipsed.playing ? 'Pause' : 'Play'}</button>
-              <button type="button" onClick={eclipse.toggleWhole}>{eclipsed.whole ? 'Close up' : 'Whole picture'}</button>
+              {eclipseSpace && <button type="button" onClick={eclipse.toggleWhole}>{eclipsed.whole ? 'Close up' : 'Whole picture'}</button>}
+              {eclipseSpace && eclipsed.stand && <button type="button" onClick={() => void eclipse.standThere()}>Stand in {eclipsed.stand.name}</button>}
             </>
           )}
           {!space && !eclipsed && (
@@ -452,7 +480,7 @@ export function SkyWindow() {
               <button type="button" aria-pressed={see} onClick={() => setSee(on => !on)}>See through</button>
             </>
           )}
-          {eclipsed && (
+          {eclipseSpace && (
             <div id="zb">
               <button type="button" aria-label="Zoom in" onClick={() => eclipse.turn(0, 0, .35)}>+</button>
               <button type="button" aria-label="Zoom out" onClick={() => eclipse.turn(0, 0, -.35)}>−</button>
@@ -484,31 +512,22 @@ export function SkyWindow() {
           <span>{eclipsed ? eclipseEnd(-1) : end(-half)}</span><span>{eclipsed ? eclipseEnd(1) : end(half)}</span>
         </div>
         {eclipsed ? (
-          <>
-            <p className="note">
-              In the eclipse view the Moon's path is drawn much steeper than its real 5°, and distances are squeezed,
-              but the sizes of the Earth, the Moon and the shadows are right. Never look at the Sun without eclipse glasses.
-            </p>
-            <OtherPages />
-            <Note />
-          </>
+          <EclipsePanel view={eclipsed} verse={eclipseVerse} onVerse={setEclipseVerse} onEclipse={pickEclipse} bookRef={book} />
         ) : (
-          <>
-            <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
-            <div className="row place">
-              <label htmlFor="place">Standing in</label>
-              <select id="place" value={placeIndex} onChange={e => choosePlace(Number(e.target.value))}>
-                {mine && <option value={MINE}>{mine.label}</option>}
-                {PLACES.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
-              </select>
-              <button type="button" id="locate" onClick={locate}>Use my location</button>
-              <button type="button" onClick={toggle}>{light ? 'Dark mode' : 'Light mode'}</button>
-            </div>
-            {locateFailed && <p role="status">Could not get your location. Still showing {place.name}.</p>}
-            <OtherPages />
-            <Note />
-          </>
+          <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
         )}
+        <div className="row place">
+          <label htmlFor="place">Standing in</label>
+          <select id="place" value={placeIndex} onChange={e => choosePlace(Number(e.target.value))}>
+            {mine && <option value={MINE}>{mine.label}</option>}
+            {PLACES.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
+          </select>
+          <button type="button" id="locate" onClick={locate}>Use my location</button>
+          <button type="button" onClick={toggle}>{light ? 'Dark mode' : 'Light mode'}</button>
+        </div>
+        {locateFailed && <p role="status">Could not get your location. Still showing {place.name}.</p>}
+        <OtherPages />
+        <Note eclipse={eclipsed !== null} />
       </section>
       {tip.note}
     </main>

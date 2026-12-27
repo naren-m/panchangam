@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 
-// The eclipse view (#237). The API is answered here, from real answers for the eclipse of 2027-02-06,
+// The eclipse view (#237, #238). The API is answered here, from real answers for the eclipse of 2027-02-06,
 // so no Go service is needed.
 const fixture = JSON.parse(readFileSync(new URL('../src/components/SkyWindow/eclipses.fixture.json', import.meta.url), 'utf8'));
 const NOW = Date.parse('2026-12-26T20:00:00Z');
@@ -42,6 +42,18 @@ for (const width of [375, 1200]) {
     await expect(page.getByRole('tooltip')).toContainText('going north');
     await expect(page.locator('#tags span', { hasText: 'Ketu' })).toBeVisible();
     await noSidewaysScroll();
+
+    // the panel: a verse with its sum, and no word marked as checked
+    await page.getByRole('button', { name: 'Who covers whom' }).click();
+    await expect(page.locator('.verse')).toContainText('No demon is needed');
+    await expect(page.locator('.verse')).toContainText('Meaning not checked yet');
+
+    await page.getByRole('button', { name: 'Stand in Accra' }).click();
+    await expect(page.locator('#when')).toHaveText('Accra, Sat, Feb 6, 2027, 5:50 PM');
+    await expect(page.locator('#eCap')).toContainText('From Accra:');
+    await noSidewaysScroll();
+    await page.getByRole('button', { name: 'See it from space' }).click();
+    await expect(page.locator('#when')).toContainText('Milpitas time, Sat, Feb 6, 2027');
 
     await page.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('The sky above Milpitas');

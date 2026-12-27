@@ -48,8 +48,11 @@
 .sky-window input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);border:4px solid var(--bg);box-shadow:0 0 0 1px var(--acc)}
 .sky-window .ends{display:flex;justify-content:space-between;font-size:14px;margin-top:-6px;color:var(--soft)}
 .sky-window .tithi{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;align-items:center;margin:14px 0 4px}
-.sky-window #face{width:104px;height:104px;border-radius:50%;display:block}
+.sky-window #face,.sky-window #face2{width:104px;height:104px;border-radius:50%;display:block}
 .sky-window #why{margin-top:10px}
+.sky-window #eWhy,.sky-window #eHome{margin-top:10px}
+.sky-window #eHome{color:var(--soft)}
+.sky-window h3{font-size:1.17em;font-weight:700;margin:18px 0 4px;color:var(--soft)}
 .sky-window .w{all:unset;cursor:help;text-decoration:underline dotted 1px;text-decoration-color:var(--acc);text-underline-offset:6px}
 .sky-window .w:hover{color:var(--sa)}
 .sky-window .w:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:3px}
@@ -61,6 +64,17 @@
 .sky-window dl{margin:12px 0 0;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:2px 14px;border-top:1px solid var(--line);padding-top:12px}
 .sky-window dt{color:var(--soft)}
 .sky-window dd{margin:0;font-weight:500}
+.sky-window .key{margin-top:0;font-size:15px;row-gap:6px}
+.sky-window .key div{display:contents}
+.sky-window .key dt{color:var(--ink);white-space:nowrap}
+.sky-window .key dd{font-weight:400;color:var(--soft)}
+.sky-window .key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px}
+.sky-window .key i.ln{height:3px;border-radius:2px;vertical-align:middle}
+.sky-window #eList{border-top:1px solid var(--line)}
+.sky-window #eList button{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:2px 12px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 6px;align-items:center}
+.sky-window #eList button[aria-pressed=true]{background:var(--fill)}
+.sky-window #eList small{font-size:14px;color:var(--soft);font-weight:400}
+.sky-window #eList small.yes{color:var(--sa)}
 .sky-window #book{margin-top:24px;border-top:1px solid var(--line);padding-top:18px;scroll-margin-top:12px}
 .sky-window #book h2{font-size:24px;line-height:1.1}
 .sky-window .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}

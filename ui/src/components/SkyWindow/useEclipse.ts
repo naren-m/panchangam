@@ -2,12 +2,13 @@
 // move in close, and then the time of the eclipse under the slider. Ported from
 // docs/prototypes/eclipse/index.html.
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
-import { fetchNextEclipse, type Eclipse } from '../../services/eclipseApi';
+import { fetchComingEclipses, type ComingEclipse } from '../../services/eclipseApi';
 import { fetchSkyViewSeries } from '../../services/skyViewApi';
+import { standingRange, whereToStand, type StandingPlace } from './eclipseGround';
 import {
   eclipseMomentAt, raceGast, sliderReach, toEclipseMoment, type EclipseMoment, type Orbit,
 } from './eclipseMath';
-import { clamp, mix, type Place } from './skyMath';
+import { altaz, clamp, frameAt, mix, type Place } from './skyMath';
 
 /** What the picture draws while the eclipse view is open, and while the camera flies back from it. */
 export interface EclipseSky {
@@ -15,23 +16,41 @@ export interface EclipseSky {
   body: 'sun' | 'moon' | null;
   turned: boolean;
   open: boolean;
+  /** Where the person is on the globe: home, or where they stand. */
+  place: StandingPlace;
+  /** True from the tap on "Stand in" until the way back to space. */
+  ground: boolean;
 }
 
 export interface EclipseCamera {
   zoom: number;
   eT: number;
   cT: number;
+  gE: number;
   orbit: Orbit;
 }
 
+/** Where a camera move ends. */
+export type Flight = Partial<Pick<EclipseCamera, 'zoom' | 'eT' | 'cT' | 'gE'>>;
+
 export interface EclipseView {
   /** Null while time races to it. */
-  eclipse: Eclipse | null;
+  eclipse: ComingEclipse | null;
+  coming: ComingEclipse[];
+  /** The place that the list and the words are for. */
+  home: Place;
+  /** The place of the clock and the disc: home, or where the person stands. */
+  place: StandingPlace;
+  ground: boolean;
+  /** Where "Stand in" goes; null when no place we know sees the eclipse. */
+  stand: StandingPlace | null;
+  /** The time in the middle of the slider. */
+  middle: number;
   /** Minutes the slider reaches each way from the middle. */
   reach: number;
   offset: number;
-  /** The time in the picture. */
-  ms: number;
+  /** The sky in the picture. */
+  moment: EclipseMoment;
   whole: boolean;
   playing: boolean;
   turned: boolean;
@@ -40,13 +59,41 @@ export interface EclipseView {
 export const calm = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
 
 const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 const DAY = 86_400_000;
 const PAUSE_MS = 2000;
 const PULL_BACK_MS = 2600;
 const MOVE_IN_MS = 1900;
+const STAND_MS = 2600;
+const GROUND_PLAY_MS = 9000;
 const WORDS_EVERY_MS = 90;
 /** The API takes at most this many snapshots. */
 const MOST = 288;
+
+const series = async (place: Place, start: number, count: number, stepMinutes: number) =>
+  (await fetchSkyViewSeries({
+    latitude: place.latitude, longitude: place.longitude, timezone: place.timezone, start: new Date(start), count, stepMinutes,
+  })).map(snapshot => toEclipseMoment(snapshot, place));
+
+/** The sky every two minutes, `reach` minutes each side of `middle`. */
+const around = (place: Place, middle: number, reach: number) => series(place, middle - reach * MINUTE, reach + 1, 2);
+
+/** An eclipse with home's list and home's sky. */
+interface HomeSky {
+  home: Place;
+  /** What the list starts after. */
+  since: number;
+  coming: ComingEclipse[];
+  eclipse: ComingEclipse;
+  middle: number;
+  reach: number;
+  moments: EclipseMoment[];
+}
+
+function standFrom({ home, eclipse, middle, moments }: HomeSky): StandingPlace | null {
+  const { gast, moonSeen } = eclipseMomentAt(moments, middle);
+  return whereToStand(eclipse, home, altaz(moonSeen.at, frameAt(home, gast)).alt);
+}
 
 interface Options {
   place: Place;
@@ -54,17 +101,23 @@ interface Options {
   camera: MutableRefObject<EclipseCamera>;
   draw: () => void;
   /** Flies the camera. A later flight replaces this one, and then `done` is not called. */
-  fly: (to: Partial<Pick<EclipseCamera, 'zoom' | 'eT' | 'cT'>>, ms: number, done?: () => void) => void;
+  fly: (to: Flight, ms: number, done?: () => void) => void;
+  /** Turns the person to the Sun or Moon, as it is at the middle. */
+  aim: (body: 'sun' | 'moon', moment: EclipseMoment, place: Place) => void;
 }
 
-export function useEclipse({ place, sky, camera, draw, fly }: Options) {
+export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
   const [view, setView] = useState<EclipseView | null>(null);
   const [failed, setFailed] = useState(false);
   // Counts what was asked for, so an older run of events stops where it is.
   const run = useRef(0);
   const frame = useRef(0);
   const pause = useRef<ReturnType<typeof setTimeout>>();
-  const data = useRef<{ eclipse: Eclipse; reach: number; moments: EclipseMoment[] } | null>(null);
+  const homeSky = useRef<HomeSky | null>(null);
+  // the sky under the slider: home's, or that of the place the person stands in
+  const data = useRef<{ middle: number; moments: EclipseMoment[] } | null>(null);
+  const homeNow = useRef(place);
+  homeNow.current = place;
   const shown = useRef<EclipseView | null>(null);
   const worded = useRef(0);
 
@@ -96,12 +149,12 @@ export function useEclipse({ place, sky, camera, draw, fly }: Options) {
     const now = performance.now();
     if (!last && now - worded.current <= WORDS_EVERY_MS) return;
     worded.current = now;
-    change({ ms: moment.ms, offset });
+    change({ moment, offset });
   };
 
   const jump = (offset: number, last = true) => {
-    const { eclipse, moments } = data.current!;
-    show(eclipseMomentAt(moments, Date.parse(eclipse.middle) + offset * MINUTE), offset, last);
+    const { middle, moments } = data.current!;
+    show(eclipseMomentAt(moments, middle + offset * MINUTE), offset, last);
   };
 
   /** Calls `step` with 0 to 1 over `ms`. */
@@ -124,16 +177,18 @@ export function useEclipse({ place, sky, camera, draw, fly }: Options) {
     });
   };
 
-  /** Finishes a move in or out that was cut short. */
+  /** Finishes a camera move that was cut short. */
   const settle = () => {
-    const wanted = shown.current!.whole ? 0 : 1;
-    if (camera.current.cT !== wanted) fly({ cT: wanted }, calm() ? 0 : MOVE_IN_MS);
+    const { ground, whole } = shown.current!, now = camera.current;
+    const cT = ground || whole ? 0 : 1, gE = ground ? 1 : 0, away = 1 - gE;
+    if (now.cT !== cT || now.gE !== gE) fly({ zoom: away, eT: away, cT, gE }, calm() ? 0 : MOVE_IN_MS);
   };
 
   const arrive = (id: number) => {
-    const { eclipse, reach } = data.current!;
+    const { eclipse, middle, reach, moments } = homeSky.current!;
+    data.current = { middle, moments };
     sky.current!.body = eclipse.body;
-    change({ eclipse, reach });
+    change({ eclipse, middle, reach });
     if (calm()) {
       jump(0);
       fly({ cT: 1 }, 0);
@@ -152,45 +207,50 @@ export function useEclipse({ place, sky, camera, draw, fly }: Options) {
       if (id !== run.current) return;
       const k = u < .5 ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u);
       const ms = from + span * k;
-      show({ ...eclipseMomentAt(moments, ms), gast: raceGast(start, ms) }, -data.current!.reach, false);
+      show({ ...eclipseMomentAt(moments, ms), gast: raceGast(start, ms) }, -homeSky.current!.reach, false);
       if (u === 1) arrive(id);
     });
   };
 
-  /** Goes to the first eclipse after the one on show, or else after `now`. `opened` runs as the view opens. */
-  const next = async (now: number, opened: () => void) => {
+  /**
+   * Goes to `wanted`, or else to the first eclipse after the one on show, or after `now`; after the
+   * last one the list starts again. `opened` runs as the view opens.
+   */
+  const next = async (now: number, opened: () => void, wanted?: ComingEclipse): Promise<void> => {
     const id = stop();
     setFailed(false);
     const from = view ? sky.current!.moment.ms : now;
-    const after = view?.eclipse ? Date.parse(view.eclipse.middle) : from;
+    const after = wanted ? Date.parse(wanted.middle) - HOUR : (view?.eclipse ? Date.parse(view.eclipse.middle) : from) + HOUR;
+    const home = homeNow.current;
     try {
-      const eclipse = await fetchNextEclipse(after + 60 * MINUTE);
-      const reach = sliderReach(eclipse), begin = Date.parse(eclipse.middle) - reach * MINUTE;
-      const { latitude, longitude, timezone } = place;
-      const series = async (start: number, count: number, stepMinutes: number) =>
-        (await fetchSkyViewSeries({ latitude, longitude, timezone, start: new Date(start), count, stepMinutes }))
-          .map(snapshot => toEclipseMoment(snapshot, longitude));
+      const since = Date.now() - HOUR;
+      const coming = await fetchComingEclipses(since, home);
+      const eclipse = coming.find(e => Date.parse(e.middle) > after) ?? coming[0];
+      const middle = Date.parse(eclipse.middle), reach = sliderReach(eclipse), begin = middle - reach * MINUTE;
       const [close, days] = await Promise.all([
-        series(begin, reach + 1, 2),
-        calm() ? [] : series(Math.min(from, begin), Math.min(MOST, Math.ceil(Math.abs(begin - from) / DAY) + 2), 1440),
+        around(home, middle, reach),
+        calm() ? [] : series(home, Math.min(from, begin), Math.min(MOST, Math.ceil(Math.abs(begin - from) / DAY) + 2), 1440),
       ]);
       if (id !== run.current) return;
-      data.current = { eclipse, reach, moments: close };
+      // home changed while this was loading
+      if (home !== homeNow.current) return next(now, opened, eclipse);
+      homeSky.current = { home, since, coming, eclipse, middle, reach, moments: close };
       const all = [...days.filter(m => m.ms < close[0].ms || m.ms > close[close.length - 1].ms), ...close]
         .sort((a, b) => a.ms - b.ms);
       const first = eclipseMomentAt(all, calm() ? begin + reach * MINUTE : from);
-      sky.current = { moment: first, body: null, turned: sky.current?.open ? sky.current.turned : false, open: true };
+      sky.current = { moment: first, body: null, turned: sky.current?.open ? sky.current.turned : false, open: true, place: home, ground: false };
       shown.current = {
-        eclipse: null, reach, offset: -reach, ms: first.ms, whole: false, playing: false, turned: sky.current.turned,
+        eclipse: null, coming, home, place: home, ground: false, stand: standFrom(homeSky.current), middle, reach,
+        offset: -reach, moment: first, whole: false, playing: false, turned: sky.current.turned,
       };
       setView(shown.current);
       opened();
       if (calm()) {
-        fly({ zoom: 1, eT: 1, cT: 0 }, 0);
+        fly({ zoom: 1, eT: 1, cT: 0, gE: 0 }, 0);
         arrive(id);
         return;
       }
-      fly({ zoom: 1, eT: 1, cT: 0 }, camera.current.eT > .9 ? 900 : PULL_BACK_MS, () => {
+      fly({ zoom: 1, eT: 1, cT: 0, gE: 0 }, camera.current.eT > .9 ? 900 : PULL_BACK_MS, () => {
         if (id === run.current) race(id, from, all, begin);
       });
     } catch (error) {
@@ -201,6 +261,72 @@ export function useEclipse({ place, sky, camera, draw, fly }: Options) {
       if (shown.current?.eclipse) settle();
     }
   };
+
+  /** Down to the ground, where the eclipse is seen, and through it to its middle. */
+  const standThere = async () => {
+    const id = stop();
+    setFailed(false);
+    const { stand: to, home, offset } = shown.current!, { eclipse } = homeSky.current!;
+    try {
+      const local = to === home ? eclipse.local
+        : (await fetchComingEclipses(Date.parse(eclipse.middle) - HOUR, to!, 1))[0].local;
+      const { middle, reach } = standingRange(eclipse, local);
+      const moments = await around(to!, middle, reach);
+      if (id !== run.current) return;
+      data.current = { middle, moments };
+      const start = eclipse.body === 'sun' && offset < 0 ? -reach : clamp(offset, -reach, reach);
+      Object.assign(sky.current!, { place: to, ground: true });
+      change({ place: to!, ground: true, middle, reach });
+      aim(eclipse.body, eclipseMomentAt(moments, middle), to!);
+      jump(start);
+      fly({ zoom: 0, eT: 0, cT: 0, gE: 1 }, calm() ? 0 : STAND_MS, () => {
+        if (id === run.current && start < 0) play(start, 0, GROUND_PLAY_MS);
+      });
+    } catch (error) {
+      console.error(error);
+      if (id !== run.current) return;
+      setFailed(true);
+      settle();
+    }
+  };
+
+  /** Back up from the ground to the close-up, at the same time. */
+  const toSpace = () => {
+    stop();
+    const ms = data.current!.middle + shown.current!.offset * MINUTE;
+    const { home, middle, reach, moments } = homeSky.current!;
+    data.current = { middle, moments };
+    Object.assign(sky.current!, { place: home, ground: false });
+    change({ place: home, ground: false, whole: false, middle, reach });
+    jump(clamp((ms - middle) / MINUTE, -reach, reach));
+    fly({ zoom: 1, eT: 1, cT: 1, gE: 0 }, calm() ? 0 : STAND_MS);
+  };
+
+  // A new home, while the view is open: the list and the words change, and in space the clock and the disc too.
+  useEffect(() => {
+    const old = homeSky.current;
+    if (!shown.current || !old || old.home === place) return;
+    const { eclipse: { middle: which }, since, middle, reach } = old;
+    void Promise.all([fetchComingEclipses(since, place), around(place, middle, reach)]).then(([coming, moments]) => {
+      // a later eclipse or a later home has its own answer
+      if (!shown.current || homeNow.current !== place || homeSky.current!.eclipse.middle !== which) return;
+      const eclipse = coming.find(e => e.middle === which)!;
+      homeSky.current = { home: place, since, coming, eclipse, middle, reach, moments };
+      const { eclipse: arrived, ground, offset } = shown.current;
+      change({ home: place, coming, stand: standFrom(homeSky.current), eclipse: arrived && eclipse });
+      setFailed(false);
+      if (ground) return;
+      sky.current!.place = place;
+      change({ place });
+      if (!arrived) return;
+      data.current = { middle, moments };
+      jump(offset);
+    }).catch(error => {
+      console.error(error);
+      if (shown.current && homeNow.current === place) setFailed(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new home starts this; the rest is read from refs
+  }, [place]);
 
   const toggleWhole = () => {
     stop();
@@ -224,7 +350,7 @@ export function useEclipse({ place, sky, camera, draw, fly }: Options) {
   };
 
   const turn = (ua: number, ue: number, uz: number) => {
-    if (!sky.current?.open) return;
+    if (!sky.current?.open || sky.current.ground) return;
     const { orbit } = camera.current;
     orbit.ua += ua;
     orbit.ue += ue;
@@ -245,5 +371,5 @@ export function useEclipse({ place, sky, camera, draw, fly }: Options) {
     setFailed(false);
   };
 
-  return { view, failed, next, toggleWhole, togglePlay, slide, turn, close, cancel: stop };
+  return { view, failed, next, standThere, toSpace, toggleWhole, togglePlay, slide, turn, close, cancel: stop };
 }

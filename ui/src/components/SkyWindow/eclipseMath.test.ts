@@ -2,17 +2,16 @@
 // eclipses.fixture.json holds answers of /api/v1/eclipses and /api/v1/sky-view.
 import { Vector3 } from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchNextEclipse, type Eclipse } from '../../services/eclipseApi';
+import { fetchComingEclipses, type Eclipse } from '../../services/eclipseApi';
 import type { SkySnapshot } from '../../services/skyViewApi';
 import {
   MOON_RADIUS, RING, TILT_DRAWN, covered, drawnMoon, eclipseMomentAt, eclipseName, inUmbra, limitOrbit, nearNode,
   nodePlaces, offsetVector, pathPlace, raceGast, shadowAt, sliderReach, toEclipseMoment, type EclipseMoment,
 } from './eclipseMath';
 import fixture from './eclipses.fixture.json';
-import { R, dirE, frameAt, mod } from './skyMath';
+import { PLACES, R, dirE, frameAt, mod } from './skyMath';
 
-const LONGITUDE = -121.9066;
-const moment = (snapshot: unknown) => toEclipseMoment(snapshot as SkySnapshot, LONGITUDE);
+const moment = (snapshot: unknown) => toEclipseMoment(snapshot as SkySnapshot, PLACES[0]);
 const eclipses = fixture.eclipses as Eclipse[];
 const skies = fixture.skies as Record<string, unknown[]>;
 const latitude = (v: Vector3) => Math.asin(v.y / v.length()) / R;
@@ -104,13 +103,16 @@ describe('the paths and the nodes', () => {
 
 describe('time', () => {
   const at = (hours: number, more: Partial<EclipseMoment>): EclipseMoment => ({
-    ms: hours * 3_600_000, sun: 0, moon: 0, moonLatitude: 0, ayanamsa: 24, gast: 0, sunDistance: 1, moonDistance: .0025, rahu: 0, ...more,
+    ms: hours * 3_600_000, sun: 0, moon: 0, moonLatitude: 0, ayanamsa: 24, gast: 0, sunDistance: 1, moonDistance: .0025, rahu: 0,
+    sunSeen: { at: dirE(0), distance: 1 }, moonSeen: { at: dirE(0), distance: .0025 }, ...more,
   });
 
   it('interpolates across 360°, turns the Earth, and holds at the ends', () => {
-    const moments = [at(0, { moon: 350, gast: 100 }), at(24, { moon: 4, moonLatitude: 2 }), at(48, { moon: 18 })];
+    const moments = [at(0, { moon: 350, gast: 100, moonSeen: { at: dirE(350), distance: .002 } }), at(24, { moon: 4, moonLatitude: 2 }), at(48, { moon: 18 })];
     expect(eclipseMomentAt(moments, 12 * 3_600_000)).toMatchObject({ moon: 357, moonLatitude: 1 });
     expect(eclipseMomentAt(moments, 12 * 3_600_000).gast).toBeCloseTo(100 + 360.98565 / 2, 6);
+    const { at: seen, distance } = eclipseMomentAt(moments, 12 * 3_600_000).moonSeen;
+    expect([longitude(seen), seen.length(), distance]).toEqual([expect.closeTo(355, 6), expect.closeTo(1, 9), expect.closeTo(.00225, 9)]);
     expect(eclipseMomentAt(moments, 36 * 3_600_000).moon).toBe(11);
     expect(eclipseMomentAt(moments, -1).moon).toBe(350);
     expect(eclipseMomentAt(moments, 99 * 3_600_000).moon).toBe(18);
@@ -151,15 +153,15 @@ describe('time', () => {
 
 describe('the eclipse API', () => {
   it.each([
-    ['gives the first eclipse after a time', { ok: true, json: async () => ({ eclipses: [eclipses[0]] }) }, undefined],
+    ['gives the eclipses after a time, as the place has them', { ok: true, json: async () => ({ eclipses: [eclipses[0]] }) }, undefined],
     ['says when the answer holds none', { ok: true, json: async () => ({ eclipses: [] }) }, 'unreadable answer'],
     ['says what the service says', { ok: false, status: 400, json: async () => ({ error: { message: 'Invalid after' } }) }, 'Invalid after'],
   ])('%s', async (_, response, error) => {
     const fetched = vi.fn().mockResolvedValue(response);
     vi.stubGlobal('fetch', fetched);
-    const asked = fetchNextEclipse(Date.parse('2026-12-26T20:00:00.500Z'));
+    const asked = fetchComingEclipses(Date.parse('2026-12-26T20:00:00.500Z'), PLACES[0]);
     if (error) await expect(asked).rejects.toThrow(error);
-    else await expect(asked).resolves.toEqual(eclipses[0]);
-    expect(fetched.mock.calls[0][0]).toContain('/api/v1/eclipses?after=2026-12-26T20%3A00%3A00Z&count=1');
+    else await expect(asked).resolves.toEqual([eclipses[0]]);
+    expect(fetched.mock.calls[0][0]).toContain('/api/v1/eclipses?after=2026-12-26T20%3A00%3A00Z&count=8&lat=37.4323&lng=-121.9066');
   });
 });
