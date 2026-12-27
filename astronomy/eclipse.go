@@ -69,8 +69,11 @@ type LocalEclipse struct {
 	// Fraction is the largest part of the disc's area covered, 0 to 1.
 	Fraction float64    `json:"fraction"`
 	Start    *time.Time `json:"start,omitempty"`
-	Middle   *time.Time `json:"middle,omitempty"`
-	End      *time.Time `json:"end,omitempty"`
+	// Middle is when the Sun and Moon, or the Moon and the middle of the Earth's
+	// shadow, are closest while up. That is the centre of a ring or of totality,
+	// or the rise or set when the closest approach is below the horizon.
+	Middle *time.Time `json:"middle,omitempty"`
+	End    *time.Time `json:"end,omitempty"`
 
 	altitude float64 // of the Sun or Moon at Middle, degrees
 }
@@ -428,12 +431,14 @@ func (e Eclipse) Local(place GeoPoint) LocalEclipse {
 	// rise or set.
 	below := func(jd float64) float64 { return e.viewFrom(place, jd).altitude - horizonDegrees }
 	var out LocalEclipse
-	var start, middle, end float64
+	var start, middle, end, nearest float64
 	consider := func(jd float64) {
 		v := e.viewFrom(place, jd)
-		if !out.Visible || v.fraction > out.Fraction {
-			middle, out.Fraction, out.altitude = jd, v.fraction, v.altitude
+		// Not the largest fraction: it is flat through a ring or totality.
+		if !out.Visible || v.apart < nearest {
+			middle, nearest, out.altitude = jd, v.apart, v.altitude
 		}
+		out.Fraction = math.Max(out.Fraction, v.fraction)
 		if !out.Visible || jd < start {
 			start = jd
 		}

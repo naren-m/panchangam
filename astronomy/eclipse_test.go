@@ -72,8 +72,11 @@ func TestNextEclipses(t *testing.T) {
 	}
 }
 
+// The middles are astronomy-engine 2.1.19's: its closest approach, or its rise
+// or set where that cuts the eclipse off before or after it.
 func TestEclipseLocal(t *testing.T) {
-	milpitas := GeoPoint{37.43, -121.9}
+	milpitas, accra := GeoPoint{37.43, -121.9}, GeoPoint{5.6, -0.19}
+	london, luxor := GeoPoint{51.51, -0.13}, GeoPoint{25.69, 32.64}
 	northPole, southPole := GeoPoint{90, 0}, GeoPoint{-90, 0}
 	// index is the eclipse's place in the list from 2026-12-27.
 	tests := []struct {
@@ -85,6 +88,8 @@ func TestEclipseLocal(t *testing.T) {
 		// The times that must be the place's sunrise, when the Sun comes up or
 		// the full Moon goes down part way through.
 		startsAtSunrise, endsAtSunrise bool
+		// The Sun or Moon sets before the closest approach.
+		setsBeforeClosest bool
 	}{
 		{name: "Milpitas 2027-02-06", index: 0, place: milpitas},
 		{name: "Milpitas 2027-08-02", index: 1, place: milpitas},
@@ -94,7 +99,16 @@ func TestEclipseLocal(t *testing.T) {
 		{name: "Milpitas Sun rises eclipsed", index: 7, place: milpitas,
 			fraction: 0.56, middle: "2029-01-14 16:22:00", startsAtSunrise: true},
 		{name: "Milpitas Moon sets eclipsed", index: 6, place: milpitas,
-			fraction: 0.196, middle: "2028-12-31 15:24:42", endsAtSunrise: true},
+			fraction: 0.196, middle: "2028-12-31 15:24:42", endsAtSunrise: true, setsBeforeClosest: true},
+		{name: "ring", index: 0, place: accra, fraction: 0.84, middle: "2027-02-06 17:52:24"},
+		{name: "Sun sets during the ring", index: 0, place: GeoPoint{7, 4.5},
+			fraction: 0.84, middle: "2027-02-06 17:51:42", setsBeforeClosest: true},
+		{name: "total Sun", index: 1, place: luxor, fraction: 1, middle: "2027-08-02 10:05:08"},
+		{name: "partial Sun", index: 1, place: london, fraction: 0.418, middle: "2027-08-02 09:00:02"},
+		{name: "Sun sets partly covered", index: 3, place: london,
+			fraction: 0.53, middle: "2028-01-26 16:38:21", setsBeforeClosest: true},
+		{name: "Moon sets during totality", index: 9, place: luxor,
+			fraction: 1, middle: "2029-06-26 03:02:51", setsBeforeClosest: true},
 		{name: "north pole total Moon", index: 6, place: northPole, fraction: 1, middle: "2028-12-31 16:51:55"},
 		{name: "south pole total Moon", index: 6, place: southPole},
 		{name: "south pole partial Moon", index: 4, place: southPole, fraction: 0.327, middle: "2028-07-06 18:19:38"},
@@ -103,20 +117,29 @@ func TestEclipseLocal(t *testing.T) {
 		{name: "south pole Sun", index: 5, place: southPole},
 	}
 
-	eclipses := NextEclipses(eclipsesFrom, 8)
-	require.Len(t, eclipses, 8)
+	eclipses := NextEclipses(eclipsesFrom, 10)
+	require.Len(t, eclipses, 10)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			local := eclipses[tt.index].Local(tt.place)
+			eclipse := eclipses[tt.index]
+			local := eclipse.Local(tt.place)
 			if tt.fraction == 0 {
 				assert.Equal(t, LocalEclipse{}, local)
 				return
 			}
 			require.True(t, local.Visible)
 			assert.InDelta(t, tt.fraction, local.Fraction, 0.02)
-			assert.WithinDuration(t, eclipseTime(t, tt.middle), *local.Middle, 2*time.Minute)
+			tolerance := 30 * time.Second
+			if eclipse.Body == EclipseMoon { // the two ephemerides differ by up to 45 s
+				tolerance = time.Minute
+			}
+			assert.WithinDuration(t, eclipseTime(t, tt.middle), *local.Middle, tolerance)
 			assert.False(t, local.Middle.Before(*local.Start))
 			assert.False(t, local.End.Before(*local.Middle))
+			assert.Equal(t, tt.setsBeforeClosest, local.Middle.Equal(*local.End))
+			for at := *local.Start; at.Before(*local.End); at = at.Add(time.Minute) {
+				assert.LessOrEqual(t, eclipse.viewFrom(tt.place, utcJulianDay(at)).fraction, local.Fraction+1e-4, "%s", at)
+			}
 			if !tt.startsAtSunrise && !tt.endsAtSunrise {
 				return
 			}
@@ -127,7 +150,7 @@ func TestEclipseLocal(t *testing.T) {
 			}
 			if tt.endsAtSunrise {
 				assert.WithinDuration(t, sun.Sunrise, *local.End, 4*time.Minute)
-				assert.Less(t, local.End.Add(time.Hour), eclipses[tt.index].End)
+				assert.Less(t, local.End.Add(time.Hour), eclipse.End)
 			}
 		})
 	}
