@@ -336,7 +336,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       const moonRadius = radius(moon.scale.x, moonAt.distanceTo(camera.position));
       const sunRadius = radius(sun.scale.x, sunAt.distanceTo(camera.position));
       if (moonShown > .3) name(moonAt, 'Moon' + (moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12);
-      if (sunShown > .3) name(sunAt, 'Sun' + (sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + 10);
+      if (sunShown > .3) name(sunAt, 'Sun' + (sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + 14);
       for (const [text, a] of [['North', 0], ['East', 90], ['South', 180], ['West', 270]] as const) {
         name(up.clone().addScaledVector(north, Math.cos(a * R) * 300).addScaledVector(east, Math.sin(a * R) * 300), text, 'dim', 10);
       }
