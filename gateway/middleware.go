@@ -48,8 +48,16 @@ func handleGRPCError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// indianBirthdayPath is the route whose request data must never be logged.
-const indianBirthdayPath = "/api/v1/indian-birthday"
+const (
+	indianBirthdayPath = "/api/v1/indian-birthday"
+	panchangamPath     = "/api/v1/panchangam"
+	skyViewPath        = "/api/v1/sky-view"
+)
+
+// privatePaths are the routes whose request data must never be logged. The sky of
+// a birth is asked for like any other sky, so those two routes are always here: a
+// mark on the births alone would itself say which ones they are.
+var privatePaths = map[string]bool{indianBirthdayPath: true, panchangamPath: true, skyViewPath: true}
 
 // loggingMiddleware adds request logging.
 func loggingMiddleware(next http.Handler) http.Handler {
@@ -68,7 +76,7 @@ func loggingMiddleware(next http.Handler) http.Handler {
 
 		// Birth details must never reach the logs, even from a misdirected query string.
 		query := r.URL.RawQuery
-		if r.URL.Path == indianBirthdayPath && query != "" {
+		if privatePaths[r.URL.Path] && query != "" {
 			query = "[redacted]"
 		}
 

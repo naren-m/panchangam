@@ -152,8 +152,7 @@ func (g *GatewayServer) handleSkyView() http.HandlerFunc {
 			moment := observationTime.Add(time.Duration(i*stepMinutes) * time.Minute)
 			snapshots[i], err = service.GetSkyView(ctx, observer, moment)
 			if err != nil {
-				logger.Error("Failed to get sky view", "error", err,
-					"lat", lat, "lng", lng, "time", moment)
+				logger.Error("Failed to get sky view", "error", err)
 				writeErrorResponse(w, r, http.StatusInternalServerError, "SKYVIEW_ERROR",
 					"Failed to calculate sky view data", map[string]interface{}{
 						"error": err.Error(),
@@ -178,7 +177,6 @@ func (g *GatewayServer) handleSkyView() http.HandlerFunc {
 		}
 
 		logger.Debug("Sky view request completed",
-			"lat", lat, "lng", lng, "time", observationTime,
 			"snapshots", len(snapshots), "visible_bodies", len(snapshots[0].VisibleBodies))
 	}
 }

@@ -61,9 +61,9 @@ func (g *GatewayServer) Start(ctx context.Context) error {
 
 	client := ppb.NewPanchangamClient(conn)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/api/v1/panchangam", g.handlePanchangam(client))
+	mux.HandleFunc(panchangamPath, g.handlePanchangam(client))
 	mux.HandleFunc("/api/v1/tithi/current", g.handleCurrentTithi(client))
-	mux.HandleFunc("/api/v1/sky-view", g.handleSkyView())
+	mux.HandleFunc(skyViewPath, g.handleSkyView())
 	mux.HandleFunc("/api/v1/eclipses", g.handleEclipses())
 	mux.HandleFunc(indianBirthdayPath, g.handleIndianBirthday())
 

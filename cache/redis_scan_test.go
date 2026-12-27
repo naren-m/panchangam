@@ -40,7 +40,7 @@ func TestRedisCacheBatchCleanupDeletesInvalidEntries(t *testing.T) {
 
 func TestRedisCacheGetReportsInvalidCachedJSON(t *testing.T) {
 	content := readRedisSource(t)
-	if !strings.Contains(content, "failed to decode cache key %s") {
+	if !strings.Contains(content, "failed to decode cached data") {
 		t.Fatal("single cache reads should return a clear error when cached JSON is invalid")
 	}
 }

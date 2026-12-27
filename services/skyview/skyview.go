@@ -224,7 +224,7 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 	// The comparison is extra: without it the rest of the sky view is still right.
 	response.TithiChanges, err = s.tithiChanges(ctx, observer, utc)
 	if err != nil {
-		slog.WarnContext(ctx, "Tithi changes are not available", "error", err, "time", utc)
+		slog.WarnContext(ctx, "Tithi changes are not available", "error", err)
 	}
 
 	return response, nil

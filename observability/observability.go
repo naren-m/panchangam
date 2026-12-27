@@ -188,7 +188,7 @@ func initStdoutProvider() (*sdktrace.TracerProvider, error) {
 	}
 
 	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exporter),
+		sdktrace.WithBatcher(privateExporter{exporter}),
 		sdktrace.WithResource(initResource()),
 	)
 
@@ -217,7 +217,7 @@ func initTracerProvider(address string) (*sdktrace.TracerProvider, error) {
 	}
 
 	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exporter),
+		sdktrace.WithBatcher(privateExporter{exporter}),
 		sdktrace.WithResource(initResource()),
 	)
 

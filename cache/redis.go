@@ -124,7 +124,7 @@ func (r *RedisCache) Get(ctx context.Context, key string) (*PanchangamCacheData,
 		if err == redis.Nil {
 			return nil, nil // Cache miss
 		}
-		return nil, fmt.Errorf("failed to get cache key %s: %w", key, err)
+		return nil, fmt.Errorf("failed to get cached data: %w", err)
 	}
 
 	var data PanchangamCacheData
@@ -133,7 +133,7 @@ func (r *RedisCache) Get(ctx context.Context, key string) (*PanchangamCacheData,
 		if err := r.Delete(ctx, key); err != nil {
 			logger.Error("Failed to delete corrupted cache entry", "key", key, "error", err)
 		}
-		return nil, fmt.Errorf("failed to decode cache key %s: %w", key, err)
+		return nil, fmt.Errorf("failed to decode cached data: %w", err)
 	}
 
 	// Check if data is still fresh (additional staleness check)
@@ -165,7 +165,7 @@ func (r *RedisCache) Set(ctx context.Context, key string, data *PanchangamCacheD
 	}
 
 	if err := r.client.Set(ctx, key, jsonData, r.ttl).Err(); err != nil {
-		return fmt.Errorf("failed to set cache key %s: %w", key, err)
+		return fmt.Errorf("failed to set cached data: %w", err)
 	}
 
 	logger.Debug("Cache set", "key", key, "ttl", r.ttl)

@@ -138,7 +138,7 @@ func (er *ErrorRecorder) RecordEvent(ctx context.Context, eventName string, attr
 	// Log the event
 	slog.InfoContext(ctx, "Important event recorded",
 		"event_name", eventName,
-		"attributes", attributes,
+		"attributes", publicValues(attributes),
 		"timestamp", time.Now().Format(time.RFC3339),
 	)
 }
@@ -282,7 +282,7 @@ func (er *ErrorRecorder) logStructuredError(ctx context.Context, enhancedErr *En
 	}
 
 	// Add additional context
-	for key, value := range enhancedErr.Context.Additional {
+	for key, value := range publicValues(enhancedErr.Context.Additional) {
 		logArgs = append(logArgs, key, value)
 	}
 

@@ -1,9 +1,11 @@
 package log
 
 import (
+	"bytes"
 	"context"
 	"log/slog"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -185,5 +187,24 @@ func TestConvertSlogAttrToSpanAttr(t *testing.T) {
 				t.Errorf("convertSlogAttrToSpanAttr() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestLoggerLeavesOutWhatWasAskedFor(t *testing.T) {
+	var out bytes.Buffer
+	newLogger(&out).InfoContext(context.Background(), "Panchangam request received", "operation", "Get",
+		"date", "2014-11-13", "latitude", 16.5062, "longitude", 80.648, "location", "16.5062,80.6480",
+		"timezone", "Asia/Kolkata", "nakshatra", "Pushya (8)", "sunrise", "06:09:53",
+		"key", "panchangam:v3:2014-11-13:global:Drik:16.5062:80.6480")
+
+	for _, secret := range []string{"2014", "16.5", "80.6", "Kolkata", "Pushya", "06:09"} {
+		if strings.Contains(out.String(), secret) {
+			t.Errorf("the log holds %q: %s", secret, out.String())
+		}
+	}
+	for _, kept := range []string{"time=", `msg="Panchangam request received"`, "operation=Get", "date=[redacted]"} {
+		if !strings.Contains(out.String(), kept) {
+			t.Errorf("the log has no %q: %s", kept, out.String())
+		}
 	}
 }
