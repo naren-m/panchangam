@@ -405,6 +405,7 @@ message GetPanchangamResponse {
 GET  /api/v1/panchangam          # Get daily Panchangam
 GET  /api/v1/tithi/current       # Get compact current tithi summary
 GET  /api/v1/sky-view            # Get sky visualization data
+GET  /api/v1/eclipses            # Coming eclipses; lat and lng add what a place sees
 GET  /api/v1/health              # Health check
 ```
 

@@ -2,11 +2,8 @@ package ephemeris
 
 import (
 	"context"
-	"math"
-
-	"github.com/soniakeys/meeus/v3/base"
-	"github.com/soniakeys/meeus/v3/solar"
 	"go.opentelemetry.io/otel/attribute"
+	"math"
 )
 
 // calculateSunPosition calculates a basic Sun position using Swiss Ephemeris methods.
@@ -14,12 +11,10 @@ func (s *SwissProvider) calculateSunPosition(ctx context.Context, jd JulianDay) 
 	_, span := s.observer.CreateSpan(ctx, "swiss.calculateSunPosition")
 	defer span.End()
 
-	t := base.J2000Century(float64(jd))
-	longitude := solar.ApparentLongitude(t).Deg()
-	distance := solar.Radius(t)
+	longitude, distance := ApparentSun(jd)
 
 	position := Position{
-		Longitude: math.Mod(longitude+360, 360),
+		Longitude: longitude,
 		Latitude:  0.0,
 		Distance:  distance,
 		Speed:     0.9856,
