@@ -105,6 +105,24 @@ func TestSkyViewAtSeveralMoments(t *testing.T) {
 		require.NoError(t, err)
 
 		rahu, ketu := got.Nodes.Rahu, got.Nodes.Ketu
+
+		// Positions are for terrestrial time; the Earth's turning stays on UT.
+		ut := ephemeris.TimeToJulianDay(moment)
+		tt := ephemeris.TerrestrialTime(ut)
+		positions, err := swiss.GetPlanetaryPositions(context.Background(), tt)
+		require.NoError(t, err)
+		assert.InDelta(t, positions.Sun.Longitude, got.Bodies[0].EclipticCoords.Longitude, 1e-7, "%s", moment)
+		assert.InDelta(t, positions.Moon.Longitude, got.Bodies[1].EclipticCoords.Longitude, 1e-7, "%s", moment)
+		assert.InDelta(t, positions.Mars.Longitude, got.Bodies[4].EclipticCoords.Longitude, 1e-7, "%s", moment)
+		assert.InDelta(t, meanNodeLongitude(float64(tt)), rahu.Longitude, 1e-8, "%s", moment)
+		assert.InDelta(t, float64(ut), got.JulianDay, 1e-8, "%s", moment)
+		lst := GetLocalSiderealTime(78.4867, moment)
+		assert.InDelta(t, lst, got.LocalSiderealTime, 1e-7, "%s", moment)
+		for _, body := range got.Bodies {
+			want := equatorialToHorizontal(*body.EquatorialCoords, got.Observer, lst)
+			assert.InDelta(t, want.Altitude, body.HorizontalCoords.Altitude, 1e-7, "%s %s", moment, body.ID)
+			assert.InDelta(t, 0, angleDiff(want.Azimuth, body.HorizontalCoords.Azimuth), 1e-7, "%s %s", moment, body.ID)
+		}
 		assert.InDelta(t, 0, angleDiff(ketu.Longitude, rahu.Longitude+180), 1e-9, "%s", moment)
 		assert.InDelta(t, 0, angleDiff(ketu.SiderealLongitude, rahu.SiderealLongitude+180), 1e-9, "%s", moment)
 

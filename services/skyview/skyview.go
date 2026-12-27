@@ -108,28 +108,29 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 		return nil, fmt.Errorf("ephemeris provider is not initialized")
 	}
 
-	// Convert time to Julian day
+	// jd is in UT; the positions are asked for in terrestrial time (tt).
 	utc := t.UTC()
 	jd := ephemeris.JulianDay(DateToJulianDay(utc))
+	tt := ephemeris.TerrestrialTime(jd)
 
 	// Get planetary positions from ephemeris
-	positions, err := s.ephemerisProvider.GetPlanetaryPositions(ctx, jd)
+	positions, err := s.ephemerisProvider.GetPlanetaryPositions(ctx, tt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get planetary positions: %w", err)
 	}
 
 	// Get detailed Moon position for additional metadata
-	moonPos, err := s.ephemerisProvider.GetMoonPosition(ctx, jd)
+	moonPos, err := s.ephemerisProvider.GetMoonPosition(ctx, tt)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get moon position: %w", err)
 	}
 
 	// Positions half a day either side give the direction of motion.
-	before, err := s.ephemerisProvider.GetPlanetaryPositions(ctx, jd-retrogradeHalfStepDays)
+	before, err := s.ephemerisProvider.GetPlanetaryPositions(ctx, tt-retrogradeHalfStepDays)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get planetary positions: %w", err)
 	}
-	after, err := s.ephemerisProvider.GetPlanetaryPositions(ctx, jd+retrogradeHalfStepDays)
+	after, err := s.ephemerisProvider.GetPlanetaryPositions(ctx, tt+retrogradeHalfStepDays)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get planetary positions: %w", err)
 	}
@@ -206,7 +207,7 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 		JulianDay:         float64(jd),
 		LocalSiderealTime: lst,
 		Ayanamsa:          Ayanamsa{Name: ayanamsaName, Degrees: astronomy.LahiriAyanamsha(utc)},
-		Nodes:             lunarNodes(float64(jd), utc),
+		Nodes:             lunarNodes(float64(tt), utc),
 		AccuracyNote:      positions.PlanetAccuracyNote,
 
 		Lagna:                  lagna,

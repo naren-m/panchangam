@@ -319,7 +319,7 @@ func (d *festivalDays) isMakaraSankranti() (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		positions, err := d.manager.GetPlanetaryPositions(d.ctx, ephemeris.TimeToJulianDay(sun.Sunset.Add(terrestrialTimeOffset)))
+		positions, err := d.manager.GetPlanetaryPositions(d.ctx, ephemeris.TerrestrialTime(ephemeris.TimeToJulianDay(sun.Sunset)))
 		if err != nil {
 			return false, fmt.Errorf("failed to get planetary positions: %w", err)
 		}
@@ -661,7 +661,7 @@ var seasonalEvents = []struct {
 // date's calendar day in date.Location().
 func (fc *FestivalCalendar) getSeasonalFestivals(date time.Time) []Festival {
 	sunLongitude := func(t time.Time) float64 {
-		jd := float64(ephemeris.TimeToJulianDay(t.Add(terrestrialTimeOffset)))
+		jd := float64(ephemeris.TerrestrialTime(ephemeris.TimeToJulianDay(t)))
 		return normalizeLongitude(solar.ApparentLongitude(base.J2000Century(jd)).Deg())
 	}
 	year, month, day := date.Date()

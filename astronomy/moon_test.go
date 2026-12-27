@@ -39,7 +39,7 @@ func TestEveryMoonMatchesMeeusExample(t *testing.T) {
 	}
 
 	// Moonrise and moonset take universal time.
-	rise := calculateLunarPositionJD(ctx, jde-terrestrialTimeOffset.Hours()/24)
+	rise := calculateLunarPositionJD(ctx, jde-ephemeris.DeltaT(ephemeris.JulianDay(jde)).Hours()/24)
 	assert.InDelta(t, ra, rise.RightAscension, within, "moonrise right ascension")
 	assert.InDelta(t, dec, rise.Declination, within, "moonrise declination")
 	assert.InDelta(t, distanceKm, rise.Distance, 1, "moonrise distance")
@@ -71,7 +71,7 @@ func TestEclipseMiddles(t *testing.T) {
 		for name, p := range map[string]ephemeris.EphemerisProvider{"swiss": swiss, "jpl": jpl} {
 			// The Sun is the gateway's in both cases, so only the Moon differs.
 			separation := func(at time.Time) float64 {
-				jd := ephemeris.TimeToJulianDay(at.Add(terrestrialTimeOffset))
+				jd := ephemeris.TerrestrialTime(ephemeris.TimeToJulianDay(at))
 				sun, err := swiss.GetPlanetaryPositions(ctx, jd)
 				require.NoError(t, err)
 				moon, err := p.GetPlanetaryPositions(ctx, jd)
