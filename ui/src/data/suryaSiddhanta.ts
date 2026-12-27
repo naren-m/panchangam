@@ -104,6 +104,19 @@ const DAY_WORDS: NumberWord[] = [
 
 export const VERSES: Verse[] = [
   verse({
+    id: '1.28',
+    chapterFile: 'chapter-01.wiki',
+    topic: 'Degrees and rashis',
+    sanskrit: ['विकलानां कला षष्ट्या तत्षष्ट्या भाग उच्यते ।', 'तत्त्रिंशता भवेद्राशिर्भगणो द्वादशैव ते ॥'],
+    words: [
+      ['विकलानाम्', 'of seconds of arc'], ['षष्ट्या', 'by sixty'], ['कला', 'one minute of arc is made'], ['तत्-षष्ट्या', 'sixty of those'],
+      ['भागः उच्यते', 'are called a degree'], ['तत्-त्रिंशता', 'thirty of those'], ['भवेत् राशिः', 'make a rashi'],
+      ['भगणः', 'a full circle'], ['द्वादश एव ते', 'is just twelve of them'],
+    ],
+    meaning: 'Sixty seconds of arc make a minute, and sixty minutes are called a degree. Thirty degrees make a rashi, and twelve rashis make the full circle.',
+    computes: 'How the circle of the sky is divided: 12 rashis of 30 degrees each.',
+  }),
+  verse({
     id: '1.29',
     chapterFile: 'chapter-01.wiki',
     topic: 'Trips in a great age',

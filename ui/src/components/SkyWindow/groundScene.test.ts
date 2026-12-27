@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Mesh, MeshBasicMaterial, Scene, ShaderMaterial } from 'three';
+import type { LineBasicMaterial, LineSegments, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, ShaderMaterial } from 'three';
 import { createGroundScene } from './groundScene';
-import { PLACES, dirE, type SkyMoment } from './skyMath';
+import {
+  PLACES, RASHIS, aimAt, altaz, dirE, frameAt, moonAndRashi, nakshatraIndex, NAKSHATRAS, rashiIndex, type SkyMoment,
+} from './skyMath';
+import month from './skyMonthMilpitas.fixture.json';
 
-const drawn = vi.hoisted(() => ({ scene: null as unknown }));
+const drawn = vi.hoisted(() => ({ scene: null as unknown, camera: null as unknown }));
 // jsdom has no WebGL: keep the real scene and only record what would be rendered.
 vi.mock('three', async importOriginal => ({
   ...await importOriginal<typeof import('three')>(),
@@ -12,20 +15,26 @@ vi.mock('three', async importOriginal => ({
     getPixelRatio() { return 1; }
     setSize() {}
     setClearColor() {}
-    render(scene: unknown) { drawn.scene = scene; }
+    render(scene: unknown, camera: unknown) { drawn.scene = scene; drawn.camera = camera; }
     dispose() {}
   },
 }));
 
 afterEach(() => { vi.restoreAllMocks(); });
 
+/** A scene whose textures paint onto nothing. */
+function open(width: number, height: number) {
+  const paint: object = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }), set: () => true });
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(paint as never);
+  const tags = document.createElement('div');
+  const picture = createGroundScene(document.createElement('canvas'), tags);
+  picture.resize(width, height);
+  return { tags, picture };
+}
+
 describe('the picture from space', () => {
   it('lights the Moon from the Sun, and names the angle, the rings and the paksha', () => {
-    const paint: object = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }), set: () => true });
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(paint as never);
-    const tags = document.createElement('div');
-    const picture = createGroundScene(document.createElement('canvas'), tags);
-    picture.resize(1200, 760);
+    const { tags, picture } = open(1200, 760);
     const meshes = () => {
       const found: Mesh[] = [];
       (drawn.scene as Scene).traverse(object => { if ((object as Mesh).isMesh) found.push(object as Mesh); });
@@ -48,24 +57,37 @@ describe('the picture from space', () => {
     }
 
     picture.draw({ ...view, moment, zoom: 1, space: true });
-    expect(names()).toMatchObject({ '219°': 'big', Ashlesha: '', Karka: 'dim', 'Shukla\nPaksha': 'dim', 'Krishna\nPaksha': '' });
+    expect(names()).toMatchObject({ '219°': 'big', Ashlesha: '', Karka: '', Simha: 'dim', 'Shukla\nPaksha': 'dim', 'Krishna\nPaksha': '' });
     expect(tags.textContent).toContain('Purva Phalguni');
     expect(tags.textContent).not.toContain('North');
     // 219° is in the 19th slice: 18 full ones and the one filling, each gold
     expect(meshes().filter(m => colour(m) === 0xd9a06b)).toHaveLength(19 + 1);
-    expect(meshes().filter(m => colour(m) === 0xc98552)).toHaveLength(1);
+    // the Moon's nakshatra and its rashi are lit alike
+    expect(meshes().filter(m => colour(m) === 0xc98552)).toHaveLength(2);
+    expect([...tags.querySelectorAll('span')].map(e => e.textContent)).toEqual(expect.arrayContaining(RASHIS));
+
+    // the line from the Earth through the Moon (at 4.2) crosses both rings, which end at 9.3
+    const moonLine = meshes().find(m => colour(m) === 0xe2e4e8)!;
+    expect(moonLine.scale.z).toBeGreaterThan(9.3);
 
     // the other look paints the same slices with its own colours
     picture.draw({ ...view, moment, zoom: 1, space: true, look: 'atlas' });
     expect(meshes().filter(m => colour(m) === 0xd9d5cc)).toHaveLength(19 + 1);
-    expect(meshes().filter(m => colour(m) === 0xb3475c)).toHaveLength(1);
+    expect(meshes().filter(m => colour(m) === 0xb3475c)).toHaveLength(2);
 
     // what a tap reaches, and the names a keyboard can focus
-    expect(new Set(picture.hits().map(h => h.verse).filter(Boolean))).toEqual(new Set(['moon', 'tithi', 'nak', 'you']));
+    expect(new Set(picture.hits().map(h => h.verse).filter(Boolean))).toEqual(new Set(['moon', 'tithi', 'you']));
     expect(picture.hits().map(h => h.word)).toEqual(expect.arrayContaining(['Ashlesha', 'Shukla Paksha', 'Krishna Paksha', 'Purva Phalguni']));
     const focusable = [...tags.querySelectorAll('[tabindex]')].map(e => e.getAttribute('data-w'));
     expect(focusable).toContain('Ashlesha');
     expect(focusable).not.toContain(null);
+
+    // a narrow stage names only the Moon's rashi
+    picture.resize(390, 506);
+    picture.draw({ ...view, moment, zoom: 1, space: true });
+    const written = [...tags.querySelectorAll('span')].filter(e => !e.hidden).map(e => e.textContent!);
+    expect(written.filter(text => RASHIS.includes(text))).toEqual(['Karka']);
+    picture.resize(1200, 760);
 
     picture.draw({ ...view, moment: { ...moment, moon: 20 }, zoom: 1, space: true });
     expect(names()).toMatchObject({ '105°': 'big', 'Shukla\nPaksha': '', 'Krishna\nPaksha': 'dim' });
@@ -75,4 +97,99 @@ describe('the picture from space', () => {
     expect(shown().some(e => e.textContent!.includes('°'))).toBe(false);
     picture.dispose();
   });
+});
+
+describe('the constellations from the ground', () => {
+  const night = Date.parse('2026-12-27T08:00:00Z'), noon = Date.parse('2026-12-26T20:00:00Z');
+  // The Moon in Karka, high at midnight in Milpitas; at noon it is below the horizon.
+  const sky = (ms: number): SkyMoment => ({
+    ms, sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24.23, gast: ms === night ? 217 : 37,
+  });
+  const found = (moment: SkyMoment, see: boolean, width: number, height: number) => {
+    const aim = aimAt(altaz(moonAndRashi(moment), frameAt(PLACES[0], moment.gast)), width, height);
+    return { place: PLACES[0], moment, see, zoom: 0, space: false, look: 'obs' as const, ...aim };
+  };
+  const written = (tags: HTMLElement) => [...tags.querySelectorAll('span')].filter(e => !e.hidden);
+
+  it.each([
+    ['at night', night, false, true],
+    ['at night, seeing through', night, true, true],
+    ['by day, seeing through', noon, true, true],
+    ['by day', noon, false, false],
+  ])('%s', (_, ms, see, stars) => {
+    const { tags, picture } = open(390, 506);
+    picture.draw(found(sky(ms), see, 390, 506));
+    const names = written(tags).map(e => e.textContent!);
+    const lines: LineSegments[] = [];
+    (drawn.scene as Scene).traverse(o => { if (RASHIS.includes(o.name)) lines.push(o as LineSegments); });
+    const opacity = (name: string) => (lines.find(l => l.name === name)!.material as LineBasicMaterial).opacity;
+
+    expect(names.includes('Karka')).toBe(stars);
+    expect(names.includes('in Ashlesha, in Karka')).toBe(stars);
+    if (!stars) {
+      expect(names.filter(n => [...RASHIS, ...NAKSHATRAS].some(word => n.includes(word)))).toEqual([]);
+      expect(lines.map(l => (l.material as LineBasicMaterial).opacity)).toEqual(Array(12).fill(0));
+      return;
+    }
+    expect(opacity('Karka')).toBeGreaterThan(2 * opacity('Simha'));
+    expect(new Set(RASHIS.filter(r => r !== 'Karka').map(opacity)).size).toBe(1);
+    // the neighbours are named in small letters
+    const small = written(tags).filter(e => RASHIS.includes(e.textContent!) && e.textContent !== 'Karka');
+    expect(small.length).toBeGreaterThan(0);
+    expect(small.every(e => e.className === 'dim')).toBe(true);
+    // each name with a meaning can be reached by keyboard and by a tap
+    const words = [...tags.querySelectorAll('[tabindex]')].map(e => e.getAttribute('data-w'));
+    expect(words).toEqual(expect.arrayContaining(['Ashlesha', 'Karka']));
+    expect(picture.hits().map(h => h.word)).toEqual(expect.arrayContaining(['Ashlesha', 'Karka']));
+    // drawing again leaves the same elements, so the keyboard keeps its place
+    const part = tags.querySelector('em[data-w="Karka"]');
+    picture.draw(found(sky(ms), see, 390, 506));
+    expect(tags.querySelector('em[data-w="Karka"]')).toBe(part);
+  });
+
+  // jsdom measures nothing, so the names get the size of small text
+  it('keeps every name off the Moon, the Sun and the child, and keeps the Moon\'s rashi and nakshatra, all month', () => {
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.textContent!.length * 7;
+    });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(15);
+    const { tags, picture } = open(375, 506);
+    const covered: string[] = [], lost: string[] = [];
+    month.hours.filter((_, i) => i % 7 === 0).forEach(([sun, moon, ayanamsa], n) => {
+      const ms = Date.parse(month.start) + n * 7 * 3_600_000;
+      const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, gast: (n * 105) % 360 };
+      picture.draw(found(moment, true, 375, 506));
+      const camera = drawn.camera as PerspectiveCamera;
+      const project = (v: ReturnType<typeof dirE>) => {
+        const q = v.project(camera);
+        // behind the camera is nowhere on the picture
+        return q.z < 1 && q.z > -1 ? [(q.x + 1) / 2 * 375, (1 - q.y) / 2 * 506] : [NaN, NaN];
+      };
+      const discs: number[][] = [];
+      (drawn.scene as Scene).traverse(o => {
+        const mesh = o as Mesh, material = mesh.material as ShaderMaterial & MeshBasicMaterial;
+        const isBody = material?.uniforms?.soft?.value === .05 || material?.color?.getHex() === 0xfff6e2;
+        if (!mesh.isMesh || !isBody || !mesh.visible) return;
+        const at = mesh.getWorldPosition(dirE(0));
+        const r = mesh.scale.x / at.distanceTo(camera.position) / Math.tan(camera.fov * Math.PI / 360) * 506 / 2;
+        const [x, y] = project(at);
+        discs.push([x - r, y - r, x + r, y + r]);
+      });
+      const { up } = frameAt(PLACES[0], moment.gast);
+      const feet = project(up.clone()), head = project(up.clone().multiplyScalar(1.2));
+      discs.push([head[0] - 34, head[1], head[0] + 34, feet[1]]);
+      for (const element of written(tags)) {
+        const [left, top] = element.style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
+        const right = left + element.offsetWidth, bottom = top + 15;
+        if (discs.some(b => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) covered.push(`${n} ${element.textContent}`);
+      }
+      // the camera does not tilt far enough down to show a Moon deep under the horizon
+      if (altaz(dirE(moon), frameAt(PLACES[0], moment.gast)).alt < -12) return;
+      const rashi = RASHIS[rashiIndex(moon, ayanamsa)], names = written(tags).map(e => e.textContent);
+      const line = `in ${NAKSHATRAS[nakshatraIndex(moon, ayanamsa)]}, in ${rashi}`;
+      if (!names.includes(rashi) || !names.includes(line)) lost.push(`${n} ${rashi}`);
+    });
+    expect(covered).toEqual([]);
+    expect(lost).toEqual([]);
+  }, 30_000);
 });

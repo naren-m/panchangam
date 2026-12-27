@@ -5,7 +5,10 @@ import { useDaySky } from '../../hooks/useDaySky';
 import type { Settings } from '../../types/panchangam';
 import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
-import { PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, sliderTime, toMoment, wordAt, type Place, type SkyMoment } from './skyMath';
+import {
+  PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, moonAndRashi, skyColours, sliderTime, toMoment, wordAt,
+  type Place, type SkyMoment,
+} from './skyMath';
 import { SkyPanel } from './SkyPanel';
 import { Note, OtherPages } from './SkyWindowLoading';
 import { useLook } from './useLook';
@@ -219,8 +222,15 @@ export function SkyWindow() {
 
   const find = (body: 'sun' | 'moon') => {
     if (!moment) return;
-    aim(body, moment, place, stage.current!.clientWidth, stage.current!.clientHeight);
-    if (altaz(directionOf(body, moment), frameAt(place, moment.gast)).alt < 0) setSee(true);
+    const { clientWidth, clientHeight } = stage.current!;
+    const frame = frameAt(place, moment.gast);
+    const below = altaz(directionOf(body, moment), frame).alt < 0;
+    aim(body, moment, place, clientWidth, clientHeight);
+    // with stars showing, the Moon's constellation comes into view with it
+    if (body === 'moon' && (see || below || skyColours(altaz(dirE(moment.sun), frame).alt).night > .5)) {
+      Object.assign(camera.current, aimAt(altaz(moonAndRashi(moment), frame), clientWidth, clientHeight));
+    }
+    if (below) setSee(true);
     draw();
   };
 
