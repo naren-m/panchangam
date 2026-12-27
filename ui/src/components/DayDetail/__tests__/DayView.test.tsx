@@ -261,7 +261,7 @@ describe('MuhurtaTimeline', () => {
       'Muhurta 9, Muhurta 9: 9:42 AM to 10:06 AM',
       'Muhurta 12, Muhurta 12: 10:54 AM to 11:18 AM',
     ]);
-    expect(warning).toHaveTextContent('Source: Muhurta Chintamani, Vivaha Prakarana.');
+    expect(warning).toHaveTextContent('Source: Muhurta Chintamani, Vivaha Prakarana (unverified).');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
     const rows = within(document.getElementById('muhurta-list')!).getAllByRole('listitem');
@@ -270,7 +270,8 @@ describe('MuhurtaTimeline', () => {
       return label ? [[i + 1, label]] : [];
     });
     expect(labelled).toEqual([[9, 'Bad'], [12, 'Bad'], [29, 'Good']]);
-    expect(rows[28]).toHaveTextContent('source: Vagbhata, Ashtanga Hridayam, Sutrasthana 2.1');
+    expect(rows[28]).toHaveTextContent('source: Vagbhata, Ashtanga Hridayam, Sutrasthana 2.1 (unverified)');
+    expect(rows[8]).toHaveTextContent('source: Muhurta Chintamani, Vivaha Prakarana (unverified)');
   });
 });
 
