@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent
 import { flushSync } from 'react-dom';
 import { VERSES } from '../../data/suryaSiddhanta';
 import type { PanchangamData } from '../../types/panchangam';
+import { bookMoment } from './bookMoment';
 import { maria } from './maria';
 import { clockText, panelDay, skyNumbers, tithiName, tithiWhy } from './panelText';
 import { MORE_VERSES, PANEL_VERSES, type VerseKey } from './panelVerses';
@@ -80,6 +81,7 @@ interface SkyPanelProps {
 
 export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onRelated, bookRef, tip }: SkyPanelProps) {
   const numbers = moment && skyNumbers(moment);
+  const speaks = moment && bookMoment(moment);
   const list = day && panelDay(day, now);
   const shown = PANEL_VERSES.find(v => v.key === verse)!;
   const text = related ? verseById(related) : shown.verse;
@@ -116,6 +118,12 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
           {numbers && <p className="cap" id="lit">{Math.round(numbers.lit * 100)}% lit. This is its face from {place.name}.</p>}
         </div>
       </div>
+      {speaks && (
+        <p id="speaks">
+          The book speaks about this moment: {speaks.words}.{speaks.note && ` ${speaks.note}`}{' '}
+          <button type="button" onClick={() => pick(speaks.id)}>Read verse {speaks.id}</button>
+        </p>
+      )}
       <p id="why">{tithi !== undefined && tithiWhy(tithi)}</p>
       <dl id="facts">
         {list?.nakshatra && (

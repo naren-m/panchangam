@@ -34,7 +34,7 @@ describe('the picture from space', () => {
     const colour = (mesh: Mesh) => (mesh.material as MeshBasicMaterial).color?.getHex();
     const shown = () => [...tags.querySelectorAll('span')].filter(e => !e.hidden || e.textContent!.includes('Paksha'));
     const names = () => Object.fromEntries(shown().map(e => [e.textContent, e.className]));
-    const moment: SkyMoment = { ms: Date.parse('2026-12-26T19:50:00Z'), sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24, gast: 30 };
+    const moment: SkyMoment = { ms: Date.parse('2026-12-26T19:50:00Z'), sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24, rahu: 300, gast: 30 };
     const view = { place: PLACES[0], yaw: 0, pitch: 14, gfov: 76, see: false, look: 'obs' as const };
 
     for (const moon of [134, 20, 300]) {

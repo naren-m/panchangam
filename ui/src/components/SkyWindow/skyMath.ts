@@ -96,6 +96,8 @@ export interface SkyMoment {
   moon: number;
   moonLatitude: number;
   ayanamsa: number;
+  /** Sidereal longitude of Rahu, degrees. */
+  rahu: number;
   /** Greenwich sidereal time, degrees. */
   gast: number;
 }
@@ -110,6 +112,7 @@ export function toMoment(snapshot: SkySnapshot, longitude: number): SkyMoment {
     moon: body('moon').longitude,
     moonLatitude: body('moon').latitude,
     ayanamsa: snapshot.ayanamsa.degrees,
+    rahu: snapshot.nodes.rahu.sidereal_longitude,
     gast: mod(sidereal - longitude, 360),
   };
 }
@@ -133,6 +136,7 @@ export function momentAt(moments: SkyMoment[], ms: number): SkyMoment | null {
     moon: angle(a.moon, b.moon),
     moonLatitude: mix(a.moonLatitude, b.moonLatitude, t),
     ayanamsa: mix(a.ayanamsa, b.ayanamsa, t),
+    rahu: angle(a.rahu, b.rahu),
     gast: angle(a.gast, b.gast),
   };
 }

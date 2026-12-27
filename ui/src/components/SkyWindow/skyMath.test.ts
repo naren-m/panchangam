@@ -47,7 +47,7 @@ describe('sky colours', () => {
 
 describe('the sky between two moments', () => {
   const at = (ms: number, angle: number): SkyMoment =>
-    ({ ms, sun: angle, moon: angle, moonLatitude: 0, ayanamsa: 24, gast: angle });
+    ({ ms, sun: angle, moon: angle, moonLatitude: 0, ayanamsa: 24, rahu: angle, gast: angle });
   const moments = [at(0, 359), at(1000, 3), at(100_000_000, 10)];
 
   it.each([

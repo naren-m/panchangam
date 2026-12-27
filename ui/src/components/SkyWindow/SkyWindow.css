@@ -43,6 +43,7 @@
 .sky-window .ends{display:flex;justify-content:space-between;font-size:14px;margin-top:-6px;color:var(--soft)}
 .sky-window .tithi{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;align-items:center;margin:14px 0 4px}
 .sky-window #face{width:104px;height:104px;border-radius:50%;display:block}
+.sky-window #speaks{margin-top:10px}
 .sky-window #why{margin-top:10px}
 .sky-window .w{all:unset;cursor:help;text-decoration:underline dotted 1px;text-decoration-color:var(--acc);text-underline-offset:6px}
 .sky-window .w:hover{color:var(--sa)}
