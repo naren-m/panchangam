@@ -7,7 +7,7 @@ export const STORAGE_KEY = 'panchangam.settings.v1';
 
 // A Record so that the compiler asks for an entry when Settings gains a locale.
 const LOCALES: Record<Settings['locale'], true> = {
-  en: true, hi: true, ta: true, ml: true, bn: true, gu: true, mr: true,
+  en: true, te: true, hi: true, ta: true, ml: true, bn: true, gu: true, mr: true,
 };
 
 const isLocale = (value: unknown): value is Settings['locale'] =>
