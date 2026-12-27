@@ -1,5 +1,5 @@
 import React from 'react';
-import type { LunarMonth } from '../../types/panchangam';
+import type { LunarMonth, RegionalMonth } from '../../types/panchangam';
 import { lookupMonth } from '../../utils/nameLookup';
 import { whyMonth } from '../../utils/whyThisOne';
 import { ExplainableName } from './NameExplanationDialog';
@@ -8,13 +8,14 @@ interface LunarMonthLineProps {
   month: LunarMonth;
   /** The system whose month name comes first. */
   system?: 'amanta' | 'purnimanta';
+  regional?: RegionalMonth;
 }
 
 /**
  * "Margashirsha. In North India: Pausha." or, for Purnimanta, "Pausha. In South India (Amanta): Margashirsha."
  * Each month name opens its explanation.
  */
-export const LunarMonthLine: React.FC<LunarMonthLineProps> = ({ month, system = 'amanta' }) => {
+export const LunarMonthLine: React.FC<LunarMonthLineProps> = ({ month, system = 'amanta', regional }) => {
   const name = (label: string, fullMoonNakshatra: number | undefined) => {
     const entry = lookupMonth(label);
     return (
@@ -38,6 +39,11 @@ export const LunarMonthLine: React.FC<LunarMonthLineProps> = ({ month, system = 
       <p>
         {first}. {otherLabel}: {other}.
       </p>
+      {regional && (
+        <p>
+          {regional.calendar}: <strong>{regional.name}</strong>. {regional.convention}
+        </p>
+      )}
     </section>
   );
 };

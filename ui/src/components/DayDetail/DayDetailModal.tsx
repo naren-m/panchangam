@@ -127,6 +127,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
               {data.lunar_month && (
                 <LunarMonthLine
                   month={data.lunar_month}
+                  regional={data.regional_month}
                   system={settings.calendar_system === 'purnimanta' ? 'purnimanta' : 'amanta'}
                 />
               )}

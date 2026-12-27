@@ -69,6 +69,7 @@ describe('PanchangamApiClient', () => {
           }
         ],
         lunar_month: { amanta: 'Chaitra', purnimanta: 'Chaitra' },
+        regional_month: { name: 'Panguni', calendar: 'Tamil solar month', convention: 'The year starts with Chithirai.' },
         festivals: [{ name: 'Ugadi', what: 'What it is.', how: 'How it is found.' }]
       },
       status: 200,
@@ -139,6 +140,7 @@ describe('PanchangamApiClient', () => {
         festivals: ['Ugadi'],
         festival_info: [{ name: 'Ugadi', what: 'What it is.', how: 'How it is found.' }],
         lunar_month: { amanta: 'Chaitra', purnimanta: 'Chaitra' },
+        regional_month: { name: 'Panguni', calendar: 'Tamil solar month', convention: 'The year starts with Chithirai.' },
         moonrise_time: '20:30:00',
         moonset_time: undefined
       });

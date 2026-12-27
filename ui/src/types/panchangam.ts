@@ -14,6 +14,8 @@ export interface PanchangamData {
   /** What each main festival is and how its day is found. Absent on older APIs. */
   festival_info?: FestivalInfo[];
   lunar_month?: LunarMonth;
+  /** The month as the chosen region names it. Only for regions that have their own naming. */
+  regional_month?: RegionalMonth;
   vara: string;
   planetary_ruler: string;
   /** IANA name of the place's time zone, when the API sends it. */
@@ -22,6 +24,12 @@ export interface PanchangamData {
   limb_intervals?: LimbInterval[];
   /** The 30 muhurtas of the day. Absent on older APIs. */
   muhurtas?: Muhurta[];
+}
+
+export interface RegionalMonth {
+  name: string;
+  calendar: string;
+  convention: string;
 }
 
 export interface FestivalInfo {

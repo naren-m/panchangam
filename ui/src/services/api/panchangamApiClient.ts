@@ -2,7 +2,7 @@ import { apiClient } from './client';
 import { PanchangamApiError } from './types';
 import { requestCache } from './requestCache';
 import { formatDateForApi, getCalendarDayDifference, parseApiDate } from '../../utils/dateHelpers';
-import type { PanchangamData, GetPanchangamRequest, Event as PanchangamEvent, LimbInterval, Muhurta, FestivalInfo, LunarMonth } from '../../types/panchangam';
+import type { PanchangamData, GetPanchangamRequest, Event as PanchangamEvent, LimbInterval, Muhurta, FestivalInfo, LunarMonth, RegionalMonth } from '../../types/panchangam';
 import { durmuhurtamNumbers } from '../../data/muhurtaQuality';
 
 // API Response interface that matches the actual gRPC response
@@ -26,6 +26,7 @@ interface ApiPanchangamData {
   muhurtas?: Muhurta[];
   festivals?: FestivalInfo[];
   lunar_month?: LunarMonth;
+  regional_month?: RegionalMonth;
 }
 
 interface HealthCheckResponse {
@@ -177,6 +178,7 @@ function transformApiResponse(apiData: ApiPanchangamData, requestDate: string): 
     ...(Array.isArray(apiData.limb_intervals) ? { limb_intervals: apiData.limb_intervals } : {}),
     ...(Array.isArray(apiData.muhurtas) ? { muhurtas: apiData.muhurtas } : {}),
     ...(apiData.lunar_month ? { lunar_month: apiData.lunar_month } : {}),
+    ...(apiData.regional_month ? { regional_month: apiData.regional_month } : {}),
   };
 }
 
