@@ -10,13 +10,11 @@ import {
 import { LAND } from '../../data/sky/land';
 import { STARS } from '../../data/sky/stars';
 import { ZLINES } from '../../data/sky/zodiacLines';
+import { maria } from './maria';
 import {
-  NAKSHATRAS, R, TILT, altaz, clamp, dirE, frameAt, mix, nakshatraIndex, skyColours, smooth, type Place, type SkyMoment,
+  NAKSHATRAS, R, TILT, altaz, clamp, dirE, frameAt, mix, nakshatraIndex, skyColours, smooth, type Hit, type Place, type SkyMoment,
 } from './skyMath';
-import { createSpaceObjects, spaceNames } from './spaceScene';
-
-const MARIA = [[-.3, .42, .27], [.2, .4, .17], [.36, .14, .19], [.68, .3, .1], [-.62, .1, .24], [-.55, -.12, .2], [-.22, -.32, .17], [-.52, -.42, .11], [.58, -.08, .14], [.42, -.24, .1], [0, .12, .1]];
-const CR = [[-.12, -.7, .05], [-.33, .16, .045], [-.55, .13, .03], [.3, -.62, .04], [.1, -.45, .035], [-.2, -.58, .03], [.05, .75, .035], [.55, .6, .03], [.7, -.45, .035], [-.7, .4, .03]];
+import { createSpaceObjects, spaceNames, type Look } from './spaceScene';
 
 function canvas2d(width: number, height: number, paint: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
@@ -24,34 +22,6 @@ function canvas2d(width: number, height: number, paint: (c: CanvasRenderingConte
   canvas.height = height;
   paint(canvas.getContext('2d')!);
   return new CanvasTexture(canvas);
-}
-
-/** Soft seas and small craters on the map of the Moon's sphere. */
-function maria(c: CanvasRenderingContext2D, rx: number, ry: number) {
-  const at = (x: number, y: number) => {
-    const la = Math.asin(y), lo = Math.asin(clamp(x / Math.cos(la), -1, 1));
-    return [256 + lo / Math.PI * 512, 256 - la / Math.PI * 512, 1 / Math.cos(la) / Math.max(.6, Math.cos(lo))];
-  };
-  const blob = (x: number, y: number, q: number, col: string, a: number, m: number) => {
-    const [X, Y, sx] = at(x, y);
-    c.save();
-    c.translate(X, Y);
-    c.scale(sx * rx * q, ry * q);
-    const g = c.createRadialGradient(0, 0, 0, 0, 0, 1);
-    g.addColorStop(0, `rgba(${col},${a})`);
-    g.addColorStop(m, `rgba(${col},${a * .85})`);
-    g.addColorStop(1, `rgba(${col},0)`);
-    c.fillStyle = g;
-    c.beginPath();
-    c.arc(0, 0, 1, 0, 7);
-    c.fill();
-    c.restore();
-  };
-  for (const [x, y, q] of MARIA) blob(x, y, q * 1.25, '112,113,117', .62, .5);
-  for (const [x, y, q] of CR) {
-    blob(x, y, q * 2.6, '255,255,252', .45, .1);
-    blob(x, y, q * .8, '150,148,144', .5, .6);
-  }
 }
 
 const earthTexture = () => canvas2d(2048, 1024, c => {
@@ -130,9 +100,12 @@ export interface GroundView {
   zoom: number;
   /** Where the camera is going or has arrived. */
   space: boolean;
+  look: Look;
 }
 
 export interface GroundScene {
+  /** What a tap or a mouse can reach in the last picture drawn. */
+  hits(): Hit[];
   resize(width: number, height: number): void;
   draw(view: GroundView): void;
   dispose(): void;
@@ -217,7 +190,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
   const moonMap = canvas2d(1024, 512, c => {
     c.fillStyle = '#e2dfd8';
     c.fillRect(0, 0, 1024, 512);
-    maria(c, 163, 163);
+    maria(c, 163, 163, true);
   });
   const moonMaterial = lit(moonMap, .16, .05, 0);
   const moon = new Mesh(new SphereGeometry(1, 48, 32), moonMaterial);
@@ -253,8 +226,11 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
 
   let W = 1, H = 1;
   const tagElements: HTMLSpanElement[] = [];
+  let hits: Hit[] = [];
 
   return {
+    hits: () => hits,
+
     resize(width, height) {
       W = width;
       H = height;
@@ -262,7 +238,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       camera.aspect = W / H;
     },
 
-    draw({ place, moment, yaw, pitch, gfov, see, zoom: t, space: going }) {
+    draw({ place, moment, yaw, pitch, gfov, see, zoom: t, space: going, look: palette }) {
       if (W < 2) return;
       const frame = frameAt(place, moment.gast), { up, east, north } = frame;
       const sunDir = dirE(moment.sun), moonDir = dirE(moment.moon, moment.moonLatitude);
@@ -306,7 +282,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       halo.scale.setScalar(mix(2.2, 3, t) * k);
       sun.material.opacity = halo.material.opacity = sunShown;
       sun.visible = halo.visible = sunShown > .01;
-      space.update(moment, sunDir, moonDir, centre, t);
+      space.update(moment, sunDir, moonDir, centre, t, palette);
 
       const onGround = 1 - smooth(0, .25, t);
       horizon.position.copy(up);
@@ -347,29 +323,47 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       renderer.render(scene, camera);
 
       // names
-      const names: [number, number, string, string][] = [];
+      const names: [number, number, string, string, string?][] = [];
+      hits = [];
       const project = (v: Vector3): [number, number] | null => {
         const q = v.clone().project(camera);
         return q.z < 1 && q.z > -1 ? [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H] : null;
       };
-      const name = (v: Vector3, text: string, className: string, dy: number) => {
+      const name = (v: Vector3, text: string, className: string, dy: number, word?: string) => {
         const q = project(v);
-        if (q) names.push([q[0], q[1] + dy, text, className]);
+        if (q) names.push([q[0], q[1] + dy, text, className, word]);
+      };
+      /** Where a tap reaches `v`; a word's place is its own, not its name's. */
+      const target = (v: Vector3, hit: Omit<Hit, 'x' | 'y'>) => {
+        const q = project(v);
+        if (q) hits.push({ x: q[0], y: q[1], ...hit });
       };
       const radius = (r: number, away: number) => r / away / Math.tan(fov / 2 * R) * H / 2;
       const moonAt = moon.position.clone().add(centre), sunAt = sun.position.clone().add(centre);
       const moonRadius = radius(moon.scale.x, moonAt.distanceTo(camera.position));
       const sunRadius = radius(sun.scale.x, sunAt.distanceTo(camera.position));
+      if (moonShown > .3 && (t < .08 || t > .92)) target(moonAt, { verse: 'moon' });
       if (moonShown > .3) name(moonAt, 'Moon' + (t < .1 && moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12);
       if (sunShown > .3) name(sunAt, 'Sun' + (t < .1 && sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + (t > .5 ? 10 : 14));
       // the ring names wait until the camera has all but arrived
-      if (t > .92) for (const spaceName of spaceNames(moment, W)) name(spaceName.at, spaceName.text, spaceName.className, 0);
+      if (t > .92) {
+        for (const spaceName of spaceNames(moment, W)) {
+          const { at, text, className, word, verse } = spaceName;
+          name(at, text, className, 0, word);
+          if (word || verse) target(at, { word, verse });
+        }
+        target(new Vector3(), { verse: 'you' });
+      }
       if (t < .08) {
         for (const [text, a] of [['North', 0], ['East', 90], ['South', 180], ['West', 270]] as const) {
           name(up.clone().addScaledVector(north, Math.cos(a * R) * 300).addScaledVector(east, Math.sin(a * R) * 300), text, 'dim', 10);
         }
+        target(up.clone().multiplyScalar(1.08), { verse: 'you' });
         if (starsShown > .5 && moonShown > .3) {
-          name(moonAt, 'in ' + NAKSHATRAS[nakshatraIndex(moment.moon, moment.ayanamsa)], 'dim', moonRadius + 29);
+          const nakshatra = NAKSHATRAS[nakshatraIndex(moment.moon, moment.ayanamsa)];
+          name(moonAt, 'in ' + nakshatra, 'dim', moonRadius + 29, nakshatra);
+          const q = project(moonAt);
+          if (q) hits.push({ x: q[0], y: q[1] + moonRadius + 29, word: nakshatra });
         }
       }
 
@@ -377,7 +371,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       const boxes: number[][] = [];
       const feet = project(up.clone()), head = project(up.clone().multiplyScalar(1.2));
       if (t < .08 && feet && head) boxes.push([head[0] - 34, head[1], head[0] + 34, feet[1]]);
-      for (const [x0, y, text, className] of names) {
+      for (const [x0, y, text, className, word] of names) {
         let element = tagElements[n];
         if (!element) {
           element = tagElements[n] = document.createElement('span');
@@ -387,6 +381,17 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
         element.className = className;
         element.textContent = text;
         element.hidden = false;
+        // a name with a meaning can be reached with the keyboard
+        if (word) {
+          element.tabIndex = 0;
+          element.dataset.w = word;
+          element.setAttribute('role', 'button');
+          element.setAttribute('aria-describedby', 'tip');
+          element.removeAttribute('aria-hidden');
+        } else {
+          for (const attribute of ['tabindex', 'data-w', 'role', 'aria-describedby']) element.removeAttribute(attribute);
+          element.setAttribute('aria-hidden', 'true');
+        }
         const w = element.offsetWidth, h = element.offsetHeight;
         const left = clamp(x0 - w / 2, 4, W - w - 4), top = y - h / 2;
         // keep names off the title, the buttons, the person and each other

@@ -277,6 +277,19 @@ export const VERSES: Verse[] = [
     modernNote: '12° is a rule of thumb. The first sight of the Moon also depends on the season, the place and the air.',
   }),
   verse({
+    id: '10.09',
+    chapterFile: 'chapter-10.wiki',
+    topic: 'The Moon\'s bright part',
+    sanskrit: ['सूर्योनशीतगोर्लिप्ताः शुक्लं नवशतोद्धृताः ।', 'चन्द्रबिम्बाङ्गुलाभ्यस्तं हृतं द्वादशभिः स्फुटम् ।।'],
+    words: [
+      ['सूर्य-ऊन-शीतगोः लिप्ताः', 'the minutes of the Moon less the Sun'], ['शुक्लम्', 'the bright part'],
+      ['नव-शत-उद्धृताः', 'divided by 900'], ['चन्द्र-बिम्ब-अङ्गुल-अभ्यस्तम्', 'multiplied by the Moon\'s disc in digits'],
+      ['हृतम् द्वादशभिः', 'divided by twelve'], ['स्फुटम्', 'is exact'],
+    ],
+    meaning: 'Take the Sun\'s place away from the Moon\'s, in minutes, and divide by 900: that is the bright part. Multiply by the width of the Moon\'s disc in digits and divide by twelve to make it exact.',
+    computes: 'How much of the Moon\'s disc is bright.',
+  }),
+  verse({
     id: '10.15',
     chapterFile: 'chapter-10.wiki',
     topic: 'The Moon\'s dark part',
