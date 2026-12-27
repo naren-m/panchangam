@@ -355,6 +355,12 @@ func TestLunarFestivals2026(t *testing.T) {
 		{"no second Diwali 2024", "2024-11-01", "", "Diwali"},
 		{"Diwali on first Amavasya evening 2025", "2025-10-20", "Diwali", ""},
 		{"no second Diwali 2025", "2025-10-21", "", "Diwali"},
+		// 2025 dates at Hyderabad (issue #31), from Drik Panchang.
+		{"Hanuman Jayanti 2025", "2025-04-12", "Hanuman Jayanti", ""},
+		{"Durga Ashtami 2025", "2025-09-30", "Durga Ashtami", ""},
+		{"Dhanteras 2025", "2025-10-18", "Dhanteras", ""},
+		{"Govardhan Puja 2025", "2025-10-22", "Govardhan Puja", ""},
+		{"Bhai Dooj 2025", "2025-10-23", "Bhai Dooj", ""},
 		{"no Diwali on Oct 10", "2026-10-10", "", "Diwali"},
 		{"no Diwali on Nov 9", "2026-11-09", "", "Diwali"},
 		{"Ashwin Amavasya named for its month", "2026-11-09", "Ashwin Amavasya", "Diwali Amavasya"},

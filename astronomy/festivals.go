@@ -58,7 +58,10 @@ type festivalRule struct {
 //
 // Published calendars do not always agree. Holi 2026 is 3 March in some and
 // 4 March in others. Akshaya Tritiya 2026 is 19 April in most and 20 April in
-// some; the sunrise rule below gives 20 April at Hyderabad.
+// some; the sunrise rule below gives 20 April at Hyderabad. Hanuman Jayanti is
+// kept on other days in some regions; the row below is the Chaitra Purnima one.
+// Bhai Dooj 2026 is 11 November in Drik Panchang. Its tithi begins at about 14:00
+// on 10 November, so the deciding moment is the start of the afternoon.
 var festivalTable = []festivalRule{
 	{name: "Vasant Panchami", month: "Magha", tithi: 5, at: daylight(1.0 / 6),
 		description: "Spring festival of Saraswati: the day Magha Shukla 5 is in force in the middle of the first third of daylight.",
@@ -80,6 +83,10 @@ var festivalTable = []festivalRule{
 		description: "Birth of Rama: the day Chaitra Shukla 9 is in force in the middle of daylight.",
 		what:        "By custom, the day that celebrates the birth of Rama.",
 		how:         "It is the day when the 9th day of the waxing Moon of Chaitra is in force at midday."},
+	{name: "Hanuman Jayanti", month: "Chaitra", tithi: 15, at: atSunrise,
+		description: "Birth of Hanuman: the day Chaitra Purnima is in force at sunrise.",
+		what:        "By custom, the day that celebrates the birth of Hanuman.",
+		how:         "It is the day when the Moon of Chaitra is full at sunrise."},
 	{name: "Akshaya Tritiya", month: "Vaishakha", tithi: 3, at: atSunrise,
 		description: "A day of lasting good fortune: the day Vaishakha Shukla 3 is in force at sunrise.",
 		what:        "By custom, a day to start things and give gifts, in the hope that the good lasts.",
@@ -104,10 +111,26 @@ var festivalTable = []festivalRule{
 		description: "First of the nine nights of the Goddess: the day Ashwin Shukla 1 is in force at sunrise.",
 		what:        "By custom, the first of nine nights that honor the Goddess.",
 		how:         "It is the day when the 1st day of the waxing Moon of Ashwin is in force at sunrise."},
+	{name: "Durga Ashtami", month: "Ashwin", tithi: 8, at: atSunrise,
+		description: "Eighth day of Navaratri: the day Ashwin Shukla 8 is in force at sunrise.",
+		what:        "By custom, a main day of Durga worship in the nine nights.",
+		how:         "It is the day when the 8th day of the waxing Moon of Ashwin is in force at sunrise."},
 	{name: "Dussehra", month: "Ashwin", tithi: 10, at: daylight(0.7),
 		description: "Victory of Rama and of Durga: the day Ashwin Shukla 10 is in force in the middle of the fourth fifth of daylight.",
 		what:        "By custom, a day that celebrates the victory of Rama and of Durga.",
 		how:         "It is the day when the 10th day of the waxing Moon of Ashwin is in force in the afternoon."},
+	{name: "Dhanteras", month: "Ashwin", tithi: 28, at: night(0.1),
+		description: "Day of wealth before Diwali: the day Ashwin Krishna 13 is in force in the middle of the first fifth of the night.",
+		what:        "By custom, a day before Diwali to buy metal goods and honor Lakshmi.",
+		how:         "It is the day when the 13th day of the waning Moon of Ashwin is in force in the evening. Here a month runs from new Moon to new Moon."},
+	{name: "Govardhan Puja", month: "Kartik", tithi: 1, at: atSunrise,
+		description: "Worship of Govardhan hill: the day Kartik Shukla 1 is in force at sunrise.",
+		what:        "By custom, a day after Diwali that recalls Krishna lifting Govardhan hill.",
+		how:         "It is the day when the 1st day of the waxing Moon of Kartik is in force at sunrise."},
+	{name: "Bhai Dooj", month: "Kartik", tithi: 2, at: daylight(0.6),
+		description: "Festival of brothers and sisters after Diwali: the day Kartik Shukla 2 is in force at the start of the fourth fifth of daylight.",
+		what:        "By custom, sisters mark the foreheads of their brothers and pray for them.",
+		how:         "It is the day when the 2nd day of the waxing Moon of Kartik is in force in the afternoon."},
 }
 
 // FestivalInfo says what a main festival is and how its day is found.
