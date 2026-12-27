@@ -43,7 +43,10 @@ func TestNextEclipses(t *testing.T) {
 	}
 	elapsed := time.Since(started)
 	t.Logf("eight eclipses with best places took %s", elapsed)
-	assert.Less(t, elapsed, 500*time.Millisecond)
+	// Race and coverage runs, as in CI's test job, are too slow to time.
+	if !raceEnabled && testing.CoverMode() == "" {
+		assert.Less(t, elapsed, 500*time.Millisecond)
+	}
 
 	require.Len(t, eclipses, len(tests))
 	for i, tt := range tests {
