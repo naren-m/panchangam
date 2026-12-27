@@ -17,6 +17,7 @@
 .sky-window #tags span{position:absolute;left:0;top:0;white-space:pre;text-align:center;font-weight:500;font-size:14px;line-height:1.1;text-shadow:0 0 6px #000b,0 0 2px #000a;will-change:transform}
 .sky-window #tags span[hidden]{display:none}
 .sky-window #tags .big{font:400 24px/1.1 Spectral,Georgia,serif}
+.sky-window #tags .node{font:500 19px/1.1 Spectral,Georgia,serif}
 .sky-window #tags .dim{opacity:.75;font-weight:500;font-size:13px}
 .sky-window .head{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));pointer-events:none;text-shadow:0 1px 6px #0008}
 .sky-window h1{font-size:clamp(27px,3.6vw,42px);line-height:1.08}
@@ -25,6 +26,11 @@
 .sky-window .acts button{pointer-events:auto;background:#0b0f16b8;border-color:#ffffff40;color:#fff}
 .sky-window .acts #zoom{background:#fff;border-color:#fff;color:#0b0f16;padding-inline:18px}
 .sky-window .acts [aria-pressed=true]{background:#ffffffd9;color:#0b0f16}
+.sky-window #done{position:absolute;z-index:2;top:calc(env(safe-area-inset-top,0px) + 12px);right:max(16px,env(safe-area-inset-right,0px));background:#0b0f16b8;border-color:#ffffff40;color:#fff}
+.sky-window #hint{position:absolute;top:calc(env(safe-area-inset-top,0px) + 98px);left:max(16px,env(safe-area-inset-left,0px));font-size:14px;color:#ffffffc4;pointer-events:none}
+.sky-window #zb{margin-left:auto;display:flex;gap:8px}
+.sky-window #zb button{width:44px;padding:0;font-size:22px;line-height:1}
+@media(max-width:560px){.sky-window .acts button{font-size:14px;padding-inline:11px}.sky-window .acts #zoom{padding-inline:14px}.sky-window.eclipsing h1{max-width:76%}}
 .sky-window .panel{padding:14px max(5vw,16px,env(safe-area-inset-right,0px)) calc(32px + env(safe-area-inset-bottom,0px)) max(5vw,16px,env(safe-area-inset-left,0px))}
 .sky-window .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .sky-window .row.place{margin-top:20px}

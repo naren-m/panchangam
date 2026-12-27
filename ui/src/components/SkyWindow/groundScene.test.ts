@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Mesh, MeshBasicMaterial, Scene, ShaderMaterial } from 'three';
-import { createGroundScene } from './groundScene';
+import type { SkySnapshot } from '../../services/skyViewApi';
+import { nodePlaces, toEclipseMoment } from './eclipseMath';
+import fixture from './eclipses.fixture.json';
+import { createGroundScene, type GroundView } from './groundScene';
 import { PLACES, dirE, type SkyMoment } from './skyMath';
 
 const drawn = vi.hoisted(() => ({ scene: null as unknown }));
@@ -73,6 +76,75 @@ describe('the picture from space', () => {
     picture.draw({ ...view, moment, zoom: 0, space: false });
     expect(tags.textContent).toContain('North');
     expect(shown().some(e => e.textContent!.includes('°'))).toBe(false);
+    picture.dispose();
+  });
+});
+
+describe('the eclipse view', () => {
+  const at = (day: keyof typeof fixture.skies) => toEclipseMoment(fixture.skies[day][1] as unknown as SkySnapshot, -121.9066);
+
+  it('names the things, keeps Rahu and Ketu apart, and lights the Moon and the globe by the shadows', () => {
+    const paint: object = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }), set: () => true });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(paint as never);
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(60);
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(20);
+    const tags = document.createElement('div');
+    const picture = createGroundScene(document.createElement('canvas'), tags);
+    picture.resize(1200, 760);
+    const lit = (soft: number) => {
+      let found: ShaderMaterial | undefined;
+      (drawn.scene as Scene).traverse(object => {
+        const material = (object as Mesh).material as ShaderMaterial | undefined;
+        if (material?.uniforms?.soft?.value === soft) found = material;
+      });
+      return found!.uniforms;
+    };
+    const moonKind = () => lit(.05).kind.value, earthKind = () => lit(.18).kind.value;
+    const shown = () => [...tags.querySelectorAll('span')].filter(e => !e.hidden);
+    const names = () => shown().map(e => e.textContent).filter(Boolean);
+    const show = (day: keyof typeof fixture.skies, body: 'sun' | 'moon', cT: number, orbit = { ua: 0, ue: 0, uz: 0 }) => {
+      const eclipse: GroundView['eclipse'] = { at: at(day), body, eT: 1, cT, orbit, turned: false, open: true };
+      picture.draw({
+        place: PLACES[0], moment: at(day), yaw: 0, pitch: 14, gfov: 76, see: false, look: 'obs', zoom: 1, space: false, eclipse,
+      });
+    };
+
+    show('2027-02-06', 'sun', 0);
+    expect(names()).toEqual(expect.arrayContaining(['Rahu', 'Ketu', 'Earth', 'Sun', 'Moon', "Earth's shadow", "Moon's path", "Sun's path", "Moon's shadow"]));
+    // the tithi's rings and their names have given way
+    expect(tags.textContent).not.toContain('Paksha');
+    expect(picture.hits().map(h => h.word)).toEqual(['Rahu', 'Ketu']);
+    expect(picture.hits().every(h => !h.verse)).toBe(true);
+    expect([...tags.querySelectorAll('[tabindex]')].map(e => e.getAttribute('data-w'))).toEqual(['Rahu', 'Ketu']);
+    expect([moonKind(), earthKind()]).toEqual([0, 2]);
+
+    // from a point on the line of the nodes, Rahu is straight behind the Earth and Ketu: both keep their names
+    const [rahu] = nodePlaces(at('2027-02-06').rahu);
+    const sun = dirE(at('2027-02-06').sun), aside = dirE(at('2027-02-06').sun + 90);
+    const angle = (x: number, z: number) => Math.atan2(z, x) * 180 / Math.PI;
+    const camera = sun.clone().multiplyScalar(Math.cos(58 * Math.PI / 180)).addScaledVector(aside, Math.sin(58 * Math.PI / 180));
+    show('2027-02-06', 'sun', 0, { ua: angle(rahu.x, rahu.z) - angle(camera.x, camera.z), ue: -90, uz: 0 });
+    const node = (name: string) => shown().find(e => e.textContent === name)!;
+    const place = (e: HTMLElement) => e.style.transform.match(/-?[\d.]+/g)!.map(Number);
+    const [ax, ay] = place(node('Rahu')), [bx, by] = place(node('Ketu'));
+    expect(Math.abs(ax - bx) >= 60 || Math.abs(ay - by) >= 20).toBe(true);
+
+    // close up on a ring of Sun: the shadow on the globe, and no name over the Moon
+    show('2027-02-06', 'sun', 1);
+    expect(names()).toContain("Moon's shadow");
+    expect(names()).not.toContain('Moon');
+    expect(names()).not.toContain('Rahu');
+
+    show('2028-12-31', 'moon', 1);
+    expect(names()).toEqual(expect.arrayContaining(["Earth's shadow", 'Edge of the shadow', 'Moon']));
+    expect([moonKind(), earthKind()]).toEqual([1, 0]);
+    // wholly inside the shadow, so copper
+    expect(lit(.05).cop.value).toBe(1);
+
+    // the person cannot zoom out of sight
+    const far = { ua: 0, ue: 0, uz: -50 };
+    show('2028-12-31', 'moon', 0, far);
+    expect(far.uz).toBeCloseTo(Math.log(1 / 1.6), 6);
     picture.dispose();
   });
 });

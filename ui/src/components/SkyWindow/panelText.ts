@@ -27,6 +27,8 @@ export const tithiWhy = (i: number) =>
 export function wordMeaning(word: string): string {
   const paksha = PAKSHA_EXPLANATIONS.find(entry => entry.name === word);
   if (paksha) return `${paksha.meaning} ${paksha.sky}`;
+  if (word === 'Rahu') return 'The point where the Moon crosses the Sun\'s path going north. In the old story, Rahu is the head that swallows the Sun and the Moon.';
+  if (word === 'Ketu') return 'The point where the Moon crosses the Sun\'s path going south, always opposite Rahu. In the old story, Ketu is the tail.';
   if (word === 'Purnima') return 'Full. The Moon is opposite the Sun, so we see all of its lit side.';
   if (word === 'Amavasya') return 'Dwelling together. The Sun and Moon are in the same direction, so the lit side faces away from us.';
   const i = TITHI.indexOf(word);

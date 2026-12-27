@@ -1,12 +1,18 @@
 // The things seen from space, ported from docs/prototypes/204-sky-window/index.html:
 // the tithi slices, the lines to the Sun and Moon, the Moon's orbit, the
-// nakshatra and rashi rings, and the air around the Earth.
+// nakshatra and rashi rings, and the air around the Earth. The eclipse things
+// are ported from docs/prototypes/eclipse/index.html: the two paths, Rahu and
+// Ketu, and the shadows of the Earth and the Moon.
 import {
-  AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh,
-  MeshBasicMaterial, ShaderMaterial, SphereGeometry, Vector3,
+  AdditiveBlending, BackSide, BoxGeometry, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DoubleSide,
+  Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, ShaderMaterial, SphereGeometry,
+  Sprite, SpriteMaterial, Vector3,
 } from 'three';
 import {
-  NAKSHATRAS, RASHIS, dirE, mix, moonFromSun, nakshatraIndex, rashiIndex, smooth, tithiSlice, type SkyMoment,
+  MOON_RADIUS, RING, TILT_DRAWN, nearNode, nodePlaces, offsetVector, pathPlace, type EclipseMoment, type Shadow,
+} from './eclipseMath';
+import {
+  NAKSHATRAS, R, RASHIS, dirE, mix, moonFromSun, nakshatraIndex, rashiIndex, smooth, tithiSlice, type SkyMoment,
 } from './skyMath';
 
 /** The prototype's two looks: "Observatory" (dark) and "Atlas" (light). */
@@ -36,7 +42,7 @@ function sector(r0: number, r1: number, a0: number, a1: number) {
 export interface SpaceName {
   at: Vector3;
   text: string;
-  className: '' | 'dim' | 'big';
+  className: '' | 'dim' | 'big' | 'node';
   /** The word whose meaning this name shows. */
   word?: string;
   /** The verse a tap on this name opens. */
@@ -78,14 +84,14 @@ export function createSpaceObjects() {
     air,
     flat,
 
-    /** `t` is how far the camera has pulled back, 0 to 1; `centre` is where the sky's group sits. */
-    update(moment: SkyMoment, sunDir: Vector3, moonDir: Vector3, centre: Vector3, t: number, look: Look) {
+    /** `t` is how far the camera has pulled back, 0 to 1; `centre` is where the sky's group sits; `eclipse`, how far the tithi's rings have given way to the eclipse things. */
+    update(moment: SkyMoment, sunDir: Vector3, moonDir: Vector3, centre: Vector3, t: number, look: Look, eclipse = 0) {
       const { gold, nakshatra: nakshatraNow } = LOOKS[look];
       air.material.uniforms.s.value.copy(sunDir);
       air.material.uniforms.o.value = smooth(.12, .4, t);
       air.visible = t > .12;
 
-      const f = smooth(.45, .95, t);
+      const f = smooth(.45, .95, t) * (1 - eclipse);
       flat.visible = f > 0;
       if (!flat.visible) return;
       const tithi = tithiSlice(moment.sun, moment.moon);
@@ -135,4 +141,150 @@ export function spaceNames(moment: SkyMoment, width: number): SpaceName[] {
     });
   }
   return names;
+}
+
+const Y = new Vector3(0, 1, 0);
+
+/** A soft cone of shadow, from radius r0 to r1. */
+function cone(r0: number, r1: number, length: number, colour: number) {
+  const mesh = new Mesh(new CylinderGeometry(r1, r0, length, 64, 1, true).translate(0, length / 2, 0), new ShaderMaterial({
+    transparent: true, depthWrite: false, side: DoubleSide,
+    uniforms: { c: { value: new Color(colour) }, o: { value: 1 }, len: { value: length } },
+    vertexShader: 'varying float h;varying vec3 n,w;void main(){h=position.y;n=normalize(mat3(modelMatrix)*normal);w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: 'varying float h;varying vec3 n,w;uniform vec3 c;uniform float o,len;void main(){float e=1.-abs(dot(normalize(n),normalize(cameraPosition-w)));gl_FragColor=vec4(c,o*(.10+.5*e*e)*(1.-smoothstep(.72,1.,h/len)));}',
+  }));
+  mesh.renderOrder = 3;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+export function createEclipseObjects() {
+  const group = new Group(), tilt = new Group();
+  const ringAt = (into: Group, r0: number, r1: number, colour: number) => {
+    const mesh = new Mesh(sector(r0, r1, 0, 360), basic(colour));
+    into.add(mesh);
+    return mesh;
+  };
+  const tiltRing = ringAt(tilt, RING - .035, RING + .035, 0xe2e4e8), tiltDisc = ringAt(tilt, 1.2, RING, 0xb9c6d6);
+  const sunRing = ringAt(group, RING - .03, RING + .03, 0xe0b978), sunDisc = ringAt(group, 1.2, RING, 0xffe9c4);
+  const nodeLine = new Mesh(new BoxGeometry(2 * RING, .025, .025), basic(0xffffff, .7));
+  group.add(tilt, nodeLine);
+
+  const glow = document.createElement('canvas');
+  glow.width = glow.height = 128;
+  const c = glow.getContext('2d')!;
+  const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
+  g.addColorStop(0, '#fff'); g.addColorStop(.16, '#ffffffdd'); g.addColorStop(.3, '#ffffff44'); g.addColorStop(1, '#ffffff00');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 128, 128);
+  const glowMap = new CanvasTexture(glow);
+  const nodes = [0xd08a55, 0x86b3e0].map(colour => {
+    const sprite = new Sprite(new SpriteMaterial({ map: glowMap, transparent: true, depthWrite: false, color: colour }));
+    sprite.renderOrder = 7;
+    group.add(sprite);
+    return sprite;
+  });
+
+  const earthUmbra = cone(1, .6, 10.5, 0x7c8fb0), earthPenumbra = cone(1, 1.4, 10.5, 0x46526a);
+  const moonUmbra = cone(MOON_RADIUS, .02, RING, 0x9fb0cc), moonPenumbra = cone(MOON_RADIUS, .55, RING, 0x46526a);
+  group.add(earthUmbra, earthPenumbra, moonUmbra, moonPenumbra);
+  // the Earth's shadow where the Moon crosses it
+  const circle = (colour: number) => {
+    const mesh = new Mesh(new RingGeometry(1 - .012, 1 + .012, 96), basic(colour, .8));
+    mesh.renderOrder = 8;
+    group.add(mesh);
+    return mesh;
+  };
+  const umbraEdge = circle(0xe0a27c), penumbraEdge = circle(0x8794aa);
+
+  return {
+    group,
+
+    /**
+     * `eT` is how far the eclipse things have come in, `cT` how far the camera has
+     * moved in close, and `near` the camera's distance, 1 for the whole picture.
+     */
+    update(moment: EclipseMoment, shadow: Shadow, moonPlace: Vector3, { eT, cT, near }: { eT: number; cT: number; near: number }, look: Look) {
+      group.visible = eT > 0;
+      if (!group.visible) return;
+      const sunDir = dirE(moment.sun), nodeDir = dirE(moment.rahu), q = smooth(.22, .5, near);
+      tilt.quaternion.setFromAxisAngle(nodeDir, TILT_DRAWN * R);
+      nodeLine.quaternion.setFromUnitVectors(new Vector3(1, 0, 0), nodeDir);
+      const hot = 1 - smooth(6, 20, nearNode(moment).degrees);
+      nodePlaces(moment.rahu).forEach((at, i) => {
+        nodes[i].position.copy(at);
+        nodes[i].material.opacity = eT * q;
+        nodes[i].scale.setScalar(mix(1.1, 2.1, hot));
+      });
+      nodeLine.material.color.set(LOOKS[look].nakshatra);
+      nodeLine.material.opacity = eT * mix(.35, .8, hot) * q;
+      tiltRing.material.opacity = .7 * eT * mix(.4, 1, q);
+      tiltDisc.material.opacity = .05 * eT * q;
+      sunRing.material.opacity = .6 * eT * mix(.4, 1, q);
+      sunDisc.material.opacity = .05 * eT * q;
+      const back = new Quaternion().setFromUnitVectors(Y, sunDir.clone().negate());
+      for (const mesh of [earthUmbra, earthPenumbra, moonUmbra, moonPenumbra]) mesh.quaternion.copy(back);
+      moonUmbra.position.copy(moonPlace);
+      moonPenumbra.position.copy(moonPlace);
+      earthUmbra.material.uniforms.o.value = eT * 1.1;
+      earthPenumbra.material.uniforms.o.value = eT * .6;
+      // the Moon's own shadow only reaches the Earth near new Moon
+      const newMoon = eT * (shadow.syz === 0 ? 1 - smooth(12, 40, Math.abs(shadow.x)) : 0);
+      moonUmbra.material.uniforms.o.value = newMoon * .85;
+      moonPenumbra.material.uniforms.o.value = newMoon * .32;
+      for (const [mesh, radius, opacity] of [[umbraEdge, shadow.ru, .85], [penumbraEdge, shadow.rp, .5]] as const) {
+        mesh.position.copy(sunDir).multiplyScalar(-RING);
+        mesh.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), sunDir);
+        mesh.scale.setScalar(radius);
+        mesh.material.opacity = opacity * eT * (shadow.syz ? cT : 0);
+      }
+    },
+  };
+}
+
+export interface EclipseName extends SpaceName {
+  /** Pixels below the place; the Earth's name is placed by the camera. */
+  dy: number;
+}
+
+/**
+ * The names of the eclipse things. Rahu and Ketu come first, so that the others
+ * give way to them. `near` is the camera's distance, 1 for the whole picture.
+ */
+export function eclipseNames(
+  moment: EclipseMoment, shadow: Shadow, body: 'sun' | 'moon' | null, near: number, moonPlace: Vector3, earthRadius: number,
+): EclipseName[] {
+  const sunDir = dirE(moment.sun);
+  const behind = sunDir.clone().multiplyScalar(-RING);
+  const name = (at: Vector3, text: string, dy: number, className: SpaceName['className'] = 'dim'): EclipseName =>
+    ({ at, text, className, dy });
+  if (near > .4) {
+    const [rahu, ketu] = nodePlaces(moment.rahu);
+    const across = moment.rahu + 90;
+    const names = [
+      { ...name(rahu, 'Rahu', -24, 'node'), word: 'Rahu' },
+      { ...name(ketu, 'Ketu', -24, 'node'), word: 'Ketu' },
+      name(new Vector3(), 'Earth', earthRadius + 12, ''),
+      name(sunDir.clone().multiplyScalar(-4), 'Earth\'s shadow', 0),
+      name(pathPlace(across, moment.rahu), 'Moon\'s path', -12),
+      name(dirE(across).multiplyScalar(RING), 'Sun\'s path', 12),
+    ];
+    if (shadow.syz === 0 && Math.abs(shadow.x) < 30) {
+      names.push(name(moonPlace.clone().addScaledVector(sunDir, -RING * .45), 'Moon\'s shadow', 14));
+    }
+    return names;
+  }
+  if (body === 'moon') {
+    return [
+      name(behind.clone().addScaledVector(Y, shadow.ru), 'Earth\'s shadow', -12, ''),
+      name(behind.clone().addScaledVector(Y, -shadow.rp), 'Edge of the shadow', 13),
+    ];
+  }
+  const off = Math.hypot(shadow.ox, shadow.oy);
+  if (body !== 'sun' || shadow.syz !== 0 || off >= 1.4) return [];
+  // where the shadow is on the globe, or its edge when the middle misses
+  const at = offsetVector(moment.sun, shadow.ox, shadow.oy);
+  if (off > 1) at.multiplyScalar(1 / off);
+  at.addScaledVector(sunDir, Math.sqrt(Math.max(0, 1 - at.lengthSq())));
+  return [name(at, 'Moon\'s shadow', 26, '')];
 }

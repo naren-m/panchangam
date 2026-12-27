@@ -11,6 +11,12 @@ It is the sky window prototype (`../204-sky-window/`) with eclipses added. It is
 - `panel-*`: the full page for the eclipse of 2027-08-02.
 - Taken without Google Fonts, so the letters are fallbacks. Compare layout, picture and wording, not letter shapes.
 
+## The app's set
+
+`app/` holds the app's own screenshots (#237), with the same clock, place, mode and motion, to compare with `*-whole`
+and `*-close` here. The API's answers came from the gateway. Taken on macOS without Google Fonts, so the fallback
+letters differ. Still to come from other issues under #235: the "Stand in" button and the panel's eclipse text.
+
 ## Credits
 
 Same as `../204-sky-window/README.md`. No Sanskrit meaning here is checked by a Sanskrit reader yet.
