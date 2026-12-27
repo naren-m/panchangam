@@ -2,7 +2,8 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mesh, MeshBasicMaterial } from 'three';
 import App from '../../App';
-import { DIM_OPACITY, SIZE, place } from '../SkyVisualization/drawSky';
+import { DIM_OPACITY } from '../SkyVisualization/drawSky';
+import { SIZE, place } from '../SkyVisualization/skyLayout';
 import { skyObjects } from '../SkyVisualization/skyScene';
 import { HYDERABAD_DAY } from '../SkyVisualization/skyViewHyderabad.fixture';
 import { GRAHAS, SIGNS, nakshatraName } from '../../utils/jyotishaChart';
@@ -55,6 +56,7 @@ function seriesFor(url: string, lagna: boolean) {
   const start = Date.parse(`${query.get('date')}T${query.get('time')}Z`);
   return Array.from({ length: Number(query.get('count')) }, (_, i) => ({
     timestamp: new Date(start + i * Number(query.get('step_minutes')) * 60_000).toISOString(),
+    local_sidereal_time: 0,
     bodies: [
       ...['sun', 'mercury', 'venus', 'mars', 'jupiter'].map(id => ({ id, ...position(5) })),
       { id: 'saturn', ...position(12), retrograde: true },
@@ -313,6 +315,14 @@ describe('PlanetsPage', () => {
     fireEvent.change(slider, { target: { value: '3' } });
     expect(lastScene().getObjectByName('sun')!.position.y).toBeLessThan(SIZE / 4);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Before dawn the stars are out, and the Moon's nakshatra star opens its explanation.
+    fireEvent.change(slider, { target: { value: String(Number(slider.getAttribute('max')) - 20) } });
+    fireEvent.click(sky.getByRole('button', { name: 'Hydor (Lambda Aquarii)' }));
+    expect(screen.getByRole('dialog', { name: 'Why is it called Shatabhisha?' })).toBeInTheDocument();
+    // jsdom has no layout. Of two tap boxes that overlap, the later one is on top: that must be the Moon's.
+    const [starTarget, moonTarget] = ['[data-star="moon"]', '[data-body="moon"]'].map(q => document.querySelector(q)!);
+    expect(starTarget.compareDocumentPosition(moonTarget)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it('opens from the app view switcher and from the header Sky View button', async () => {

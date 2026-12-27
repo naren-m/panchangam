@@ -6,19 +6,16 @@ import {
 import type { SkySnapshot } from '../../services/skyViewApi';
 import type { Observer } from '../../types/skyVisualization';
 import type { GrahaId } from '../../utils/jyotishaChart';
-import { altAzToScene, elongationOf, litOutline, nakshatraPoints, skyObjects } from './skyScene';
+import { GROUND_COLOR, skyColor } from './skyColor';
+import { SIZE, place, skyLayout } from './skyLayout';
+import { elongationOf, litOutline, nakshatraPoints } from './skyScene';
 
-export const SIZE = 360;
 export const DIM_OPACITY = 0.35;
 
 const COLORS: Partial<Record<GrahaId, number>> = {
   sun: 0xffdd00, moon: 0xffffff, mercury: 0xb8b8b8, venus: 0xffc649,
   mars: 0xff6347, jupiter: 0xdaa520, saturn: 0xf4e0b8,
 };
-
-export const radiusOf = (id: GrahaId) => (id === 'sun' || id === 'moon' ? 9 : 5);
-
-export const place = (p: { azimuth: number; altitude: number }) => altAzToScene(p.azimuth, p.altitude, SIZE, SIZE);
 
 type Point = { x: number; y: number };
 
@@ -67,42 +64,60 @@ export interface SkyPicture {
   grid: boolean;
 }
 
+/** A filled circle, centred on x,y. */
+function dot(x: number, y: number, radius: number, color: number, opacity = 1, segments = 32): Mesh {
+  const mesh = new Mesh(new CircleGeometry(radius, segments), paint(color, opacity));
+  mesh.position.set(x, y, 0);
+  return mesh;
+}
+
 export function drawSky({ snapshot, observer, selected, grid }: SkyPicture): Scene {
+  const { bodies, stars, sunAltitude, starOpacity } = skyLayout(snapshot, observer);
+  const southern = observer.latitude < 0;
   const scene = new Scene();
-  scene.background = new Color(0x0b1026);
+  scene.background = new Color(skyColor(sunAltitude));
   const add = (mesh: Mesh, name = '') => {
     mesh.name = name;
     mesh.renderOrder = scene.children.length;
     scene.add(mesh);
   };
 
+  add(bar(SIZE / 2, SIZE * 3 / 4, SIZE, SIZE / 2, GROUND_COLOR), 'ground');
   if (grid) {
-    [1, 2, 4, 5].forEach(i => add(bar(SIZE / 2, i * SIZE / 6, SIZE, 1, 0x64748b, 0.4), 'grid'));
-    [1, 2, 3, 4, 5, 6, 7].forEach(i => add(bar(i * SIZE / 8, SIZE / 2, 1, SIZE, 0x64748b, 0.4), 'grid'));
+    [1, 2, 4, 5].forEach(i => add(bar(SIZE / 2, i * SIZE / 6, SIZE, 1, 0x94a3b8, 0.4), 'grid'));
+    [1, 2, 3, 4, 5, 6, 7].forEach(i => add(bar(i * SIZE / 8, SIZE / 2, 1, SIZE, 0x94a3b8, 0.4), 'grid'));
   }
   add(bar(SIZE / 2, SIZE / 2, SIZE, 2, 0x22c55e), 'horizon');
 
-  const moonNakshatra = snapshot.bodies.find(b => b.id === 'moon')?.nakshatra;
+  const moonNakshatra = bodies.find(b => b.id === 'moon')?.nakshatra;
   for (let n = 1; n <= 27; n++) {
-    const points = nakshatraPoints(n, snapshot, observer).map(place);
+    const points = nakshatraPoints(n, snapshot, observer).map(p => place(p, southern));
     const current = n === moonNakshatra;
     add(stroke(points, current ? 7 : 2, current ? 0xf97316 : n % 2 ? 0xfacc15 : 0x60a5fa), `nakshatra-${n}`);
-    const start = new Mesh(new CircleGeometry(2, 8), paint(0xffffff));
-    start.position.set(points[0].x, points[0].y, 0);
-    add(start);
+    add(dot(points[0].x, points[0].y, 1.5, 0xfacc15, 1, 8));
+  }
+
+  for (const star of stars) {
+    const opacity = star.above ? starOpacity : starOpacity * DIM_OPACITY;
+    add(dot(star.x, star.y, star.radius, star.current ? 0xfb923c : 0xffffff, opacity, 12), star.current ? 'moon-star' : 'star');
+    if (star.current) {
+      const halo = new Mesh(new RingGeometry(star.radius + 2, star.radius + 3, 24), paint(0xfb923c, opacity));
+      halo.position.set(star.x, star.y, 0);
+      add(halo, 'moon-star-halo');
+    }
   }
 
   const elongation = elongationOf(snapshot);
-  for (const body of skyObjects(snapshot)) {
-    const { x, y } = place(body.horizontal_coords);
+  // The Moon comes last, so that no other mark covers it.
+  for (const body of [...bodies].sort((a, b) => Number(a.id === 'moon') - Number(b.id === 'moon'))) {
+    const { x, y, radius } = body;
     const opacity = body.is_visible ? 1 : DIM_OPACITY;
-    const radius = radiusOf(body.id);
     const phased = body.id === 'moon' && elongation !== undefined;
-    const disc = new Mesh(new CircleGeometry(radius, 32), paint(phased ? 0x3f4660 : COLORS[body.id]!, opacity));
-    disc.position.set(x, y, 0);
-    add(disc, body.id);
+    // A dim Moon gets a solid back, so that marks behind it do not show through.
+    if (phased && !body.is_visible) add(dot(x, y, radius, GROUND_COLOR), 'moon-back');
+    add(dot(x, y, radius, phased ? 0x3f4660 : COLORS[body.id]!, opacity), body.id);
     if (phased) {
-      const outline = litOutline(elongation, radius, observer.latitude < 0).map(([px, py]) => new Vector2(px, py));
+      const outline = litOutline(elongation, radius, southern).map(([px, py]) => new Vector2(px, py));
       const lit = new Mesh(new ShapeGeometry(new Shape(outline)), paint(COLORS.moon!, opacity));
       lit.position.set(x, y, 0);
       add(lit, 'moon-lit');

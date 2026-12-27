@@ -151,6 +151,8 @@ export interface SkyBody extends SiderealPosition {
 /** One moment of a sky view series: the parts of the response the Planets page reads. */
 export interface SkySnapshot {
   timestamp: string;
+  /** Degrees, for the observer's longitude. */
+  local_sidereal_time: number;
   ayanamsa: { name: string; degrees: number };
   bodies: SkyBody[];
   nodes: { rahu: SiderealPosition; ketu: SiderealPosition };
