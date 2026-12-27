@@ -132,6 +132,13 @@ func TestSkyViewService_GetSkyView_AltAz(t *testing.T) {
 				if body.ID == "moon" {
 					tol = 1.2 // table is for the Earth's surface; ours is geocentric
 				}
+				// The table is for the Earth's surface, as the topocentric direction is.
+				if top := body.Topocentric; top != nil {
+					if sep := angularSeparation(top.Altitude, top.Azimuth, want.alt, want.az); sep > 0.5 {
+						t.Errorf("%s topocentric alt/az = %.1f/%.1f, want %.1f/%.1f (%.2f° apart)",
+							body.ID, top.Altitude, top.Azimuth, want.alt, want.az, sep)
+					}
+				}
 				h := body.HorizontalCoords
 				if sep := angularSeparation(h.Altitude, h.Azimuth, want.alt, want.az); sep > tol {
 					t.Errorf("%s alt/az = %.1f/%.1f, want %.1f/%.1f (%.2f° apart, tolerance %.1f°)",

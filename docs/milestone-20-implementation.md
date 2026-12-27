@@ -34,6 +34,9 @@ This milestone implements an interactive 3D sky visualization system that accura
     - Visibility status for each body
     - Julian Day and Local Sidereal Time
     - Cultural metadata (Sanskrit/Hindi names)
+    - `topocentric` on the Sun and Moon only: `azimuth` and `altitude` in degrees and `distance` in AU, as seen
+      from the observer's place (`lat`, `lng`, `alt`) rather than the Earth's centre, without refraction.
+      `horizontal_coords` stays geocentric. Single and series responses both carry it.
 
 **Frontend Integration:**
 - New API service: `skyViewApi.ts`
