@@ -13,6 +13,9 @@ import (
 	"github.com/naren-m/panchangam/observability"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 type wrappingHandler struct {
@@ -206,5 +209,39 @@ func TestLoggerLeavesOutWhatWasAskedFor(t *testing.T) {
 		if !strings.Contains(out.String(), kept) {
 			t.Errorf("the log has no %q: %s", kept, out.String())
 		}
+	}
+}
+
+// An InvalidArgument error often repeats the request. Each of these writes one to a log.
+func TestAnErrorThatRepeatsTheRequestIsLoggedAsItsCode(t *testing.T) {
+	err := status.Error(codes.InvalidArgument, "no such day: 2014-13-45")
+	tests := []struct {
+		name string
+		log  func(out *bytes.Buffer)
+	}{
+		{"the shared logger", func(out *bytes.Buffer) {
+			newLogger(out).Error("failed", "error", err)
+		}},
+		{"the gRPC interceptor", func(*bytes.Buffer) {
+			_, _ = observability.UnaryServerInterceptor()(context.Background(), nil, &grpc.UnaryServerInfo{FullMethod: "/Get"},
+				func(context.Context, interface{}) (interface{}, error) { return nil, err })
+		}},
+		{"a recorded error", func(*bytes.Buffer) {
+			observability.RecordError(context.Background(), err, observability.ErrorContext{Severity: observability.SeverityHigh})
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			old := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&out, nil)))
+			t.Cleanup(func() { slog.SetDefault(old) })
+
+			tt.log(&out)
+
+			if strings.Contains(out.String(), "2014") || !strings.Contains(out.String(), "error=InvalidArgument") {
+				t.Errorf("want the code only: %s", out.String())
+			}
+		})
 	}
 }
