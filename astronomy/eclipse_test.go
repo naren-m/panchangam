@@ -88,8 +88,8 @@ func TestEclipseLocal(t *testing.T) {
 		// The times that must be the place's sunrise, when the Sun comes up or
 		// the full Moon goes down part way through.
 		startsAtSunrise, endsAtSunrise bool
-		// The Sun or Moon sets before the closest approach.
-		setsBeforeClosest bool
+		// The horizon hides the closest approach.
+		setsBeforeClosest, risesAfterClosest bool
 	}{
 		{name: "Milpitas 2027-02-06", index: 0, place: milpitas},
 		{name: "Milpitas 2027-08-02", index: 1, place: milpitas},
@@ -109,6 +109,8 @@ func TestEclipseLocal(t *testing.T) {
 			fraction: 0.53, middle: "2028-01-26 16:38:21", setsBeforeClosest: true},
 		{name: "Moon sets during totality", index: 9, place: luxor,
 			fraction: 1, middle: "2029-06-26 03:02:51", setsBeforeClosest: true},
+		{name: "Moon rises during totality", index: 9, place: milpitas,
+			fraction: 1, middle: "2029-06-26 03:28:38", risesAfterClosest: true},
 		{name: "north pole total Moon", index: 6, place: northPole, fraction: 1, middle: "2028-12-31 16:51:55"},
 		{name: "south pole total Moon", index: 6, place: southPole},
 		{name: "south pole partial Moon", index: 4, place: southPole, fraction: 0.327, middle: "2028-07-06 18:19:38"},
@@ -133,10 +135,14 @@ func TestEclipseLocal(t *testing.T) {
 			if eclipse.Body == EclipseMoon { // the two ephemerides differ by up to 45 s
 				tolerance = time.Minute
 			}
+			if tt.setsBeforeClosest || tt.risesAfterClosest {
+				tolerance = 5 * time.Second // a rise or set, and less than Local's one minute step
+			}
 			assert.WithinDuration(t, eclipseTime(t, tt.middle), *local.Middle, tolerance)
 			assert.False(t, local.Middle.Before(*local.Start))
 			assert.False(t, local.End.Before(*local.Middle))
 			assert.Equal(t, tt.setsBeforeClosest, local.Middle.Equal(*local.End))
+			assert.Equal(t, tt.risesAfterClosest, local.Middle.Equal(*local.Start))
 			for at := *local.Start; at.Before(*local.End); at = at.Add(time.Minute) {
 				assert.LessOrEqual(t, eclipse.viewFrom(tt.place, utcJulianDay(at)).fraction, local.Fraction+1e-4, "%s", at)
 			}
