@@ -7,9 +7,11 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
-// The values are from Espenak and Meeus, NASA eclipse web site: the observed and
-// predicted table on SEhelp/deltat2004.html, and for 1800, 1975, 2026 and 2200
-// the expressions on SEhelp/deltatpoly2004.html.
+// 2010 and 2025 are the IERS and US Naval Observatory measured values
+// (https://maia.usno.navy.mil/ser7/deltat.data), and 2035 is on the line from
+// 2025 to 2050. The rest are from Espenak and Meeus, NASA eclipse web site: the
+// table on SEhelp/deltat2004.html, and for 1800, 1975 and 2200 the expressions
+// on SEhelp/deltatpoly2004.html.
 func TestDeltaT(t *testing.T) {
 	for _, tt := range []struct {
 		year    int
@@ -22,7 +24,9 @@ func TestDeltaT(t *testing.T) {
 		{1950, 29},
 		{1975, 45.45},
 		{2000, 63.8},
-		{2026, 75.1}, // present; measured is about 69
+		{2010, 66.1},
+		{2025, 69.1}, // present, measured
+		{2035, 78.7}, // blended
 		{2050, 93},
 		{2100, 203},
 		{2200, 442},
