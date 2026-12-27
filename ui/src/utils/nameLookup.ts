@@ -5,7 +5,7 @@ import {
   type VaraKey,
 } from '../data/nameExplanations';
 
-const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+export const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]+/g) ?? [];
 
 // Spellings seen in astronomy/tithi.go (TithiNames, TraditionalTithiNames) plus common variants.
@@ -45,7 +45,7 @@ export interface TithiMatch {
 }
 
 /** Finds the tithi in an API name such as "Krishna Chaturthi", "Chathurthi - Krishna Paksha Day 4 (Purnimanta)" or "Purnima". */
-export function lookupTithi(text: string | undefined): TithiMatch | null {
+export function lookupTithi(text: string | undefined, tithiNumber?: number): TithiMatch | null {
   if (!text) return null;
   let key: TithiKey | undefined;
   let paksha: Paksha | undefined;
@@ -54,7 +54,14 @@ export function lookupTithi(text: string | undefined): TithiMatch | null {
     else if (!paksha && KRISHNA.has(w)) paksha = 'krishna';
     else if (!key && TITHI_ALIASES[w]) key = TITHI_ALIASES[w];
   }
-  if (!key) return null;
+  if (!key) {
+    // A localized name is not in the aliases; the number (1..30) or "Paksha Day N" says which tithi it is.
+    const day = Number(/Paksha Day (\d+)/.exec(text)?.[1]);
+    const inHalf = tithiNumber ? ((tithiNumber - 1) % 15) + 1 : day;
+    if (tithiNumber) paksha = tithiNumber > 15 ? 'krishna' : 'shukla';
+    if (!paksha || !(inHalf >= 1 && inHalf <= 15)) return null;
+    key = inHalf === 15 ? (paksha === 'krishna' ? 'amavasya' : 'purnima') : TITHI_KEYS[inHalf - 1];
+  }
   if (key === 'purnima') paksha = 'shukla';
   if (key === 'amavasya') paksha = 'krishna';
   const position = key === 'amavasya' ? 15 : TITHI_KEYS.indexOf(key) + 1;
@@ -73,12 +80,27 @@ const NAKSHATRA_ALIASES: Record<string, number> = {
 
 const NAKSHATRA_BY_NORM = new Map<string, NakshatraExplanation>(NAKSHATRA_EXPLANATIONS.map(n => [norm(n.name), n]));
 
+/** The number in "பரணி (2)", only for a name with no Latin letters: localized names are found by number. */
+const localizedNumber = (text: string) =>
+  norm(text.replace(/\(.*?\)/g, '')) ? 0 : Number(/\((\d+)\)\s*$/.exec(text)?.[1] ?? 0);
+
+/**
+ * "name (number)" for one limb interval, as the summary fields are written. A karana interval counts
+ * half-tithis (1-60); the summary counts karana names (1 Kintughna, 2-8 the repeating seven, 9-11).
+ */
+export function numberedName(kind: string, interval: { name: string; number?: number }): string {
+  const n = interval.number;
+  if (!n) return interval.name;
+  const code = kind !== 'karana' ? n : n === 1 ? 1 : n >= 58 ? n - 49 : ((n - 2) % 7) + 2;
+  return `${interval.name} (${code})`;
+}
+
 /** Finds the nakshatra in an API name such as "Uttara Bhadrapada (26)". */
 export function lookupNakshatra(text: string | undefined): NakshatraExplanation | null {
   if (!text) return null;
   const name = norm(text.replace(/\(.*?\)/g, ''));
   const alias = NAKSHATRA_ALIASES[name];
-  return NAKSHATRA_BY_NORM.get(name) ?? (alias ? NAKSHATRA_EXPLANATIONS[alias - 1] : null);
+  return NAKSHATRA_BY_NORM.get(name) ?? NAKSHATRA_EXPLANATIONS[(alias ?? localizedNumber(text)) - 1] ?? null;
 }
 
 const VARA_ALIASES: Record<string, VaraKey> = {
@@ -121,10 +143,14 @@ const byName = <T extends NameExplanation>(list: T[], aliases: Record<string, st
 
 /** Finds the yoga in an API name such as "Variyana (18)". */
 export function lookupYoga(text: string | undefined): NumberedExplanation | null {
-  return byName(YOGA_EXPLANATIONS, { variyan: 'variyana' }, text);
+  return byName(YOGA_EXPLANATIONS, { variyan: 'variyana' }, text)
+    ?? YOGA_EXPLANATIONS[localizedNumber(text ?? '') - 1] ?? null;
 }
 
 /** Finds the karana in an API name such as "Bava (2)". */
 export function lookupKarana(text: string | undefined): NameExplanation | null {
-  return byName(KARANA_EXPLANATIONS, { kimstughna: 'kintughna' }, text);
+  // KARANA_EXPLANATIONS holds numbers 2-11 first and 1 (Kintughna) last.
+  const code = localizedNumber(text ?? '');
+  return byName(KARANA_EXPLANATIONS, { kimstughna: 'kintughna' }, text)
+    ?? KARANA_EXPLANATIONS[code === 1 ? 10 : code - 2] ?? null;
 }

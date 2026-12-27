@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NorthIndianChart, SouthIndianChart } from './BoxCharts';
 import { SkyVisualizationContainer } from '../SkyVisualization/SkyVisualizationContainer';
 import { useDaySky, type DaySky } from '../../hooks/useDaySky';
+import { SavedNotice } from '../common/SavedNotice/SavedNotice';
 import { useSelectedTime } from '../../hooks/useSelectedTime';
 import { todayAt, useDayMoment } from '../../hooks/useDayMoment';
 import {
@@ -216,6 +217,7 @@ export const PlanetsPage: React.FC<{ settings: Settings }> = ({ settings }) => {
         </div>
       )}
       {!error && !data && <p className="text-center text-gray-600">Loading the planets…</p>}
+      <SavedNotice saved={data?.saved} place={settings.location} className="rounded-lg border border-amber-400 bg-amber-50 p-2 text-center text-sm text-amber-900" />
       {data && <DayChart key={data.sunrise} day={data} date={day} settings={settings} />}
     </section>
   );

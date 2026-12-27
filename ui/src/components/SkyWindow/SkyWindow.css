@@ -22,6 +22,7 @@
 .sky-window .head{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));pointer-events:none;text-shadow:0 1px 6px #0008}
 .sky-window h1{font-size:clamp(27px,3.6vw,42px);line-height:1.08}
 .sky-window #when{font-size:15px;opacity:.88}
+.sky-window .saved{margin-top:6px;width:fit-content;max-width:100%;background:#7a4b00e6;border-radius:8px;padding:6px 10px;font-size:14px;line-height:1.35}
 .sky-window .acts{position:absolute;bottom:12px;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
 .sky-window .acts button{pointer-events:auto;background:#0b0f16b8;border-color:#ffffff40;color:#fff}
 .sky-window .acts #zoom{background:#fff;border-color:#fff;color:#0b0f16;padding-inline:18px}

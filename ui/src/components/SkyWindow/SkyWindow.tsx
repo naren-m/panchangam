@@ -4,7 +4,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useDaySky } from '../../hooks/useDaySky';
 import type { ComingEclipse } from '../../services/eclipseApi';
+import { lastSavedAt, mergeSpans } from '../../services/savedSky';
 import type { Settings } from '../../types/panchangam';
+import { SavedNotice } from '../common/SavedNotice/SavedNotice';
 import { eclipseName } from './eclipseMath';
 import { EclipsePanel } from './EclipsePanel';
 import { eclipseClock } from './eclipseText';
@@ -59,7 +61,12 @@ function useSkyMoments(place: Place, base: number) {
       .sort((a, b) => a.ms - b.ms),
     [before.data, today.data, after.data, place.longitude],
   );
-  return { moments, failed: Boolean(before.error || today.error || after.error) };
+  return {
+    moments,
+    failed: Boolean(before.error || today.error || after.error),
+    settled: [before, today, after].every(({ data, error }) => data || error),
+    saved: mergeSpans([before.data?.saved, today.data?.saved, after.data?.saved]),
+  };
 }
 
 const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
@@ -100,6 +107,21 @@ export function SkyWindow() {
   }, [month, monthSky.moments, day.moments, now]);
   const panel = usePanelDay(place, now);
   const failed = (day.failed && !moment) || (month && monthSky.failed) || panel.failed;
+  const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
+
+  // With no network and nothing for this moment, go to the time of the last saved sky.
+  const stranded = live && !moment && day.failed && day.settled;
+  useEffect(() => {
+    if (!stranded) return;
+    let stale = false;
+    lastSavedAt(place).then(at => {
+      if (stale || at === null) return;
+      setLive(false);
+      setBase(at);
+      setOffset(0);
+    });
+    return () => { stale = true; };
+  }, [stranded, place]);
 
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -456,6 +478,7 @@ export function SkyWindow() {
         <div className="head">
           <h1>{title}</h1>
           <p id="when">{when}</p>
+          {!eclipsed && <SavedNotice saved={saved} place={place} className="saved" />}
           {failed && !eclipsed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
           {eclipse.failed && <p role="alert">Could not load the eclipse. Check your connection.</p>}
         </div>
