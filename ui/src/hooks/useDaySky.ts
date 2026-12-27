@@ -1,7 +1,9 @@
 // Everything the Planets view needs for one day, loaded once: the day runs from sunrise to the next sunrise.
 import { useCallback, useEffect, useState } from 'react';
-import { panchangamApiClient } from '../services/api/panchangamApiClient';
-import { fetchSkyViewSeries, type SkySnapshot } from '../services/skyViewApi';
+import { mergeSpans, type SavedSpan } from '../services/savedSky';
+import { panchangamDay, skySeries } from '../services/savedSkyRequests';
+import type { SkySnapshot } from '../services/skyViewApi';
+import { useOnReconnect } from './useOnReconnect';
 import { seriesSteps } from '../utils/jyotishaChart';
 import type { Settings } from '../types/panchangam';
 
@@ -9,11 +11,13 @@ export interface DaySky {
   sunrise: string;
   nextSunrise: string;
   snapshots: SkySnapshot[];
+  /** Set when any of this was saved earlier rather than fetched now. */
+  saved?: SavedSpan;
 }
 
 async function loadDaySky(date: string, settings: Settings): Promise<DaySky> {
   const { latitude, longitude, timezone } = settings.location;
-  const day = await panchangamApiClient.getPanchangam({
+  const { day, saved: savedDay } = await panchangamDay({
     date, latitude, longitude, timezone,
     region: settings.region,
     calculation_method: settings.calculation_method,
@@ -25,12 +29,12 @@ async function loadDaySky(date: string, settings: Settings): Promise<DaySky> {
   if (!sunrise || !nextSunrise) {
     throw new Error('Could not load sunrise for this day. Check your connection and try again.');
   }
-  const snapshots = await fetchSkyViewSeries({
+  const { snapshots, saved: savedSky } = await skySeries({
     latitude, longitude, timezone,
     start: new Date(sunrise),
     ...seriesSteps(Date.parse(sunrise), Date.parse(nextSunrise)),
   });
-  return { sunrise, nextSunrise, snapshots };
+  return { sunrise, nextSunrise, snapshots, saved: mergeSpans([savedDay, savedSky]) };
 }
 
 export function useDaySky(date: string, settings: Settings) {
@@ -52,5 +56,6 @@ export function useDaySky(date: string, settings: Settings) {
 
   const retry = useCallback(() => setAttempt(n => n + 1), []);
   const current = result.key === key ? result : undefined;
+  useOnReconnect(Boolean(current?.data?.saved || current?.error), retry);
   return { data: current?.data, error: current?.error, retry };
 }

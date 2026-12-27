@@ -123,8 +123,10 @@ async function getSkyView(url: string): Promise<unknown> {
 
   if (!response.ok) {
     const errorData = await response.json().catch(() => ({}));
-    throw new Error(
-      errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`
+    // the status tells the saved-data store a refused request from a lost network
+    throw Object.assign(
+      new Error(errorData.error?.message || `HTTP ${response.status}: ${response.statusText}`),
+      { status: response.status },
     );
   }
 

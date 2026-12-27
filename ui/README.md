@@ -226,3 +226,9 @@ In development mode, the app shows additional debugging information:
 ## License
 
 This project is part of the Panchangam system. See the main project LICENSE file.
+
+## Offline mode and installing
+
+Production builds register `public/sw.js`, which keeps the app's files on the device. The sky view also keeps its
+last API answers, and labels them as saved data when it shows them. Both need HTTPS (or `localhost`).
+To remove the worker from devices that have it, see the comment at the top of `public/sw.js`.

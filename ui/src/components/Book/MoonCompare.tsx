@@ -1,6 +1,7 @@
 // The book's Moon beside the real one, at the moment chosen on the time slider.
 import React from 'react';
 import { useDaySky, type DaySky } from '../../hooks/useDaySky';
+import { SavedNotice } from '../common/SavedNotice/SavedNotice';
 import { todayAt, useDayMoment } from '../../hooks/useDayMoment';
 import { useSelectedTime } from '../../hooks/useSelectedTime';
 import { describeTime, offsetMinutesOf, type PlaceClock } from '../../utils/placeTime';
@@ -173,6 +174,7 @@ export const MoonCompare: React.FC<{ settings: Settings }> = ({ settings }) => {
         </div>
       )}
       {!error && !data && <p className="text-center text-gray-600">Loading the two Moons…</p>}
+      <SavedNotice saved={data?.saved} place={settings.location} className="rounded-lg border border-amber-400 bg-amber-50 p-2 text-center text-sm text-amber-900" />
       {data && <DayTrack key={data.sunrise} day={data} date={day} settings={settings} />}
     </section>
   );
