@@ -5,7 +5,7 @@ import {
   type VaraKey,
 } from '../data/nameExplanations';
 
-const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+export const norm = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
 const words = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().match(/[a-z]+/g) ?? [];
 
 // Spellings seen in astronomy/tithi.go (TithiNames, TraditionalTithiNames) plus common variants.

@@ -80,7 +80,7 @@ export interface Location {
 export interface Settings {
   calculation_method: 'Drik';
   calendar_system?: 'purnimanta' | 'amanta' | 'lunar' | 'solar';
-  locale: 'en' | 'hi' | 'ta' | 'ml' | 'bn' | 'gu' | 'mr';
+  locale: 'en' | 'te' | 'hi' | 'ta' | 'ml' | 'bn' | 'gu' | 'mr';
   region: string;
   time_format: '12' | '24';
   /** Also show day-detail times as naazhikai from sunrise. Off when absent. */
