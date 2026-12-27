@@ -53,6 +53,7 @@ describe('whyTithiNow', () => {
   it.each([
     ['Shukla Chaturthi', 'Chaturthi', /At sunrise the Moon was about 38° ahead of the Sun, so it was the fourth tithi of the waxing half/, 38],
     ['Krishna Chaturthi', 'Chaturthi', /At sunrise the Moon was about 38° past the full moon, so it was the fourth tithi of the waning half/, 218],
+    ['பெயர் - Krishna Paksha Day 4 (Purnimanta)', 'பெயர்', /At sunrise the Moon was about 38° past the full moon, so it was the fourth tithi of the waning half/, 218],
   ])('%s: after the interval ended, uses sunrise and the past tense, not the top edge', (tithi, name, pattern, expected) => {
     // Chaturthi runs 06:00 to 10:00; sunrise 06:30 is 12.5% in, so 1.5° into the span. Now is 12:00.
     const data = { ...base, tithi, limb_intervals: [iv('tithi', 4, name, '2025-01-13T06:00:00', '2025-01-13T10:00:00')] };
@@ -137,7 +138,22 @@ describe('limbContent', () => {
     ['nakshatra', 'Ashlesha', 9, noon, moonIs('Ashlesha', '106°40′', sky)],
     ['nakshatra', 'Revati', 27, noon, moonIs('Revati', '346°40′', sky)],
     ['tithi', 'Panchami', 5, later, 'Panchami started at 3:44 AM tomorrow, when the Moon was 48° ahead of the Sun.'],
+    // A localized name (any text with no Latin letters) is found by its number.
+    ['tithi', 'பெயர்', 20, noon, moonIs('Panchami', '48°', past)],
+    ['nakshatra', 'பெயர்', 4, noon, moonIs('Rohini', '40°', sky)],
+    ['yoga', 'பெயர்', 2, noon, 'Priti starts at 3:44 AM tomorrow, when the longitudes of the Sun and Moon add to 13°20′.'],
+    ['karana', 'பெயர்', 9, noon, moonIs('Bava', '48°')], // half-tithi 9 is Bava
   ] as const)('%s %s (%i): says when it starts and the start angle', (kind, name, number, now, why) => {
     expect(limbContent(base, kind, { name, number, start }, false, now, '12')!.why).toBe(why);
+  });
+
+  it.each([
+    ['nakshatra', 4, /about 47° along the 360° circle of the sky, so it is in Rohini/],
+    ['yoga', 2, /add to about 20°, so it is Priti/],
+    ['karana', 9, /in half-tithi number 9 of 60, so it is Bava/],
+  ] as const)('current %s with a localized name (%i) is placed inside its interval', (kind, number, why) => {
+    const current = iv(kind, number, 'பெயர்', '2025-01-13T06:00:00', '2025-01-13T18:00:00');
+    const data = { ...base, limb_intervals: [current] };
+    expect(limbContent(data, kind, current, true, noon, '12')!.why).toMatch(why);
   });
 });

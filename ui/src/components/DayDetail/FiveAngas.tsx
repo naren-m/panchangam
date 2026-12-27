@@ -6,6 +6,7 @@ import { currentIndex, intervalsFor, LimbKind, type TimedInterval } from '../../
 import { lookupKarana, lookupNakshatra, lookupTithi, lookupVara, lookupYoga } from '../../utils/nameLookup';
 import { limbContent, whyKaranaNow, whyNakshatraNow, whyTithiNow, whyVaraNow, whyYogaNow } from '../../utils/whyThisOne';
 import { ExplainableName, type ExplanationContent } from './NameExplanationDialog';
+import { LocalizedName } from '../common/LocalizedName';
 import { clockOnly, type TimeLabel } from '../../utils/naazhikai';
 
 /** A change line; `named` is the interval whose name it shows, between `before` and `after`. */
@@ -57,9 +58,10 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now, label
 
   // Prefer direct API fields, then fall back to event data.
   const varaEvent = data.events?.find(event => event.event_type === 'VARA');
-  const varaName = data.vara && data.planetary_ruler
-    ? `${data.vara} (${data.planetary_ruler})`
-    : data.vara || varaEvent?.name?.replace('Vara: ', '') || 'Not available';
+  const weekday = data.vara || varaEvent?.name?.replace('Vara: ', '') || 'Not available';
+  const ruler = data.vara ? data.planetary_ruler : '';
+  const varaName = ruler ? `${weekday} (${ruler})` : weekday;
+  const locale = settings?.locale;
 
   const when = now ?? new Date();
   const explanationFor = (name: string): ExplanationContent | null => {
@@ -175,7 +177,16 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now, label
                 </div>
                 <div className="text-right min-w-0 break-words">
                   <div className="font-bold">
-                    <ExplainableName label={anga.value} content={explanationFor(anga.name)} />
+                    <ExplainableName label={anga.value} content={explanationFor(anga.name)}>
+                      {anga.kind ? (
+                        <LocalizedName kind={anga.kind} name={anga.value} locale={locale} />
+                      ) : (
+                        <>
+                          <LocalizedName kind="vara" name={weekday} locale={locale} />
+                          {ruler && <> (<LocalizedName kind="graha" name={ruler} locale={locale} />)</>}
+                        </>
+                      )}
+                    </ExplainableName>
                   </div>
                   {changes.now && anga.kind && (
                     <div className="text-xs font-semibold">
@@ -184,7 +195,9 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now, label
                         label={changes.now.name}
                         content={limbContent(data, anga.kind, changes.now, true, when, format, label)}
                         className="inline-block min-h-6 leading-6 font-bold text-right break-words"
-                      />
+                      >
+                        <LocalizedName kind={anga.kind} name={changes.now.name} number={changes.now.number} locale={locale} />
+                      </ExplainableName>
                     </div>
                   )}
                   {changes.lines.length > 0 && (
@@ -200,7 +213,9 @@ export const FiveAngas: React.FC<FiveAngasProps> = ({ data, settings, now, label
                             <ExplainableName
                               label={line.named.name}
                               content={limbContent(data, anga.kind, line.named, line.namedIsNow, when, format, label)}
-                            />
+                            >
+                              <LocalizedName kind={anga.kind} name={line.named.name} number={line.named.number} locale={locale} />
+                            </ExplainableName>
                           )}
                           {line.after}
                         </li>

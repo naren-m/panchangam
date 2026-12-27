@@ -21,6 +21,7 @@ type PanchangamServer struct {
 	yogaCalc         *astronomy.YogaCalculator
 	karanaCalc       *astronomy.KaranaCalculator
 	varaCalc         *astronomy.VaraCalculator
+	nameTables       map[string]languageNames
 	ppb.UnimplementedPanchangamServer
 }
 
@@ -50,6 +51,7 @@ func NewPanchangamServerWithDependencies(manager *ephemeris.Manager, config Conf
 		yogaCalc:         yogaCalc,
 		karanaCalc:       karanaCalc,
 		varaCalc:         varaCalc,
+		nameTables:       limbNameTables,
 	}
 }
 
