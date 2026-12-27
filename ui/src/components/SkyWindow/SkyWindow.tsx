@@ -8,6 +8,7 @@ import { PLACES, aimAt, altaz, clamp, dirE, frameAt, momentAt, toMoment, type Pl
 import './SkyWindow.css';
 
 const HALF_DAY_MINUTES = 720;
+const PAGE_BACKGROUND = '#101215';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Spectral:wght@400;500&display=swap';
 
 const format = (place: Place, ms: number, options: Intl.DateTimeFormatOptions) =>
@@ -63,6 +64,8 @@ export function SkyWindow() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const tags = useRef<HTMLDivElement>(null);
   const scene = useRef<GroundScene | null>(null);
+  // the scene that already has its one redraw for late fonts
+  const redrawnForFonts = useRef<GroundScene | null>(null);
   const camera = useRef({ yaw: 0, pitch: 14, gfov: 76 });
   // What to turn to when the sky arrives: on opening, whichever body is up; after a new place, the Moon.
   const pendingAim = useRef<'open' | 'moon' | null>('open');
@@ -77,6 +80,14 @@ export function SkyWindow() {
   const draw = useCallback(() => {
     const { place: at, moment: m, see: through } = latest.current;
     if (m) scene.current?.draw({ place: at, moment: m, see: through, ...camera.current });
+  }, []);
+
+  // The prototype's body is dark, so nothing white shows when a phone scrolls past the end.
+  useEffect(() => {
+    const page = [document.documentElement, document.body];
+    const before = page.map(element => element.style.background);
+    page.forEach(element => { element.style.background = PAGE_BACKGROUND; });
+    return () => page.forEach((element, i) => { element.style.background = before[i]; });
   }, []);
 
   useEffect(() => {
@@ -116,6 +127,12 @@ export function SkyWindow() {
       pendingAim.current = null;
     }
     draw();
+    // Names are measured as they are drawn, maybe before their font arrives, so draw once more when it has.
+    const drawn = scene.current;
+    if (moment && drawn && redrawnForFonts.current !== drawn) {
+      redrawnForFonts.current = drawn;
+      document.fonts?.ready.then(() => { if (scene.current === drawn) draw(); });
+    }
   }, [moment, see, place, aim, draw]);
 
   useEffect(() => {

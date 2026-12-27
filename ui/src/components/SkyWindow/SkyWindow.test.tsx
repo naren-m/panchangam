@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../../Root';
 import { panchangamApiClient } from '../../services/api/panchangamApiClient';
@@ -54,12 +54,23 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   window.location.hash = '';
+  Reflect.deleteProperty(document, 'fonts');
+  document.documentElement.removeAttribute('style');
+  document.body.removeAttribute('style');
 });
 
 describe('SkyWindow', () => {
   it('draws the API sky, and the buttons find, see through and return to now', async () => {
+    let fontsArrive = () => {};
+    const ready = new Promise<void>(resolve => { fontsArrive = resolve; });
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { ready } });
+
     render(<SkyWindow />);
     await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+
+    const drawn = webgl.views.length;
+    await act(async () => fontsArrive());
+    expect(webgl.views).toHaveLength(drawn + 1);
 
     expect(view().moment).toMatchObject({ sun: 275, moon: 135, moonLatitude: 1, ayanamsa: 24.23 });
     expect(view().moment.gast).toBeCloseTo((273 + 121.9) % 360, 6);
@@ -106,11 +117,17 @@ describe('SkyWindow', () => {
     webgl.fake = false;
     vi.spyOn(console, 'error').mockImplementation(() => {});
     window.location.hash = '#sky-window';
+    const page = [document.documentElement, document.body];
+    page.forEach(element => { element.style.background = 'rgb(1, 2, 3)'; });
 
-    render(<Root />);
+    const { unmount } = render(<Root />);
 
     expect(await screen.findByText(/The picture could not load here/)).toBeInTheDocument();
     fireEvent.click(button('See through'));
     expect(button('See through')).toHaveAttribute('aria-pressed', 'true');
+
+    page.forEach(element => expect(element.style.backgroundColor).toBe('rgb(16, 18, 21)'));
+    unmount();
+    page.forEach(element => expect(element.style.backgroundColor).toBe('rgb(1, 2, 3)'));
   });
 });
