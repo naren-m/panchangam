@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PLACES, aimAt, altaz, dirE, frameAt, momentAt, skyColours, type Rgb, type SkyMoment } from './skyMath';
+import {
+  NAKSHATRAS, PLACES, RASHIS, aimAt, altaz, dirE, frameAt, momentAt, nakshatraIndex, rashiIndex, skyColours, sliderTime,
+  tithiSlice, type Rgb, type SkyMoment,
+} from './skyMath';
 
 const [milpitas, sydney] = [PLACES[0], PLACES[6]];
 const hex = (c: Rgb) => c.map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
@@ -55,5 +58,35 @@ describe('the sky between two moments', () => {
   ])('%s', (_, ms, angle) => {
     const found = momentAt(moments, ms);
     expect(found && [found.sun, found.moon, found.gast].map(Math.round)).toEqual(angle === null ? null : [angle, angle, angle]);
+  });
+});
+
+describe('the edges of the slices, the rings and the slider', () => {
+  const nakshatra = (sidereal: number) => NAKSHATRAS[nakshatraIndex(sidereal + 24, 24)];
+  const rashi = (sidereal: number) => RASHIS[rashiIndex(sidereal + 24, 24)];
+  const iso = (ms: number) => new Date(ms).toISOString();
+  // Clocks in Los Angeles go forward on 2027-03-14.
+  const slid = (days: number, sameClock: boolean) =>
+    iso(sliderTime('America/Los_Angeles', Date.parse('2027-03-13T20:00:00Z'), days * 1440, sameClock));
+
+  it.each([
+    ['just before 12°', () => tithiSlice(100, 111.999), 0],
+    ['just after 12°', () => tithiSlice(100, 112.001), 1],
+    ['just before full Moon', () => tithiSlice(10, 189.999), 14],
+    ['just after full Moon', () => tithiSlice(10, 190.001), 15],
+    ['just before new Moon, across 0°', () => tithiSlice(5, 4.999), 29],
+    ['just after new Moon', () => tithiSlice(5, 5.001), 0],
+    ['just before Bharani', () => nakshatra(13.333), 'Ashwini'],
+    ['just after Ashwini', () => nakshatra(13.334), 'Bharani'],
+    ['the end of Revati', () => nakshatra(359.999), 'Revati'],
+    ['just after Revati', () => nakshatra(.001), 'Ashwini'],
+    ['just before Vrishabha', () => rashi(29.999), 'Mesha'],
+    ['just after Mesha', () => rashi(30.001), 'Vrishabha'],
+    ['the end of Meena', () => rashi(359.999), 'Meena'],
+    ['just after Meena', () => rashi(.001), 'Mesha'],
+    ['a day later, the same clock time', () => slid(1, true), '2027-03-14T19:00:00.000Z'],
+    ['a day later, 24 hours on', () => slid(1, false), '2027-03-14T20:00:00.000Z'],
+  ])('%s', (_, found, expected) => {
+    expect(found()).toBe(expected);
   });
 });

@@ -1,13 +1,16 @@
-// The sky window (#204), step 1: the view from the ground. Ported from
+// The sky window (#204): the view from the ground and from space. Ported from
 // docs/prototypes/204-sky-window/index.html. Reached only at #sky-window.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useDaySky } from '../../hooks/useDaySky';
 import type { Settings } from '../../types/panchangam';
 import { createGroundScene, type GroundScene } from './groundScene';
-import { PLACES, aimAt, altaz, clamp, dirE, frameAt, momentAt, toMoment, type Place, type SkyMoment } from './skyMath';
+import { PLACES, aimAt, altaz, clamp, dirE, frameAt, mix, momentAt, sliderTime, toMoment, type Place, type SkyMoment } from './skyMath';
+import { useMonthSky } from './useMonthSky';
 import './SkyWindow.css';
 
 const HALF_DAY_MINUTES = 720;
+const HALF_MONTH_MINUTES = 21_600;
+const CAMERA_MOVE_MS = 2600;
 const PAGE_BACKGROUND = '#101215';
 const FONTS = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Spectral:wght@400;500&display=swap';
 
@@ -53,12 +56,24 @@ export function SkyWindow() {
   const [offset, setOffset] = useState(0);
   const [live, setLive] = useState(true);
   const [see, setSee] = useState(false);
+  const [space, setSpace] = useState(false);
+  const [month, setMonth] = useState(false);
   const [noPicture, setNoPicture] = useState(false);
 
   const place = PLACES[placeIndex];
-  const now = base + offset * 60_000;
-  const { moments, failed } = useSkyMoments(place, base);
-  const moment = useMemo(() => momentAt(moments, now), [moments, now]);
+  // In space the month goes by the hour; on the ground by the day, at the same clock time.
+  const step = !month ? 5 : space ? 60 : 1440;
+  const half = month ? HALF_MONTH_MINUTES : HALF_DAY_MINUTES;
+  const timeAt = (minutes: number) => sliderTime(place.timezone, base, minutes, month && !space);
+  const now = timeAt(offset);
+  const day = useSkyMoments(place, base);
+  const monthSky = useMonthSky(place, base, month);
+  // The other set covers the moment while one is still loading.
+  const moment = useMemo(() => {
+    const [first, second] = month ? [monthSky.moments, day.moments] : [day.moments, monthSky.moments];
+    return momentAt(first, now) ?? momentAt(second, now);
+  }, [month, monthSky.moments, day.moments, now]);
+  const failed = (day.failed && !moment) || (month && monthSky.failed);
 
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -66,20 +81,23 @@ export function SkyWindow() {
   const scene = useRef<GroundScene | null>(null);
   // the scene that already has its one redraw for late fonts
   const redrawnForFonts = useRef<GroundScene | null>(null);
-  const camera = useRef({ yaw: 0, pitch: 14, gfov: 76 });
+  const camera = useRef({ yaw: 0, pitch: 14, gfov: 76, zoom: 0 });
+  // Set at once by go(), so a second turn of the wheel does not start the move again.
+  const going = useRef(false);
+  const animation = useRef(0);
   // What to turn to when the sky arrives: on opening, whichever body is up; after a new place, the Moon.
   const pendingAim = useRef<'open' | 'moon' | null>('open');
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; far: number } | null>(null);
-  const latest = useRef({ place, moment, see });
-  latest.current = { place, moment, see };
+  const latest = useRef({ place, moment, see, space });
+  latest.current = { place, moment, see, space };
 
   const aim = useCallback((body: 'sun' | 'moon', m: SkyMoment, at: Place, width: number, height: number) => {
     Object.assign(camera.current, aimAt(altaz(directionOf(body, m), frameAt(at, m.gast)), width, height));
   }, []);
 
   const draw = useCallback(() => {
-    const { place: at, moment: m, see: through } = latest.current;
-    if (m) scene.current?.draw({ place: at, moment: m, see: through, ...camera.current });
+    const { place: at, moment: m, see: through, space: away } = latest.current;
+    if (m) scene.current?.draw({ place: at, moment: m, see: through, space: away, ...camera.current });
   }, []);
 
   // The prototype's body is dark, so nothing white shows when a phone scrolls past the end.
@@ -133,7 +151,7 @@ export function SkyWindow() {
       redrawnForFonts.current = drawn;
       document.fonts?.ready.then(() => { if (scene.current === drawn) draw(); });
     }
-  }, [moment, see, place, aim, draw]);
+  }, [moment, see, space, place, aim, draw]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -141,6 +159,53 @@ export function SkyWindow() {
     }, 30_000);
     return () => clearInterval(timer);
   }, [live]);
+
+  /** Keeps the moment on show, and starts the slider again from its middle. */
+  const restartSlider = (wholeMonth: boolean) => {
+    setMonth(wholeMonth);
+    setBase(now);
+    setOffset(0);
+  };
+
+  const go = (away: boolean) => {
+    going.current = away;
+    setSpace(away);
+    restartSlider(away);
+    cancelAnimationFrame(animation.current);
+    if (!away && moment) aim('moon', moment, place, stage.current!.clientWidth, stage.current!.clientHeight);
+    const target = away ? 1 : 0;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      camera.current.zoom = target;
+      draw();
+      return;
+    }
+    const from = camera.current.zoom, began = performance.now();
+    const frame = (at: number) => {
+      const k = clamp((at - began) / CAMERA_MOVE_MS, 0, 1);
+      camera.current.zoom = k === 1 ? target : mix(from, target, k * k * k * (k * (k * 6 - 15) + 10));
+      draw();
+      if (k < 1) animation.current = requestAnimationFrame(frame);
+    };
+    animation.current = requestAnimationFrame(frame);
+  };
+  const latestGo = useRef(go);
+  latestGo.current = go;
+
+  useEffect(() => {
+    const element = canvas.current!;
+    // React's wheel listener is passive, and the page must not scroll under the zoom.
+    const wheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) < 8) return;
+      e.preventDefault();
+      const away = e.deltaY > 0;
+      if (away !== going.current) latestGo.current(away);
+    };
+    element.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      element.removeEventListener('wheel', wheel);
+      cancelAnimationFrame(animation.current);
+    };
+  }, []);
 
   const find = (body: 'sun' | 'moon') => {
     if (!moment) return;
@@ -155,7 +220,7 @@ export function SkyWindow() {
   };
   const moveDrag = (e: PointerEvent<HTMLCanvasElement>) => {
     const from = drag.current;
-    if (!from) return;
+    if (!from || going.current) return;
     const dx = e.clientX - from.x, dy = e.clientY - from.y;
     from.far = Math.max(from.far, Math.hypot(dx, dy));
     if (from.far <= 6) return;
@@ -165,7 +230,8 @@ export function SkyWindow() {
   };
   const endDrag = () => { drag.current = null; };
 
-  const end = (minutes: number) => format(place, base + minutes * 60_000, { weekday: 'short', hour: 'numeric' });
+  const end = (minutes: number) =>
+    format(place, timeAt(minutes), month ? { month: 'short', day: 'numeric' } : { weekday: 'short', hour: 'numeric' });
 
   return (
     <main className="sky-window">
@@ -175,31 +241,37 @@ export function SkyWindow() {
           onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} />
         <div id="tags" ref={tags} aria-hidden="true" />
         <div className="head">
-          <h1>The sky above {place.name}</h1>
+          <h1>{space ? 'Sun, Moon and tithi' : `The sky above ${place.name}`}</h1>
           <p id="when">
             {place.name}, {format(place, now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
             {live ? ' (now)' : ''}
           </p>
-          {failed && !moment && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
+          {failed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
         </div>
         {noPicture && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
         <div className="acts">
-          <button type="button" onClick={() => find('moon')}>Find the Moon</button>
-          <button type="button" onClick={() => find('sun')}>Find the Sun</button>
-          <button type="button" aria-pressed={see} onClick={() => setSee(on => !on)}>See through</button>
+          <button type="button" id="zoom" onClick={() => go(!space)}>{space ? 'Back to the ground' : 'Pull back to space'}</button>
+          {!space && (
+            <>
+              <button type="button" onClick={() => find('moon')}>Find the Moon</button>
+              <button type="button" onClick={() => find('sun')}>Find the Sun</button>
+              <button type="button" aria-pressed={see} onClick={() => setSee(on => !on)}>See through</button>
+            </>
+          )}
         </div>
       </section>
       <section className="panel">
         <div className="row">
           <div className="seg" role="group" aria-label="Slider length">
-            <button type="button" aria-pressed="true">One day</button>
+            <button type="button" aria-pressed={!month} onClick={() => restartSlider(false)}>One day</button>
+            <button type="button" aria-pressed={month} onClick={() => restartSlider(true)}>One month</button>
           </div>
           <button type="button" id="now" disabled={live}
             onClick={() => { setLive(true); setBase(Date.now()); setOffset(0); }}>Now</button>
         </div>
-        <input type="range" id="time" aria-label="Slide time" min={-HALF_DAY_MINUTES} max={HALF_DAY_MINUTES} step={5}
+        <input type="range" id="time" aria-label="Slide time" min={-half} max={half} step={step}
           value={offset} onChange={e => { setOffset(Number(e.target.value)); setLive(false); }} />
-        <div className="ends"><span>{end(-HALF_DAY_MINUTES)}</span><span>{end(HALF_DAY_MINUTES)}</span></div>
+        <div className="ends"><span>{end(-half)}</span><span>{end(half)}</span></div>
         <div className="row place">
           <label htmlFor="place">Standing in</label>
           <select id="place" value={placeIndex}

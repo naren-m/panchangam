@@ -5,6 +5,8 @@ import { panchangamApiClient } from '../../services/api/panchangamApiClient';
 import { fetchSkyViewSeries, type SkySnapshot } from '../../services/skyViewApi';
 import type { PanchangamData } from '../../types/panchangam';
 import type { GroundView } from './groundScene';
+import month from './skyMonthMilpitas.fixture.json';
+import { nakshatraIndex, tithiSlice } from './skyMath';
 import { SkyWindow } from './SkyWindow';
 
 const webgl = vi.hoisted(() => ({ fake: true, views: [] as unknown[] }));
@@ -33,6 +35,12 @@ const snapshot = (ms: number) => ({
 }) as unknown as SkySnapshot;
 
 const view = () => webgl.views[webgl.views.length - 1] as GroundView;
+const HOUR = 3_600_000;
+const slider = () => screen.getByRole('slider', { name: 'Slide time' });
+const slide = (minutes: number) => fireEvent.change(slider(), { target: { value: String(minutes) } });
+const range = () => ['min', 'max', 'step'].map(name => Number(slider().getAttribute(name)));
+const monthRequests = () => vi.mocked(fetchSkyViewSeries).mock.calls.map(([r]) => r).filter(r => r.count === 249);
+const reducedMotion = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches }));
 const button = (name: string) => screen.getByRole('button', { name });
 
 beforeEach(() => {
@@ -130,4 +138,130 @@ describe('SkyWindow', () => {
     unmount();
     page.forEach(element => expect(element.style.backgroundColor).toBe('rgb(1, 2, 3)'));
   });
+
+  it('pulls back to space and returns, and the slider covers a day or a month without asking again', async () => {
+    let clock = 0;
+    let frames: FrameRequestCallback[] = [];
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => frames.push(frame));
+    vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
+    const seek = (ms: number) => act(() => {
+      clock = ms;
+      frames.splice(0).forEach(frame => frame(ms));
+    });
+    reducedMotion(false);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let failing = false;
+    vi.mocked(fetchSkyViewSeries).mockImplementation(async ({ start, count, stepMinutes }) => {
+      if (count !== 249) return [snapshot(NOW - HOUR), snapshot(NOW + HOUR)];
+      if (failing) throw new Error('offline');
+      return Array.from({ length: count }, (_, i) => snapshot(start.getTime() + i * stepMinutes * 60_000));
+    });
+
+    render(<SkyWindow />);
+    await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+    expect(view()).toMatchObject({ zoom: 0, space: false });
+    expect(range()).toEqual([-720, 720, 5]);
+    expect(monthRequests()).toHaveLength(0);
+
+    await act(async () => { fireEvent.click(button('Pull back to space')); });
+    expect(screen.getByRole('heading', { name: 'Sun, Moon and tithi' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Find the Moon' })).not.toBeInTheDocument();
+    expect(button('One month')).toHaveAttribute('aria-pressed', 'true');
+    expect(range()).toEqual([-21600, 21600, 60]);
+    seek(650);
+    expect(view().zoom).toBeGreaterThan(0);
+    expect(view().zoom).toBeLessThan(.25);
+    seek(1300);
+    expect(view().zoom).toBeCloseTo(.5, 6);
+    seek(2599);
+    expect(view().zoom).toBeLessThan(1);
+    seek(2600);
+    expect(view()).toMatchObject({ zoom: 1, space: true, moment: { ms: NOW } });
+    expect(frames).toHaveLength(0);
+
+    expect(monthRequests().map(r => [r.start.toISOString(), r.count, r.stepMinutes])).toEqual([
+      ['2026-12-10T23:00:00.000Z', 249, 60],
+      ['2026-12-21T08:00:00.000Z', 249, 60],
+      ['2026-12-31T17:00:00.000Z', 249, 60],
+    ]);
+    const asked = vi.mocked(fetchSkyViewSeries).mock.calls.length;
+    for (const minutes of [-21600, -60, 7200, 21600]) {
+      slide(minutes);
+      expect(view().moment.ms).toBe(NOW + minutes * 60_000);
+    }
+    expect(fetchSkyViewSeries).toHaveBeenCalledTimes(asked);
+    slide(120);
+
+    // back on the ground: the same place and moment, one day on the slider
+    fireEvent.click(button('Back to the ground'));
+    seek(5200);
+    expect(view()).toMatchObject({ zoom: 0, space: false, place: { name: 'Milpitas' }, moment: { ms: NOW + 2 * HOUR } });
+    expect(range()).toEqual([-720, 720, 5]);
+
+    await act(async () => { fireEvent.click(button('One month')); });
+    expect(range()).toEqual([-21600, 21600, 1440]);
+    const before = vi.mocked(fetchSkyViewSeries).mock.calls.length;
+    slide(3 * 1440);
+    expect(view().moment.ms).toBe(NOW + 2 * HOUR + 3 * 24 * HOUR);
+    expect(fetchSkyViewSeries).toHaveBeenCalledTimes(before);
+    expect(monthRequests()).toHaveLength(3);
+    fireEvent.click(button('One day'));
+    expect(range()).toEqual([-720, 720, 5]);
+
+    // the wheel: a small turn does nothing, and a second turn the same way does not start again
+    const canvas = screen.getByRole('img');
+    fireEvent.wheel(canvas, { deltaY: 5 });
+    expect(button('Pull back to space')).toBeInTheDocument();
+    reducedMotion(true);
+    await act(async () => { fireEvent.wheel(canvas, { deltaY: 100 }); });
+    // with reduced motion the view is there at once
+    expect(frames).toHaveLength(0);
+    expect(view()).toMatchObject({ zoom: 1, space: true });
+    fireEvent.click(button('One day'));
+    fireEvent.wheel(canvas, { deltaY: 100 });
+    expect(button('One day')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.wheel(canvas, { deltaY: -100 });
+    expect(view()).toMatchObject({ zoom: 0, space: false });
+
+    failing = true;
+    fireEvent.change(screen.getByLabelText('Standing in'), { target: { value: '1' } });
+    await act(async () => { fireEvent.click(button('One month')); });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the sky numbers');
+  });
+
+  it('shows the tithi slice and nakshatra of the day view at every hour of a month', async () => {
+    reducedMotion(true);
+    const first = Date.parse(month.start);
+    vi.mocked(fetchSkyViewSeries).mockImplementation(async ({ start, count }) => {
+      if (count !== 249) return [snapshot(NOW - HOUR), snapshot(NOW + HOUR)];
+      const from = (start.getTime() - first) / HOUR;
+      return month.hours.slice(from, from + count).map(([sun, moon, degrees], i) => ({
+        ...snapshot(start.getTime() + i * HOUR),
+        ayanamsa: { name: 'Lahiri', degrees },
+        bodies: [
+          { id: 'sun', ecliptic_coords: { longitude: sun, latitude: 0 } },
+          { id: 'moon', ecliptic_coords: { longitude: moon, latitude: 0 } },
+        ],
+      }) as unknown as SkySnapshot);
+    });
+    // The day view's intervals. /sky-view crosses each edge about 70 s after them, so
+    // a step that close to an edge may still show the one before.
+    const dayView = (kind: string, ms: number) => month.intervals
+      .filter(([k, , start, end]) => k === kind && ms >= Date.parse(String(start)) && ms < Date.parse(String(end)) + 90_000)
+      .map(([, number]) => Number(number));
+
+    render(<SkyWindow />);
+    await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+    await act(async () => { fireEvent.click(button('Pull back to space')); });
+    const wrong: string[] = [];
+    for (let minutes = -21600; minutes <= 21600; minutes += 60) {
+      slide(minutes);
+      const { ms, sun, moon, ayanamsa } = view().moment;
+      expect(ms).toBe(NOW + minutes * 60_000);
+      if (!dayView('tithi', ms).includes(tithiSlice(sun, moon) + 1)) wrong.push(`tithi ${new Date(ms).toISOString()}`);
+      if (!dayView('nakshatra', ms).includes(nakshatraIndex(moon, ayanamsa) + 1)) wrong.push(`nakshatra ${new Date(ms).toISOString()}`);
+    }
+    expect(wrong).toEqual([]);
+  }, 30_000);
 });
