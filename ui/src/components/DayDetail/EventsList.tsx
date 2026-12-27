@@ -1,6 +1,6 @@
 import React from 'react';
 import { Event, Settings } from '../../types/panchangam';
-import { formatTimeRange } from '../../utils/dateHelpers';
+import { clockOnly, eventTimeLabel, type TimeLabel } from '../../utils/naazhikai';
 import { Clock, AlertTriangle, CheckCircle, Info, Moon, Star, Sunrise, Sunset } from 'lucide-react';
 
 interface EventsListProps {
@@ -8,6 +8,7 @@ interface EventsListProps {
   settings: Settings;
   /** When true, the limbs and day bar show tithi, nakshatra, yoga and karana, so the list leaves them out. */
   hasLimbIntervals?: boolean;
+  label?: TimeLabel;
 }
 
 const LIMB_EVENT_TYPES = new Set(['TITHI', 'TITHI_START', 'TITHI_END', 'NAKSHATRA', 'YOGA', 'KARANA']);
@@ -15,7 +16,7 @@ const UNTIMED_EVENT_TYPES = new Set(['RAASI', 'MOON_PHASE']);
 /** TraditionalPeriods shows and explains these, so the list leaves them out. */
 const PERIOD_EVENT_TYPES = new Set(['RAHU_KALAM', 'YAMAGANDAM', 'GULIKA_KALAM', 'ABHIJIT_MUHURTA']);
 
-export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLimbIntervals = false }) => {
+export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLimbIntervals = false, label = clockOnly }) => {
   const shown = events.filter(e =>
     !PERIOD_EVENT_TYPES.has(e.event_type) && !(hasLimbIntervals && LIMB_EVENT_TYPES.has(e.event_type))
   );
@@ -86,11 +87,11 @@ export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLim
               {getEventIcon(event.event_type, event.quality)}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex flex-wrap items-center justify-between mb-1">
                 <h4 className="font-semibold text-gray-800 break-words min-w-0">{event.name}</h4>
                 {!UNTIMED_EVENT_TYPES.has(event.event_type) && (
-                  <span className="text-sm text-gray-600 ml-2 shrink-0">
-                    {formatTimeRange(event.time, settings.time_format)}
+                  <span className="text-sm text-gray-600 ml-2">
+                    {eventTimeLabel(event.time, settings.time_format, label)}
                   </span>
                 )}
               </div>

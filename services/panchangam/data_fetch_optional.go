@@ -14,6 +14,7 @@ type optionalPanchangamData struct {
 	traditionalPeriods *astronomy.TraditionalPeriods
 	festivals          []string
 	lunarMonth         *astronomy.MonthNames
+	sunSign            *int // sidereal sign of the Sun at the lunar month's moment, 0 = Mesha
 }
 
 func calculateOptionalPanchangamData(ctx context.Context, manager *ephemeris.Manager, date, sunrise, nextSunrise time.Time, location astronomy.Location, tithiNumber int, monthAt time.Time) optionalPanchangamData {
@@ -41,9 +42,17 @@ func calculateOptionalPanchangamData(ctx context.Context, manager *ephemeris.Man
 		festivals = []string{}
 	}
 
-	lunarMonth, err := astronomy.NewLunarMonthCalculator(manager).MonthNamesAt(ctx, monthAt)
+	monthCalculator := astronomy.NewLunarMonthCalculator(manager)
+	lunarMonth, err := monthCalculator.MonthNamesAt(ctx, monthAt)
 	if err != nil {
 		logger.WarnContext(ctx, "Failed to calculate lunar month", "error", err)
+	}
+
+	var sunSign *int
+	if sign, err := monthCalculator.SunSignAt(ctx, monthAt); err != nil {
+		logger.WarnContext(ctx, "Failed to calculate the Sun's sign", "error", err)
+	} else {
+		sunSign = &sign
 	}
 
 	return optionalPanchangamData{
@@ -52,5 +61,6 @@ func calculateOptionalPanchangamData(ctx context.Context, manager *ephemeris.Man
 		traditionalPeriods: traditionalPeriods,
 		festivals:          festivals,
 		lunarMonth:         lunarMonth,
+		sunSign:            sunSign,
 	}
 }

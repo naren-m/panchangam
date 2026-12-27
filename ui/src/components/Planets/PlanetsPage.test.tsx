@@ -27,7 +27,7 @@ const day = {
   ],
 } as PanchangamData;
 
-const webgl = vi.hoisted(() => ({ fake: false, scenes: [] as import('three').Scene[] }));
+const webgl = vi.hoisted(() => ({ fake: false, scenes: [] as import('three').Scene[], ratios: [] as number[] }));
 // jsdom has no WebGL. With `fake` off, the real renderer meets the missing context and throws.
 vi.mock('three', async importOriginal => {
   const actual = await importOriginal<typeof import('three')>();
@@ -39,7 +39,7 @@ vi.mock('three', async importOriginal => {
         if (!webgl.fake) return new actual.WebGLRenderer() as unknown as this;
       }
       render(scene: import('three').Scene) { webgl.scenes.push(scene); }
-      setPixelRatio() {}
+      setPixelRatio(ratio: number) { webgl.ratios.push(ratio); }
       setSize() {}
       dispose() {}
       forceContextLoss() {}
@@ -82,6 +82,7 @@ beforeEach(() => {
   lagna = true;
   webgl.fake = false;
   webgl.scenes.length = 0;
+  webgl.ratios.length = 0;
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   reducedMotion(false);
   localStorage.clear();
@@ -323,6 +324,71 @@ describe('PlanetsPage', () => {
     // jsdom has no layout. Of two tap boxes that overlap, the later one is on top: that must be the Moon's.
     const [starTarget, moonTarget] = ['[data-star="moon"]', '[data-body="moon"]'].map(q => document.querySelector(q)!);
     expect(starTarget.compareDocumentPosition(moonTarget)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('zooms, pans and resets the sky, and tells a drag from a tap', async () => {
+    // jsdom has no PointerEvent, so pointer ids and positions would be lost.
+    vi.stubGlobal('PointerEvent', class extends MouseEvent {
+      pointerId: number;
+      constructor(type: string, init: PointerEventInit) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 0;
+      }
+    });
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
+    const { container, sky } = await openSky();
+    const find = (query: string) => container.querySelector<HTMLElement>(query)!;
+    const frame = find('[data-frame="sky"]');
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 400 } as DOMRect);
+    const transform = () => find('[data-picture="sky"]').style.transform;
+    const reset = sky.getByRole('button', { name: 'Reset view' });
+    const sun = find('[data-body="sun"]');
+    const finger = (pointerId: number, clientX: number, clientY = 200) => ({ pointerId, clientX, clientY });
+    expect(reset).toBeDisabled();
+    expect(frame).toHaveClass('touch-pan-x', 'touch-pan-y');
+
+    // Two fingers spread to twice as far apart: one redraw, at the end.
+    const drawn = webgl.scenes.length;
+    fireEvent.pointerDown(sun, finger(1, 150));
+    fireEvent.pointerDown(frame, finger(2, 250));
+    fireEvent.pointerMove(frame, finger(1, 100));
+    fireEvent.pointerMove(frame, finger(2, 300));
+    expect(webgl.scenes).toHaveLength(drawn);
+    fireEvent.pointerUp(frame, finger(1, 100));
+    fireEvent.pointerUp(frame, finger(2, 300));
+    expect(webgl.scenes).toHaveLength(drawn + 1);
+    expect(webgl.ratios[webgl.ratios.length - 1]).toBeCloseTo(2 * window.devicePixelRatio);
+    expect(transform()).toBe('translate(-50%, -50%) scale(2)');
+    expect(frame).toHaveClass('touch-none');
+    expect(sun.style.minWidth).toBe('22px'); // 44px on screen at 2x
+
+    // One finger drags the picture; the click that follows selects nothing.
+    fireEvent.pointerDown(sun, finger(3, 200));
+    fireEvent.pointerMove(sun, finger(3, 240));
+    fireEvent.pointerUp(sun, finger(3, 240));
+    fireEvent.click(sun, { detail: 1 });
+    expect(transform()).toBe('translate(-40%, -50%) scale(2)');
+    expect(skyRow('Sun')).toHaveAttribute('aria-pressed', 'false');
+    expect(vibrate).not.toHaveBeenCalled();
+
+    // A tap that wobbles a little still selects.
+    fireEvent.pointerDown(sun, finger(4, 200));
+    fireEvent.pointerMove(sun, finger(4, 203));
+    fireEvent.pointerUp(sun, finger(4, 203));
+    fireEvent.click(sun, { detail: 1 });
+    expect(skyRow('Sun')).toHaveAttribute('aria-pressed', 'true');
+    expect(vibrate).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(reset);
+    expect(transform()).toBe('translate(0%, 0%) scale(1)');
+    expect(webgl.ratios[webgl.ratios.length - 1]).toBe(window.devicePixelRatio);
+
+    // The wheel zooms, and is left to the page when there is nothing left to zoom out.
+    expect(fireEvent.wheel(frame, { deltaY: 100 })).toBe(true);
+    expect(fireEvent.wheel(frame, { deltaY: -100, clientX: 200, clientY: 200 })).toBe(false);
+    expect(reset).toBeEnabled();
+    Reflect.deleteProperty(navigator, 'vibrate');
   });
 
   it('opens from the app view switcher and from the header Sky View button', async () => {

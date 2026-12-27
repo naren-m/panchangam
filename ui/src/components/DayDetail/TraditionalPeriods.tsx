@@ -1,15 +1,17 @@
 import React from 'react';
 import { Event, Settings } from '../../types/panchangam';
 import { formatTime } from '../../utils/dateHelpers';
+import { clockMinutes, clockOnly, type TimeLabel } from '../../utils/naazhikai';
 import { customLabel } from '../../utils/customLabel';
 import { AlertTriangle, CheckCircle, Clock } from 'lucide-react';
 
 interface TraditionalPeriodsProps {
   events: Event[];
   settings: Settings;
+  label?: TimeLabel;
 }
 
-export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, settings }) => {
+export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, settings, label = clockOnly }) => {
   // Filter traditional period events
   const traditionalEvents = events.filter(event => 
     ['RAHU_KALAM', 'YAMAGANDAM', 'GULIKA_KALAM', 'ABHIJIT_MUHURTA'].includes(event.event_type)
@@ -18,6 +20,10 @@ export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, 
   if (traditionalEvents.length === 0) {
     return null;
   }
+
+  // The API client marks Abhijit inauspicious on the day it is Durmuhurtam.
+  const isDurmuhurtam = (event: Event) =>
+    event.event_type === 'ABHIJIT_MUHURTA' && event.quality === 'inauspicious';
 
   const getEventColor = (eventType: string) => {
     switch (eventType) {
@@ -79,22 +85,24 @@ export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, 
         {traditionalEvents.map((event, index) => (
           <div 
             key={index} 
-            className={`p-3 rounded-lg border ${getEventColor(event.event_type)}`}
+            className={`p-3 rounded-lg border ${getEventColor(isDurmuhurtam(event) ? 'RAHU_KALAM' : event.event_type)}`}
           >
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center">
-                {getEventIcon(event.event_type)}
+                {getEventIcon(isDurmuhurtam(event) ? 'RAHU_KALAM' : event.event_type)}
                 <h4 className="font-semibold ml-2">
                   {getEventTitle(event.event_type)}
                 </h4>
               </div>
               <span className="font-mono text-sm">
-                {formatTime(event.time, settings.time_format)}
+                {label(formatTime(event.time, settings.time_format), clockMinutes(event.time))}
               </span>
             </div>
             
             <p className="text-sm opacity-90">
-              {getEventExplanation(event.event_type)}
+              {isDurmuhurtam(event)
+                ? 'The middle one of 15 equal parts of the daylight. On this weekday it is Durmuhurtam: by custom, many people do not begin new things in it.'
+                : getEventExplanation(event.event_type)}
             </p>
             
             <div className="mt-2">

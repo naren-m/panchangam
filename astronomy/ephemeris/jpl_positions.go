@@ -49,45 +49,12 @@ func (j *JPLProvider) calculateSunPosition(ctx context.Context, jd JulianDay) Po
 	return position
 }
 
-// calculateMoonPosition calculates a basic Moon position.
+// calculateMoonPosition returns the Moon from the shared full series.
 func (j *JPLProvider) calculateMoonPosition(ctx context.Context, jd JulianDay) Position {
 	_, span := j.observer.CreateSpan(ctx, "jpl.calculateMoonPosition")
 	defer span.End()
 
-	// Days since J2000.0
-	t := float64(jd - 2451545.0)
-
-	// Mean longitude of the Moon (degrees)
-	L := math.Mod(218.3164591+13.1763965268*t, 360.0)
-
-	// Mean anomaly of the Moon (degrees)
-	M := math.Mod(134.9634114+13.0649929509*t, 360.0)
-
-	// Mean distance of the Moon from its ascending node (degrees)
-	F := math.Mod(93.2720993+13.2299226639*t, 360.0)
-
-	// Convert to radians
-	MRad := M * math.Pi / 180.0
-	FRad := F * math.Pi / 180.0
-
-	// Ecliptic longitude (degrees) - simplified
-	lambda := L + 6.289*math.Sin(MRad)
-
-	// Ecliptic latitude (degrees) - simplified
-	beta := 5.128 * math.Sin(FRad)
-
-	// Distance (km) - simplified
-	distance := 385000.0 - 20905.0*math.Cos(MRad)
-
-	// Speed (degrees/day) - approximate
-	speed := 13.18 // Mean motion of the Moon
-
-	position := Position{
-		Longitude: math.Mod(lambda+360, 360),
-		Latitude:  beta,
-		Distance:  distance / 149597870.7, // Convert to AU
-		Speed:     speed,
-	}
+	position := moonPlanetPosition(jd)
 
 	span.SetAttributes(
 		attribute.Float64("longitude", position.Longitude),

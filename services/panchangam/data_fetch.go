@@ -74,6 +74,7 @@ func (s *PanchangamServer) fetchPanchangamData(ctx context.Context, req *ppb.Get
 
 	optionalData := calculateOptionalPanchangamData(ctx, s.ephemerisManager, requestTime.date, sunTimes.Sunrise, nextSunTimes.Sunrise, location, elements.tithi.Number, calculationTime)
 	data := buildPanchangamData(ctx, requestTime, sunTimes, elements, optionalData, limbIntervals, muhurtas)
+	data.RegionalMonth = buildRegionalMonth(ctx, req.Region, optionalData.sunSign, optionalData.lunarMonth)
 
 	logger.InfoContext(ctx, "Panchangam data fetched successfully",
 		"operation", "fetchPanchangamData",

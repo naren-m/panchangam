@@ -2,12 +2,8 @@ package ephemeris
 
 import (
 	"context"
-	"math"
-
-	"github.com/soniakeys/meeus/v3/base"
-	"github.com/soniakeys/meeus/v3/moonposition"
-	"github.com/soniakeys/meeus/v3/solar"
 	"go.opentelemetry.io/otel/attribute"
+	"math"
 )
 
 // calculateSunPosition calculates a basic Sun position using Swiss Ephemeris methods.
@@ -15,12 +11,10 @@ func (s *SwissProvider) calculateSunPosition(ctx context.Context, jd JulianDay) 
 	_, span := s.observer.CreateSpan(ctx, "swiss.calculateSunPosition")
 	defer span.End()
 
-	t := base.J2000Century(float64(jd))
-	longitude := solar.ApparentLongitude(t).Deg()
-	distance := solar.Radius(t)
+	longitude, distance := ApparentSun(jd)
 
 	position := Position{
-		Longitude: math.Mod(longitude+360, 360),
+		Longitude: longitude,
 		Latitude:  0.0,
 		Distance:  distance,
 		Speed:     0.9856,
@@ -35,19 +29,12 @@ func (s *SwissProvider) calculateSunPosition(ctx context.Context, jd JulianDay) 
 	return position
 }
 
-// calculateMoonPosition calculates a basic Moon position using Swiss Ephemeris methods.
+// calculateMoonPosition returns the Moon from the shared full series.
 func (s *SwissProvider) calculateMoonPosition(ctx context.Context, jd JulianDay) Position {
 	_, span := s.observer.CreateSpan(ctx, "swiss.calculateMoonPosition")
 	defer span.End()
 
-	longitude, latitude, distanceKm := moonposition.Position(float64(jd))
-
-	position := Position{
-		Longitude: math.Mod(longitude.Deg()+360, 360),
-		Latitude:  latitude.Deg(),
-		Distance:  distanceKm / 149597870.7,
-		Speed:     13.18,
-	}
+	position := moonPlanetPosition(jd)
 
 	span.SetAttributes(
 		attribute.Float64("longitude", position.Longitude),

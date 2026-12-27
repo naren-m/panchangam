@@ -1,9 +1,10 @@
 import React from 'react';
 import { Clock } from 'lucide-react';
 import { Event, Muhurta, Settings } from '../../types/panchangam';
-import { formatTimeRange } from '../../utils/dateHelpers';
+import { clockOnly, eventTimeLabel, type TimeLabel } from '../../utils/naazhikai';
 import { customLabel } from '../../utils/customLabel';
 import { describeTime, minutesFromIso, formatDayMinutes, offsetMinutesOf } from '../../utils/placeTime';
+import { MUHURTA_QUALITY, DURMUHURTAM_SOURCE, durmuhurtamNumbers } from '../../data/muhurtaQuality';
 
 interface MuhurtaTimelineProps {
   events: Event[];
@@ -13,9 +14,10 @@ interface MuhurtaTimelineProps {
   /** Selected date, YYYY-MM-DD, and the place's IANA zone, for reading muhurta times. */
   date?: string;
   timezone?: string;
+  label?: TimeLabel;
 }
 
-export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settings, muhurtas, date, timezone }) => {
+export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settings, muhurtas, date, timezone, label = clockOnly }) => {
   const [open, setOpen] = React.useState(false);
   const format = settings?.time_format ?? '12';
   const clock = {
@@ -27,9 +29,11 @@ export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settin
     const a = describeTime(m.start, clock, format);
     const bMin = minutesFromIso(m.end, clock);
     if (!a || bMin === null) return null;
-    return `${a} to ${formatDayMinutes(bMin, format)}`;
+    return `${label(a, minutesFromIso(m.start, clock))} to ${label(formatDayMinutes(bMin, format), bMin)}`;
   };
   const hasMuhurtas = !!muhurtas && muhurtas.length > 0;
+  const durNumbers = durmuhurtamNumbers(clock.baseDate);
+  const durmuhurtams = muhurtas?.filter(m => durNumbers.includes(m.number)) ?? [];
 
   const getQualityColor = (quality: string) => {
     switch (quality) {
@@ -65,6 +69,17 @@ export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settin
         <Clock className="mr-2 h-5 w-5" aria-hidden="true" />
         Muhurta Timeline
       </h3>
+      {durmuhurtams.length > 0 && (
+        <section aria-label="Durmuhurtam" className="mb-3 p-3 rounded border border-red-300 bg-red-50 text-sm text-red-900">
+          <h4 className="font-semibold">Warning: Durmuhurtam on this day</h4>
+          <ul>
+            {durmuhurtams.map(m => (
+              <li key={m.number}>Muhurta {m.number}, {m.name}: {range(m) ?? ''}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-xs">By custom, many people do not begin new things in it. Source: {DURMUHURTAM_SOURCE}.</p>
+        </section>
+      )}
       <button
         type="button"
         aria-expanded={open}
@@ -76,13 +91,25 @@ export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settin
       </button>
       {open && hasMuhurtas && (
         <ol id="muhurta-list" className="space-y-2">
-          {muhurtas!.map(m => (
-            <li key={m.number} className="p-2 rounded border border-gray-200 text-sm break-words">
-              <span className="font-semibold">{m.number}. {m.name}</span>{' '}
-              <span className="text-gray-600">({m.is_night ? 'night' : 'day'})</span>
-              <div className="text-gray-700">{range(m) ?? ''}</div>
-            </li>
-          ))}
+          {muhurtas!.map(m => {
+            // Durmuhurtam on this weekday outweighs the muhurta's general quality.
+            const mark = durNumbers.includes(m.number)
+              ? { quality: 'bad', source: DURMUHURTAM_SOURCE }
+              : MUHURTA_QUALITY[m.number];
+            return (
+              <li key={m.number} className="p-2 rounded border border-gray-200 text-sm break-words">
+                <span className="font-semibold">{m.number}. {m.name}</span>{' '}
+                <span className="text-gray-600">({m.is_night ? 'night' : 'day'})</span>
+                <div className="text-gray-700">{range(m) ?? ''}</div>
+                {mark && (
+                  <div className={mark.quality === 'good' ? 'text-green-800' : 'text-red-800'}>
+                    <span className="font-semibold">{mark.quality === 'good' ? 'Good' : 'Bad'}</span>
+                    <span className="text-xs"> (source: {mark.source})</span>
+                  </div>
+                )}
+              </li>
+            );
+          })}
         </ol>
       )}
       {open && !hasMuhurtas && (
@@ -97,7 +124,7 @@ export const MuhurtaTimeline: React.FC<MuhurtaTimelineProps> = ({ events, settin
               <div className="flex-1">
                 <div className="font-semibold text-gray-800">{event.name}</div>
                 <div className="text-sm text-gray-600">
-                  {formatTimeRange(event.time, settings.time_format)}
+                  {eventTimeLabel(event.time, settings.time_format, label)}
                 </div>
               </div>
               <div className={`

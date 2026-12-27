@@ -24,6 +24,18 @@ const correct = (line: string, verse: Verse) =>
 
 const devanagari = (text: string) => text.replace(/[0-9]/g, d => '०१२३४५६७८९'[Number(d)]);
 
+// Splits corrected after the comparison with the Sanskrit Analyzer: each is a run of neighbouring entries.
+const SPLITS: Record<string, string[]> = {
+  '12.03': ['विदधाति: sets', 'कथम्: how', 'रविः: the Sun', 'कथम्: how', 'पर्येति: goes around'],
+  '12.64': ['असुर-भागे: in the demons\' half', 'तु: but', 'मिथुने कर्कटे स्थितः: the Sun in Mithuna and Karka'],
+  '12.78': ['तद्वत् तृतीयाः: likewise every third', 'च: and', 'प्रकीर्तिताः: are told'],
+  '12.83': ['सा: that number', 'इन्दोः भ्रमण-सङ्गुणा: times the orbit of the Moon', 'स्व-कक्षा-आप्ता: divided by the planet\'s own orbit'],
+  '2.65': ['षष्टि-घ्न्यः: times sixty'],
+  '2.66': ['षष्टि-घ्न्यः: times sixty'],
+  '3.10': ['त्रि-घ्नाः: times three'],
+  '2.69': ['सूर्य-आदीनाम् ख-चारिणाम्: of the Sun and the other sky travellers'],
+};
+
 describe('Surya Siddhanta verses', () => {
   it('has the required verses', () => {
     expect(VERSES.map(v => v.id)).toEqual(expect.arrayContaining([
@@ -48,6 +60,11 @@ describe('Surya Siddhanta verses', () => {
     for (const { from } of verse.corrections ?? []) expect(found).toContain(from);
     expect(verse.topic?.trim()).toBeTruthy();
     expect(verse.reviewed).toBe(false);
+    if (SPLITS[id]) {
+      const words = verse.words.map(([word, means]) => `${word}: ${means}`);
+      const at = words.indexOf(SPLITS[id][0]);
+      expect(words.slice(at, at + SPLITS[id].length)).toEqual(SPLITS[id]);
+    }
     if (id.startsWith('12.')) expect(['describes', 'computes', 'belief']).toContain(verse.kind);
     for (const other of verse.related ?? []) expect(VERSES.find(v => v.id === other)?.related).toContain(id);
     expect(verse.source.revision).toBe(source[verse.chapterFile as keyof typeof source].revid);

@@ -11,6 +11,7 @@ import { TraditionalPeriods } from './TraditionalPeriods';
 import { NotCheckedNote } from '../common/NotCheckedNote';
 import { ErrorMessage } from '../common/Error/ErrorMessage';
 import { SkeletonDayDetail } from '../common/Loading/SkeletonDayDetail';
+import { naazhikaiLabel } from '../../utils/naazhikai';
 
 interface DayDetailModalProps {
   date: Date;
@@ -44,6 +45,7 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
   // Festivals are shown at the top, so no list below repeats them or gives them a time.
   const events = data?.events.filter(e => e.event_type !== 'FESTIVAL') ?? [];
   const festivalInfo = new Map(data?.festival_info?.map(f => [f.name, f]));
+  const label = settings.naazhikai ? naazhikaiLabel(data?.sunrise_time) : undefined;
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
@@ -122,31 +124,37 @@ export const DayDetailModal: React.FC<DayDetailModalProps> = ({
                 </div>
               )}
 
-              {data.lunar_month && <LunarMonthLine month={data.lunar_month} />}
+              {data.lunar_month && (
+                <LunarMonthLine
+                  month={data.lunar_month}
+                  regional={data.regional_month}
+                  system={settings.calendar_system === 'purnimanta' ? 'purnimanta' : 'amanta'}
+                />
+              )}
 
               {/* Five Angas */}
-              <FiveAngas data={data} settings={settings} />
+              <FiveAngas label={label} data={data} settings={settings} />
 
               {/* Day bar: when each limb changes */}
-              <DayBar data={data} settings={settings} />
+              <DayBar label={label} data={data} settings={settings} />
 
               {/* Enhanced Lunar & Solar Timings */}
-              <LunarTimings data={data} settings={settings} />
+              <LunarTimings label={label} data={data} settings={settings} />
 
               {/* Traditional Time Periods */}
-              <TraditionalPeriods events={events} settings={settings} />
+              <TraditionalPeriods label={label} events={events} settings={settings} />
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {/* Left Column */}
                 <div className="space-y-6 min-w-0">
                   {/* Muhurta Timeline */}
-                  <MuhurtaTimeline events={events} settings={settings} muhurtas={data.muhurtas} date={data.date} timezone={data.timezone} />
+                  <MuhurtaTimeline label={label} events={events} settings={settings} muhurtas={data.muhurtas} date={data.date} timezone={data.timezone} />
                 </div>
 
                 {/* Right Column */}
                 <div className="space-y-6 min-w-0">
                   {/* Events List */}
-                  <EventsList events={events} settings={settings} hasLimbIntervals={!!data.limb_intervals?.length} />
+                  <EventsList label={label} events={events} settings={settings} hasLimbIntervals={!!data.limb_intervals?.length} />
                 </div>
               </div>
             </div>

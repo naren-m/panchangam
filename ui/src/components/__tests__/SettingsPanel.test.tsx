@@ -87,6 +87,13 @@ describe('SettingsPanel Component', () => {
     // Verify there are combobox elements (language and region selectors)
     const selects = screen.getAllByRole('combobox');
     expect(selects.length).toBeGreaterThanOrEqual(2); // Language and Region
+
+    // The request's region is this value, and the API only knows the state names.
+    const region = screen.getByRole('option', { name: 'Tamil Nadu' }).closest('select') as HTMLSelectElement;
+    for (const state of ['Tamil Nadu', 'Kerala', 'West Bengal', 'Gujarat', 'Maharashtra']) {
+      fireEvent.change(region, { target: { value: state } });
+      expect(mockOnSettingsChange).toHaveBeenLastCalledWith({ ...mockSettings, region: state });
+    }
   });
 
   it('calls onClose when close button is clicked', () => {
@@ -120,16 +127,13 @@ describe('SettingsPanel Component', () => {
     expect(mockOnClose).toHaveBeenCalledTimes(1);
   });
 
-  it('calls onSettingsChange when calculation method is changed', () => {
+  it('does not let Vakya be chosen', () => {
     render(<SettingsPanel {...defaultProps} />);
 
     const vakyaRadio = screen.getByLabelText(/Vakya \(Traditional\)/i);
-    fireEvent.click(vakyaRadio);
 
-    expect(mockOnSettingsChange).toHaveBeenCalledWith({
-      ...mockSettings,
-      calculation_method: 'Vakya',
-    });
+    expect(vakyaRadio).toBeDisabled();
+    expect(vakyaRadio).toHaveAccessibleName(/Not available yet/);
   });
 
   it('calls onSettingsChange when time format is changed', () => {
@@ -142,6 +146,9 @@ describe('SettingsPanel Component', () => {
       ...mockSettings,
       time_format: '24',
     });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /Naazhikai/ }));
+    expect(mockOnSettingsChange).toHaveBeenLastCalledWith({ ...mockSettings, naazhikai: true });
   });
 
   it('displays modal overlay', () => {

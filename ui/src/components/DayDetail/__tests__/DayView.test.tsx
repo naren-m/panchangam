@@ -5,6 +5,7 @@ import { FiveAngas } from '../FiveAngas';
 import { DayBar } from '../DayBar';
 import { MuhurtaTimeline } from '../MuhurtaTimeline';
 import { DayDetailModal } from '../DayDetailModal';
+import { TraditionalPeriods } from '../TraditionalPeriods';
 import { LunarMonthLine } from '../LunarMonthLine';
 import type { LimbInterval, Muhurta, PanchangamData, Settings } from '../../../types/panchangam';
 
@@ -148,6 +149,8 @@ describe('FiveAngas change times', () => {
       'started at 6:30 AM, when the Moon was 0° ahead of the Sun'],
     ['the North India month', <LunarMonthLine month={{ amanta: 'Margashirsha', purnimanta: 'Pausha', amanta_full_moon_nakshatra: 6, purnimanta_full_moon_nakshatra: 8 }} />,
       () => screen.getByRole('button', { name: 'Pausha' }), 'Enter', 'Why is it called Pausha?', 'falls in Pushya, the nakshatra the month is named after'],
+    ['the South India month, listed second', <LunarMonthLine system="purnimanta" month={{ amanta: 'Margashirsha', purnimanta: 'Pausha', amanta_full_moon_nakshatra: 6, purnimanta_full_moon_nakshatra: 8 }} />,
+      () => screen.getByRole('button', { name: 'Margashirsha' }), 'click', 'Why is it called Margashirsha?', 'falls in Ardra, next door to Mrigashira'],
     ['the month', <LunarMonthLine month={{ amanta: 'Margashirsha', purnimanta: 'Pausha', amanta_full_moon_nakshatra: 6 }} />,
       () => screen.getByRole('button', { name: 'Margashirsha' }), ' ', 'Why is it called Margashirsha?', 'नक्षत्रनाम्ना मासास्तु'],
   ] as const)('opens the explanation from %s and gives focus back', async (_n, view, find, via, title, why) => {
@@ -210,6 +213,21 @@ describe('DayBar', () => {
   });
 });
 
+describe('Abhijit on the day bar and the period cards', () => {
+  it.each([
+    ['a Wednesday', 'inauspicious' as const, 'Abhijit (Durmuhurtam)', /it is Durmuhurtam/],
+    ['another day', 'auspicious' as const, 'Abhijit', /see it as a good time/],
+  ])('on %s', (_day, quality, label, explanation) => {
+    const events: PanchangamData['events'] = [{ name: 'Abhijit Muhurta', time: '11:52:00', event_type: 'ABHIJIT_MUHURTA', quality }];
+    render(<>
+      <DayBar data={{ ...base, events }} settings={settings} now={NOT_TODAY} />
+      <TraditionalPeriods events={events} settings={settings} />
+    </>);
+    expect(screen.getByRole('img', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}, `) })).toBeInTheDocument();
+    expect(screen.getByText(explanation)).toBeInTheDocument();
+  });
+});
+
 describe('MuhurtaTimeline', () => {
   // Each muhurta is 24 minutes, starting at 06:30, so every range is different.
   const at = (minutes: number) => {
@@ -228,10 +246,31 @@ describe('MuhurtaTimeline', () => {
     render(<MuhurtaTimeline events={[]} settings={settings} muhurtas={muhurtas} date="2025-01-13" timezone="Asia/Kolkata" />);
     expect(screen.queryByText(/Muhurta 1$/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
-    expect(screen.getAllByRole('listitem')).toHaveLength(30);
+    expect(within(document.getElementById('muhurta-list')!).getAllByRole('listitem')).toHaveLength(30);
     expect(screen.getByText('6:30 AM to 6:54 AM')).toBeInTheDocument();
     // Muhurta 16 is the first night one: 390 + 24 * 15 = 750 minutes = 12:30 PM.
     expect(screen.getByText('12:30 PM to 12:54 PM')).toBeInTheDocument();
+  });
+
+  it('warns of Durmuhurtam and labels only the sourced muhurtas', () => {
+    // 2025-01-13 is a Monday: Durmuhurtam is muhurtas 9 and 12.
+    render(<MuhurtaTimeline events={[]} settings={settings} muhurtas={muhurtas} date="2025-01-13" timezone="Asia/Kolkata" />);
+    const warning = screen.getByRole('region', { name: 'Durmuhurtam' });
+    expect(warning).toHaveTextContent('Warning: Durmuhurtam on this day');
+    expect(within(warning).getAllByRole('listitem').map(li => li.textContent)).toEqual([
+      'Muhurta 9, Muhurta 9: 9:42 AM to 10:06 AM',
+      'Muhurta 12, Muhurta 12: 10:54 AM to 11:18 AM',
+    ]);
+    expect(warning).toHaveTextContent('Source: Muhurta Chintamani, Vivaha Prakarana.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
+    const rows = within(document.getElementById('muhurta-list')!).getAllByRole('listitem');
+    const labelled = rows.flatMap((row, i) => {
+      const label = within(row).queryByText(/^(Good|Bad)$/)?.textContent;
+      return label ? [[i + 1, label]] : [];
+    });
+    expect(labelled).toEqual([[9, 'Bad'], [12, 'Bad'], [29, 'Good']]);
+    expect(rows[28]).toHaveTextContent('source: Vagbhata, Ashtanga Hridayam, Sutrasthana 2.1');
   });
 });
 
@@ -250,8 +289,11 @@ describe('DayDetailModal with events as the API sends them', () => {
     { name: 'Gulika Kalam', time: '14:35:00', event_type: 'GULIKA_KALAM', quality: 'inauspicious' },
     { name: 'Abhijit Muhurta', time: '12:14:00', event_type: 'ABHIJIT_MUHURTA', quality: 'auspicious' },
   ];
-  const modal = (data: PanchangamData) =>
-    render(<DayDetailModal date={new Date(2025, 0, 13)} data={data} settings={settings} onClose={() => {}} />);
+  const modal = (data: PanchangamData, calendar_system?: Settings['calendar_system']) =>
+    render(<DayDetailModal date={new Date(2025, 0, 13)} data={data} settings={{ ...settings, calendar_system }} onClose={() => {}} />);
+
+  const amantaFirst = 'Pausha. In North India: Magha.';
+  const purnimantaFirst = 'Magha. In South India (Amanta): Pausha.';
 
   const holi = {
     name: 'Holi',
@@ -259,19 +301,23 @@ describe('DayDetailModal with events as the API sends them', () => {
     how: 'It is the day after the evening when the Moon of Phalguna is full.',
   };
 
+  const tamilMonth = { name: 'Aadi', calendar: 'Tamil solar month', convention: 'The year starts with Chithirai.' };
+  const tamilLine = 'Tamil solar month: Aadi. The year starts with Chithirai.';
+
   it.each([
-    ['with limb_intervals', base, false, ['Ugadi'], []],
-    ['without limb_intervals', noIntervals, true, ['Ugadi'], []],
-    ['on Holi', { ...base, date: '2027-03-22' }, false, ['Holi', 'Phalguna Purnima'], [holi]],
-    ['with no festival', base, false, [], []],
-  ])('opens and lists the right rows %s', (_n, data, limbRowsStay, festivals, festival_info) => {
+    ['with limb_intervals', base, false, ['Ugadi'], [], undefined, amantaFirst],
+    ['with a regional month', { ...base, regional_month: tamilMonth }, false, [], [], 'amanta', tamilLine],
+    ['without limb_intervals', noIntervals, true, ['Ugadi'], [], 'purnimanta', purnimantaFirst],
+    ['on Holi', { ...base, date: '2027-03-22' }, false, ['Holi', 'Phalguna Purnima'], [holi], 'amanta', amantaFirst],
+    ['with no festival', base, false, [], [], 'solar', amantaFirst],
+  ] as const)('opens and lists the right rows %s', (_n, data, limbRowsStay, festivals, festival_info, system, monthLine) => {
     const sent = [
       ...apiEvents,
       ...festivals.map(f => ({ name: `Festival: ${f}`, time: '00:00:00', event_type: 'FESTIVAL' as const, quality: 'auspicious' as const })),
     ];
-    const { container } = modal({ ...data, events: sent, festivals, festival_info,
-      lunar_month: { amanta: 'Pausha', purnimanta: 'Magha' } });
-    expect(screen.getByRole('region', { name: 'Lunar month' })).toHaveTextContent('Pausha. In North India: Magha.');
+    const { container } = modal({ ...data, events: sent, festivals: [...festivals], festival_info: [...festival_info],
+      lunar_month: { amanta: 'Pausha', purnimanta: 'Magha' } }, system);
+    expect(screen.getByRole('region', { name: 'Lunar month' })).toHaveTextContent(monthLine);
     // Each festival is shown once, above the five angas, and not as a timed event.
     const angas = screen.getByText('Vara');
     for (const name of festivals) {
@@ -319,5 +365,37 @@ describe('DayDetailModal with events as the API sends them', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
     expect(screen.getAllByText('by custom: a time to wait')).toHaveLength(6);
     expect(container.textContent).not.toMatch(/auspicious|avoid|time for|influences|affects/i);
+  });
+});
+
+describe('naazhikai', () => {
+  const data: PanchangamData = {
+    ...base,
+    events: [...base.events, { name: 'Sunrise', time: '06:30:00', event_type: 'SUNRISE', quality: 'neutral' }],
+    muhurtas: [{ number: 1, name: 'Rudra', is_night: false, start: `2025-01-13T06:30:00${IST}`, end: `2025-01-13T07:18:00${IST}` }],
+  };
+  const modal = (naazhikai: boolean) => (
+    <DayDetailModal date={new Date(2025, 0, 13)} data={data} settings={{ ...settings, naazhikai }} onClose={() => {}} />
+  );
+
+  it('switches the day-detail times to naazhikai and back', () => {
+    const { container, rerender } = render(modal(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
+    expect(container).not.toHaveTextContent('naazhikai');
+
+    rerender(modal(true));
+    for (const text of [
+      'Sunrise0 naazhikai 0 vinaazhikai (6:30 AM)', // timings
+      'Sunset28 naazhikai 45 vinaazhikai (6:00 PM)',
+      'until 8 naazhikai 15 vinaazhikai (9:48 AM), then Krishna Pratipada', // five angas
+      'Tithi changes to Krishna Pratipada at 8 naazhikai 15 vinaazhikai (9:48 AM)', // day bar
+      'Rahu Kalam3 naazhikai 45 vinaazhikai (8:00 AM)', // traditional periods
+      '(6:30 AM) to 2 naazhikai 0 vinaazhikai (7:18 AM)', // muhurtas
+      'Sunrise0 naazhikai 0 vinaazhikai (6:30 AM)The Sun comes up', // events list
+    ]) expect(container).toHaveTextContent(text);
+
+    rerender(modal(false));
+    expect(container).not.toHaveTextContent('naazhikai');
+    expect(container).toHaveTextContent('until 9:48 AM, then Krishna Pratipada');
   });
 });

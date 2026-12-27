@@ -63,6 +63,12 @@ func TestFestivalDates(t *testing.T) {
 		{"Navaratri begins", [2][2]string{{"10-11", "09-30"}, {"10-11", "09-30"}}},
 		{"Dussehra", [2][2]string{{"10-20", "10-09"}, {"10-20", "10-09"}}},
 		{"Diwali", [2][2]string{{"11-08", "10-29"}, {"11-08", "10-28"}}},
+		// Hyderabad 2026 only (issue #31), from Drik Panchang.
+		{"Hanuman Jayanti", [2][2]string{{"04-02"}}},
+		{"Durga Ashtami", [2][2]string{{"10-19"}}},
+		{"Dhanteras", [2][2]string{{"11-06"}}},
+		{"Govardhan Puja", [2][2]string{{"11-10"}}},
+		{"Bhai Dooj", [2][2]string{{"11-11"}}},
 		// Magha Purnima begins and ends between two sunrises.
 		{"Magha Purnima", [2][2]string{{"02-01", "02-20"}, {"", ""}}},
 	}

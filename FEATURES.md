@@ -184,7 +184,7 @@ The Panchangam system is a comprehensive Hindu calendar calculation engine that 
 - `longitude` (float64): Geographic longitude (-180 to 180)
 - `timezone` (string): IANA timezone identifier
 - `region` (string): Regional calculation preferences
-- `calculation_method` (string): Calculation method selection
+- `calculation_method` (string): empty or "Drik"; other values are rejected. See [calculation methods](docs/CALCULATION_METHODS.md)
 - `locale` (string): Localization preferences
 
 **Response Data**:

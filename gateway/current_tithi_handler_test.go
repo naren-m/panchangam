@@ -46,7 +46,7 @@ func TestHandleCurrentTithi_Success(t *testing.T) {
 			req.Longitude == 77.5946 &&
 			req.Timezone == "Asia/Kolkata" &&
 			req.Region == "global" &&
-			req.CalculationMethod == "traditional" &&
+			req.CalculationMethod == "Drik" &&
 			req.Locale == "en"
 	})).Return(expectedResponse, nil)
 

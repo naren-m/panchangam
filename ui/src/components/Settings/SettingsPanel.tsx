@@ -63,18 +63,16 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                   <div className="text-xs text-gray-500">Based on astronomical calculations</div>
                 </div>
               </label>
-              <label className="flex items-center space-x-3">
+              <label className="flex items-center space-x-3 opacity-50 cursor-not-allowed">
                 <input
                   type="radio"
                   name="calculation_method"
                   value="Vakya"
-                  checked={settings.calculation_method === 'Vakya'}
-                  onChange={(e) => handleChange('calculation_method', e.target.value as Settings['calculation_method'])}
-                  className="text-orange-500 focus:ring-orange-500"
+                  disabled
                 />
                 <div>
                   <div className="font-medium">Vakya (Traditional)</div>
-                  <div className="text-xs text-gray-500">Based on traditional formulas</div>
+                  <div className="text-xs text-gray-500">Not available yet</div>
                 </div>
               </label>
             </div>
@@ -108,7 +106,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <span>Calendar System</span>
             </label>
             <select
-              value={settings.calendar_system || 'purnimanta'}
+              value={settings.calendar_system || 'amanta'}
               onChange={(e) => handleChange('calendar_system', e.target.value as Settings['calendar_system'])}
               className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
             >
@@ -148,6 +146,18 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
                 />
                 <span>24-hour</span>
               </label>
+              <label className="flex items-center space-x-3">
+                <input
+                  type="checkbox"
+                  checked={settings.naazhikai ?? false}
+                  onChange={(e) => handleChange('naazhikai', e.target.checked)}
+                  className="text-orange-500 focus:ring-orange-500"
+                />
+                <div>
+                  <div>Naazhikai (நாழிகை)</div>
+                  <div className="text-xs text-gray-500">Day details count from sunrise; 1 naazhikai is 24 minutes</div>
+                </div>
+              </label>
             </div>
           </div>
 
@@ -163,11 +173,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
             >
               <option value="global">Global</option>
-              <option value="tamil_nadu">Tamil Nadu</option>
-              <option value="kerala">Kerala</option>
-              <option value="bengal">West Bengal</option>
-              <option value="gujarat">Gujarat</option>
-              <option value="maharashtra">Maharashtra</option>
+              {/* State values are the names the API knows (regionalCalendars). */}
+              <option value="Tamil Nadu">Tamil Nadu</option>
+              <option value="Kerala">Kerala</option>
+              <option value="West Bengal">West Bengal</option>
+              <option value="Gujarat">Gujarat</option>
+              <option value="Maharashtra">Maharashtra</option>
               <option value="north_india">North India</option>
               <option value="south_india">South India</option>
             </select>

@@ -80,93 +80,12 @@ func (j *JPLProvider) calculateDetailedSunPosition(ctx context.Context, jd Julia
 	return position
 }
 
-// calculateDetailedMoonPosition calculates detailed Moon position.
+// calculateDetailedMoonPosition returns the Moon from the shared full series.
 func (j *JPLProvider) calculateDetailedMoonPosition(ctx context.Context, jd JulianDay) *LunarPosition {
 	ctx, span := j.observer.CreateSpan(ctx, "jpl.calculateDetailedMoonPosition")
 	defer span.End()
 
-	// Days since J2000.0
-	t := float64(jd - 2451545.0)
-
-	// Mean longitude of the Moon (degrees)
-	L := math.Mod(218.3164591+13.1763965268*t, 360.0)
-
-	// Mean anomaly of the Moon (degrees)
-	M := math.Mod(134.9634114+13.0649929509*t, 360.0)
-	MRad := M * math.Pi / 180.0
-
-	// Mean distance of the Moon from its ascending node (degrees)
-	F := math.Mod(93.2720993+13.2299226639*t, 360.0)
-	FRad := F * math.Pi / 180.0
-
-	// Ecliptic longitude (degrees)
-	lambda := L + 6.289*math.Sin(MRad)
-	lambdaRad := lambda * math.Pi / 180.0
-
-	// Ecliptic latitude (degrees)
-	beta := 5.128 * math.Sin(FRad)
-	betaRad := beta * math.Pi / 180.0
-
-	// Distance (km)
-	distance := 385000.0 - 20905.0*math.Cos(MRad)
-
-	// Obliquity of the ecliptic (degrees)
-	epsilon := 23.4393 - 0.0000004*t
-	epsilonRad := epsilon * math.Pi / 180.0
-
-	// Right ascension (degrees)
-	alpha := math.Atan2(math.Cos(epsilonRad)*math.Sin(lambdaRad)-math.Sin(epsilonRad)*math.Tan(betaRad), math.Cos(lambdaRad)) * 180.0 / math.Pi
-	alpha = math.Mod(alpha+360, 360)
-
-	// Declination (degrees)
-	delta := math.Asin(math.Sin(epsilonRad)*math.Sin(lambdaRad)*math.Cos(betaRad)+math.Cos(epsilonRad)*math.Sin(betaRad)) * 180.0 / math.Pi
-
-	// Phase calculation (simplified)
-	// Phase angle between Earth, Moon, and Sun
-	sunLongitude := j.calculateSunPosition(ctx, jd).Longitude
-	phaseAngle := math.Abs(lambda - sunLongitude)
-	if phaseAngle > 180 {
-		phaseAngle = 360 - phaseAngle
-	}
-
-	// Phase (0 = new moon, 0.5 = full moon)
-	phase := (1.0 - math.Cos(phaseAngle*math.Pi/180.0)) / 2.0
-
-	// Illumination percentage
-	illumination := phase * 100.0
-
-	// Angular diameter (arcseconds)
-	angularDiameter := 1873.0 * (6378.14 / distance)
-
-	// True anomaly (degrees)
-	trueAnomaly := M + 6.289*math.Sin(MRad)
-
-	// Argument of latitude (degrees)
-	argumentOfLatitude := math.Mod(lambda-125.0, 360.0)
-
-	// Mean longitude (degrees)
-	meanLongitude := L
-
-	// True longitude (degrees)
-	trueLongitude := lambda
-
-	position := &LunarPosition{
-		JulianDay:          jd,
-		Longitude:          math.Mod(lambda+360, 360),
-		Latitude:           beta,
-		RightAscension:     alpha,
-		Declination:        delta,
-		Distance:           distance,
-		Phase:              phase,
-		PhaseAngle:         phaseAngle,
-		Illumination:       illumination,
-		AngularDiameter:    angularDiameter,
-		MeanAnomaly:        M,
-		TrueAnomaly:        trueAnomaly,
-		ArgumentOfLatitude: argumentOfLatitude,
-		MeanLongitude:      meanLongitude,
-		TrueLongitude:      trueLongitude,
-	}
+	position := detailedMoon(jd, j.calculateSunPosition(ctx, jd).Longitude)
 
 	span.SetAttributes(
 		attribute.Float64("longitude", position.Longitude),

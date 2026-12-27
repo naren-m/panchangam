@@ -2,14 +2,16 @@ import React from 'react';
 import { PanchangamData, Settings } from '../../types/panchangam';
 import { formatTime } from '../../utils/dateHelpers';
 import { getMoonPhase } from '../../utils/moonPhase';
+import { clockMinutes, clockOnly, type TimeLabel } from '../../utils/naazhikai';
 import { Moon, Star, Sunrise } from 'lucide-react';
 
 interface LunarTimingsProps {
   data: PanchangamData;
   settings: Settings;
+  label?: TimeLabel;
 }
 
-export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings }) => {
+export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings, label = clockOnly }) => {
   const moonPhaseDetails = getMoonPhase(data);
 
   return (
@@ -31,13 +33,13 @@ export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings }) =>
             <div className="flex flex-wrap justify-between items-center gap-x-2 text-sm">
               <span className="text-gray-600">Sunrise</span>
               <span className="font-mono text-gray-800">
-                {formatTime(data.sunrise_time, settings.time_format)}
+                {label(formatTime(data.sunrise_time, settings.time_format), clockMinutes(data.sunrise_time))}
               </span>
             </div>
             <div className="flex flex-wrap justify-between items-center gap-x-2 text-sm">
               <span className="text-gray-600">Sunset</span>
               <span className="font-mono text-gray-800">
-                {formatTime(data.sunset_time, settings.time_format)}
+                {label(formatTime(data.sunset_time, settings.time_format), clockMinutes(data.sunset_time))}
               </span>
             </div>
           </div>
@@ -55,7 +57,7 @@ export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings }) =>
               <div className="flex flex-wrap justify-between items-center gap-x-2 text-sm">
                 <span className="text-gray-600">Moonrise</span>
                 <span className="font-mono text-gray-800">
-                  {formatTime(data.moonrise_time, settings.time_format)}
+                  {label(formatTime(data.moonrise_time, settings.time_format), clockMinutes(data.moonrise_time))}
                 </span>
               </div>
             )}
@@ -63,7 +65,7 @@ export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings }) =>
               <div className="flex flex-wrap justify-between items-center gap-x-2 text-sm">
                 <span className="text-gray-600">Moonset</span>
                 <span className="font-mono text-gray-800">
-                  {formatTime(data.moonset_time, settings.time_format)}
+                  {label(formatTime(data.moonset_time, settings.time_format), clockMinutes(data.moonset_time))}
                 </span>
               </div>
             )}

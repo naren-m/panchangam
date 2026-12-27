@@ -67,7 +67,7 @@ const ENTRIES: VerseEntry[] = [
     sanskrit: ['अहोरात्रव्यवस्थां च विदधाति कथं रविः ।', 'कथं पर्येति वसुधां भुवनानि विभावयन् ।।'],
     words: [
       ['अहः-रात्र-व्यवस्थाम्', 'the order of day and night'], ['च', 'and'], ['विदधाति', 'sets'], ['कथम्', 'how'],
-      ['रविः', 'the Sun'], ['पर्येति', 'goes around'], ['वसुधाम्', 'the Earth'], ['भुवनानि', 'the worlds'],
+      ['रविः', 'the Sun'], ['कथम्', 'how'], ['पर्येति', 'goes around'], ['वसुधाम्', 'the Earth'], ['भुवनानि', 'the worlds'],
       ['विभावयन्', 'lighting up'],
     ],
     meaning: 'How does the Sun set the order of day and night? How does it go around the Earth, lighting the worlds?',
@@ -800,7 +800,7 @@ const ENTRIES: VerseEntry[] = [
     id: '12.64', topic: 'The same in the south', kind: 'describes',
     sanskrit: ['तथा चासुरभागे तु मिथुने कर्कटे स्थितः ।', 'नष्टच्छाया महीवृत्तपादे दर्शनं आदिशेत् ।।'],
     words: [
-      ['तथा च', 'and likewise'], ['असुर-भागे', 'in the demons\' half'], ['मिथुने कर्कटे स्थितः', 'the Sun in Mithuna and Karka'],
+      ['तथा च', 'and likewise'], ['असुर-भागे', 'in the demons\' half'], ['तु', 'but'], ['मिथुने कर्कटे स्थितः', 'the Sun in Mithuna and Karka'],
       ['नष्ट-छाया', 'where the shadow is lost'], ['मही-वृत्त-पादे', 'in the quarter of the Earth\'s circle'],
       ['दर्शनम् आदिशेत्', 'one should say it is seen'],
     ],
@@ -969,7 +969,7 @@ const ENTRIES: VerseEntry[] = [
     sanskrit: ['मन्दादधः क्रमेण स्युश्चतुर्था दिवसाधिपाः ।', 'वर्षाधिपतयस्तद्वत्तृतीयाश्च प्रकीर्तिताः ।।'],
     words: [
       ['मन्दात् अधः क्रमेण', 'going down in order from Saturn'], ['स्युः चतुर्थाः', 'every fourth is'],
-      ['दिवस-अधिपाः', 'lord of a day'], ['वर्ष-अधिपतयः', 'lords of years'], ['तद्वत् तृतीयाः', 'likewise every third'],
+      ['दिवस-अधिपाः', 'lord of a day'], ['वर्ष-अधिपतयः', 'lords of years'], ['तद्वत् तृतीयाः', 'likewise every third'], ['च', 'and'],
       ['प्रकीर्तिताः', 'are told'],
     ],
     meaning: 'Go down the orbits from Saturn. Counting each start as the first, every fourth is the lord of the next day, and in the same way every third of the next year.',
@@ -1028,7 +1028,7 @@ const ENTRIES: VerseEntry[] = [
     id: '12.83', topic: 'Daily motion in arc', kind: 'computes',
     sanskrit: ['भुक्तियोजनजा सङ्ख्या सेन्दोर्भ्रमणसङ्गुणा ।', 'स्वकक्षाप्ता तु सा तस्य तिथ्याप्ता गतिलिप्तिका ।।'],
     words: [
-      ['भुक्ति-योजन-जा सङ्ख्या', 'the number of yojanas moved in a day'], ['सेन्दोः भ्रमण-सङ्गुणा', 'times the orbit of the Moon'],
+      ['भुक्ति-योजन-जा सङ्ख्या', 'the number of yojanas moved in a day'], ['सा', 'that number'], ['इन्दोः भ्रमण-सङ्गुणा', 'times the orbit of the Moon'],
       ['स्व-कक्षा-आप्ता', 'divided by the planet\'s own orbit'], ['तु सा तस्य', 'that, for it'], ['तिथि-आप्ता', 'divided by fifteen'],
       ['गति-लिप्तिका', 'is its motion in minutes of arc'],
     ],

@@ -2,7 +2,8 @@ import { NAKSHATRA_EXPLANATIONS, type MonthExplanation } from '../data/nameExpla
 import type { PanchangamData } from '../types/panchangam';
 import { intervalsFor, type LimbKind } from './limbs';
 import { lookupKarana, lookupNakshatra, lookupTithi, lookupVara, lookupYoga, type TithiMatch } from './nameLookup';
-import { buildClock, describeTime, minutesFromClockText, minutesFromNow } from './placeTime';
+import { clockOnly, type TimeLabel } from './naazhikai';
+import { buildClock, describeTime, minutesFromClockText, minutesFromIso, minutesFromNow } from './placeTime';
 
 export const TITHI_SPAN = 12;
 export const NAKSHATRA_SPAN = 360 / 27;
@@ -188,9 +189,12 @@ interface NamedInterval {
  */
 export function limbContent(
   data: PanchangamData, kind: LimbKind, interval: NamedInterval, isNow: boolean, now: Date, format: '12' | '24',
+  label: TimeLabel = clockOnly,
 ) {
   const { name, number } = interval;
-  const time = describeTime(interval.start, buildClock(data), format);
+  const clock = buildClock(data);
+  const clockTime = describeTime(interval.start, clock, format);
+  const time = clockTime && label(clockTime, minutesFromIso(interval.start, clock));
   const started = Date.parse(interval.start) <= now.getTime();
   const starts = (title: string, angle: number, where: string) =>
     `${title} ${started ? 'started' : 'starts'} at ${time}, when the Moon ${started ? 'was' : 'is'} ${degMin(angle)} ${where}.`;
