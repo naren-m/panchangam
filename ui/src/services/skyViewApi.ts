@@ -113,9 +113,10 @@ export const fetchSkyView = async (request: SkyViewRequest): Promise<SkyViewResp
   return await getSkyView(`${apiBaseUrl}/api/v1/sky-view?${params.toString()}`) as SkyViewResponse;
 };
 
-async function getSkyView(url: string): Promise<unknown> {
+async function getSkyView(url: string, cache?: RequestCache): Promise<unknown> {
   const response = await fetch(url, {
     method: 'GET',
+    cache,
     headers: {
       'Content-Type': 'application/json',
     },
@@ -186,6 +187,8 @@ export interface SkyViewSeriesRequest {
   /** 1 to 288 snapshots. */
   count: number;
   stepMinutes: number;
+  /** A birth sky: the browser keeps no copy of the answer. */
+  personal?: boolean;
 }
 
 /** Fetches many moments in one request. The API reads date and time as UTC. */
@@ -200,7 +203,7 @@ export const fetchSkyViewSeries = async (request: SkyViewSeriesRequest): Promise
     count: request.count.toString(),
     step_minutes: request.stepMinutes.toString(),
   });
-  const data = await getSkyView(`${getApiBaseUrl()}/api/v1/sky-view?${params.toString()}`) as { snapshots?: SkySnapshot[] };
+  const data = await getSkyView(`${getApiBaseUrl()}/api/v1/sky-view?${params.toString()}`, request.personal ? 'no-store' : undefined) as { snapshots?: SkySnapshot[] };
   if (!data?.snapshots?.length || !data.snapshots[0].nodes) {
     throw new Error('The sky view service sent an unreadable answer. Try again later.');
   }

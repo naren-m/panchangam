@@ -1,13 +1,20 @@
 // The sky window (#204): the view from the ground and from space. Ported from
 // docs/prototypes/204-sky-window/index.html. The first page.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useSavedBirthdays } from '../../hooks/useBirthdays';
 import { useDaySky } from '../../hooks/useDaySky';
+import type { SavedPerson } from '../../services/birthdayStorage';
 import { lastSavedAt, mergeSpans } from '../../services/savedSky';
 import type { Settings } from '../../types/panchangam';
 import { SavedNotice } from '../common/SavedNotice/SavedNotice';
+import { BirthChooser, MoonThatDay } from './BirthPanel';
+import { birthBase, birthSky } from './birthSky';
 import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
-import { PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, sliderTime, toMoment, wordAt, type Place, type SkyMoment } from './skyMath';
+import {
+  NAKSHATRAS, PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, nakshatraIndex, skyColours, sliderTime, toMoment, wordAt,
+  type Place, type SkyMoment,
+} from './skyMath';
 import { SkyPanel } from './SkyPanel';
 import { Note, OtherPages } from './SkyWindowLoading';
 import { useLook } from './useLook';
@@ -20,13 +27,23 @@ const HALF_DAY_MINUTES = 720;
 const LOCATE_TIMEOUT_MS = 10_000;
 /** The list's value for the person's own location. */
 const MINE = -1;
+/** The list's value for a birth place. */
+const BORN = -2;
 const HALF_MONTH_MINUTES = 21_600;
 const CAMERA_MOVE_MS = 2600;
+/** For a birth by day: how long the true sky shows, and how long its light takes to fade. */
+const REVEAL_WAIT_MS = 2500;
+const REVEAL_MS = 2600;
 const PAGE_BACKGROUND = { obs: '#101215', atlas: '#f3f3f0' };
 const FONTS = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Spectral:wght@400;500&family=Tiro+Devanagari+Sanskrit&display=swap';
 
 const format = (place: Place, ms: number, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-US', { timeZone: place.timezone, ...options }).format(ms);
+const DATE: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' };
+const CLOCK: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
+
+const reducedMotion = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches);
+const ease = (k: number) => k * k * k * (k * (k * 6 - 15) + 10);
 
 /**
  * The slider reaches 12 hours each way, and a sky day runs sunrise to sunrise,
@@ -34,7 +51,7 @@ const format = (place: Place, ms: number, options: Intl.DateTimeFormatOptions) =
  */
 function useSkyMoments(place: Place, base: number) {
   const settings: Settings = {
-    calculation_method: 'Drik', locale: 'en', region: place.name, time_format: '12',
+    calculation_method: 'Drik', locale: 'en', region: place.personal ? '' : place.name, time_format: '12',
     location: { ...place, region: place.name },
   };
   const before = useDaySky(dateAt(place.timezone, base, -1), settings);
@@ -57,16 +74,33 @@ function useSkyMoments(place: Place, base: number) {
 
 const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
   body === 'sun' ? dirE(m.sun) : dirE(m.moon, m.moonLatitude);
+const altitudeOf = (body: 'sun' | 'moon', m: SkyMoment, place: Place) =>
+  altaz(directionOf(body, m), frameAt(place, m.gast)).alt;
 
-export function SkyWindow() {
+interface SkyWindowProps {
+  /** The saved person whose birth sky shows on opening, by id. */
+  openBirth?: string;
+  /** Told whose birth sky is on show, so that coming back to this page finds it again. */
+  onBirth?: (id?: string) => void;
+}
+
+export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
+  const savedPeople = useSavedBirthdays();
+  const [birth, setBirth] = useState(() => {
+    const person = savedPeople.people.find(({ id }) => id === openBirth);
+    return person ? birthSky(person) : null;
+  });
+  // the clocks went back over the birth time, and the later of the two moments is chosen
+  const [second, setSecond] = useState(false);
+  const [editing, setEditing] = useState<SavedPerson | null>(null);
   const [placeIndex, setPlaceIndex] = useState(0);
   const [mine, setMine] = useState<Place | null>(null);
   const [locateFailed, setLocateFailed] = useState(false);
   // Counts choices of place, so a late answer does not undo a newer one.
   const choice = useRef(0);
-  const [base, setBase] = useState(() => Date.now());
+  const [base, setBase] = useState(() => (birth ? birthBase(birth) : Date.now()));
   const [offset, setOffset] = useState(0);
-  const [live, setLive] = useState(true);
+  const [live, setLive] = useState(!birth);
   const [see, setSee] = useState(false);
   const [space, setSpace] = useState(false);
   const [month, setMonth] = useState(false);
@@ -77,7 +111,9 @@ export function SkyWindow() {
   const tip = useTip();
   const book = useRef<HTMLDivElement>(null);
 
-  const place = placeIndex === MINE ? mine! : PLACES[placeIndex];
+  const place = birth?.place ?? (placeIndex === MINE ? mine! : PLACES[placeIndex]);
+  // no birth time, or one that the clocks skipped: there is no moment to show
+  const noMoment = Boolean(birth && !birth.moments.length);
   // In space the month goes by the hour; on the ground by the day, at the same clock time.
   const step = !month ? 5 : space ? 60 : 1440;
   const half = month ? HALF_MONTH_MINUTES : HALF_DAY_MINUTES;
@@ -87,11 +123,14 @@ export function SkyWindow() {
   const monthSky = useMonthSky(place, base, month);
   // The other set covers the moment while one is still loading.
   const moment = useMemo(() => {
+    if (noMoment) return null;
     const [first, second] = month ? [monthSky.moments, day.moments] : [day.moments, monthSky.moments];
     return momentAt(first, now) ?? momentAt(second, now);
-  }, [month, monthSky.moments, day.moments, now]);
+  }, [noMoment, month, monthSky.moments, day.moments, now]);
+  const born = birth?.moments[second ? 1 : 0];
+  const atBirth = born !== undefined && now === born;
   const panel = usePanelDay(place, now);
-  const failed = (day.failed && !moment) || (month && monthSky.failed) || panel.failed;
+  const failed = (day.failed && (!moment || noMoment)) || (month && monthSky.failed) || panel.failed;
   const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
 
   // With no network and nothing for this moment, go to the time of the last saved sky.
@@ -114,12 +153,18 @@ export function SkyWindow() {
   const scene = useRef<GroundScene | null>(null);
   // the scene that already has its one redraw for late fonts
   const redrawnForFonts = useRef<GroundScene | null>(null);
-  const camera = useRef({ yaw: 0, pitch: 14, gfov: 76, zoom: 0 });
+  const head = useRef<HTMLDivElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
+  const camera = useRef({ yaw: 0, pitch: 14, gfov: 76, zoom: 0, through: 1 });
   // Set at once by go(), so a second turn of the wheel does not start the move again.
   const going = useRef(false);
   const animation = useRef(0);
   // What to turn to when the sky arrives: on opening, whichever body is up; after a new place, the Moon.
-  const pendingAim = useRef<'open' | 'moon' | null>('open');
+  const pendingAim = useRef<'open' | 'moon' | null>(birth ? 'moon' : 'open');
+  // A birth sky decides by itself, once, whether "See through" comes on.
+  const revealDue = useRef(Boolean(birth));
+  const revealTimer = useRef(0);
+  const revealFrame = useRef(0);
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; far: number } | null>(null);
   const latest = useRef({ place, moment, see, space, look });
   latest.current = { place, moment, see, space, look };
@@ -130,7 +175,13 @@ export function SkyWindow() {
 
   const draw = useCallback(() => {
     const { place: at, moment: m, see: through, space: away, look: colours } = latest.current;
-    if (m) scene.current?.draw({ place: at, moment: m, see: through, space: away, look: colours, ...camera.current });
+    if (!m) return;
+    // a birth sky's title is longer, with lines under it, so names keep off all of it
+    const box = at.personal ? head.current : null;
+    scene.current?.draw({
+      place: at, moment: m, see: through, space: away, look: colours, ...camera.current,
+      ...(box && { title: { right: box.offsetLeft + box.offsetWidth, bottom: box.offsetTop + box.offsetHeight } }),
+    });
   }, []);
 
   // The page takes the look's colour, so nothing white shows when a phone scrolls past the end.
@@ -186,6 +237,42 @@ export function SkyWindow() {
     }
   }, [moment, see, space, place, look, aim, draw]);
 
+  /** Ends a reveal that is waiting or under way. What is already switched on stays on. */
+  const stopReveal = () => {
+    revealDue.current = false;
+    window.clearTimeout(revealTimer.current);
+    cancelAnimationFrame(revealFrame.current);
+    camera.current.through = 1;
+  };
+  useEffect(() => () => {
+    window.clearTimeout(revealTimer.current);
+    cancelAnimationFrame(revealFrame.current);
+  }, []);
+
+  // The true sky first. By day the light then fades, and the stars that were there all along appear.
+  useEffect(() => {
+    if (!moment || !revealDue.current) return;
+    revealDue.current = false;
+    if (skyColours(altitudeOf('sun', moment, place)).night > .5) {
+      // by night the stars show at once, and so does a Moon that is under the ground
+      if (altitudeOf('moon', moment, place) < 0) setSee(true);
+      return;
+    }
+    if (reducedMotion()) return;
+    revealTimer.current = window.setTimeout(() => {
+      const began = performance.now();
+      const frame = (at: number) => {
+        const k = clamp((at - began) / REVEAL_MS, 0, 1);
+        camera.current.through = ease(k);
+        draw();
+        if (k < 1) revealFrame.current = requestAnimationFrame(frame);
+      };
+      camera.current.through = 0;
+      setSee(true);
+      revealFrame.current = requestAnimationFrame(frame);
+    }, REVEAL_WAIT_MS);
+  }, [moment, place, draw]);
+
   useEffect(() => {
     const timer = setInterval(() => {
       if (live && !document.hidden) setBase(Date.now());
@@ -201,13 +288,15 @@ export function SkyWindow() {
   };
 
   const go = (away: boolean) => {
+    if (noMoment) return;
+    stopReveal();
     going.current = away;
     setSpace(away);
     restartSlider(away);
     cancelAnimationFrame(animation.current);
     if (!away && moment) aim('moon', moment, place, stage.current!.clientWidth, stage.current!.clientHeight);
     const target = away ? 1 : 0;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
+    if (reducedMotion()) {
       camera.current.zoom = target;
       draw();
       return;
@@ -215,7 +304,7 @@ export function SkyWindow() {
     const from = camera.current.zoom, began = performance.now();
     const frame = (at: number) => {
       const k = clamp((at - began) / CAMERA_MOVE_MS, 0, 1);
-      camera.current.zoom = k === 1 ? target : mix(from, target, k * k * k * (k * (k * 6 - 15) + 10));
+      camera.current.zoom = k === 1 ? target : mix(from, target, ease(k));
       draw();
       if (k < 1) animation.current = requestAnimationFrame(frame);
     };
@@ -243,7 +332,10 @@ export function SkyWindow() {
   const find = (body: 'sun' | 'moon') => {
     if (!moment) return;
     aim(body, moment, place, stage.current!.clientWidth, stage.current!.clientHeight);
-    if (altaz(directionOf(body, moment), frameAt(place, moment.gast)).alt < 0) setSee(true);
+    if (altitudeOf(body, moment, place) < 0) {
+      stopReveal();
+      setSee(true);
+    }
     draw();
   };
 
@@ -258,8 +350,7 @@ export function SkyWindow() {
   };
   const openVerse = (key: VerseKey) => {
     chooseVerse(key);
-    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-    book.current?.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+    book.current?.scrollIntoView?.({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
   };
 
   const startDrag = (e: PointerEvent<HTMLCanvasElement>) => {
@@ -296,7 +387,52 @@ export function SkyWindow() {
     endDrag();
   };
 
+  /** Shows the sky of a birth from its true daytime or night look, on the ground. */
+  const showBirth = (person: SavedPerson, later = false) => {
+    const next = birthSky(person);
+    stopReveal();
+    cancelAnimationFrame(animation.current);
+    Object.assign(camera.current, { zoom: 0 });
+    going.current = false;
+    choice.current += 1;
+    pendingAim.current = 'moon';
+    revealDue.current = true;
+    setLocateFailed(false);
+    setBirth(next);
+    setSecond(later);
+    setSpace(false);
+    setMonth(false);
+    setSee(false);
+    setLive(false);
+    setBase(birthBase(next, later));
+    setOffset(0);
+    onBirth?.(person.id);
+  };
+  const chooseBirth = (person: SavedPerson) => {
+    showBirth(person);
+    // the list is at the end of the panel, and the sky is at the top
+    title.current?.closest('main')?.querySelector('.panel')?.scrollTo?.(0, 0);
+    window.scrollTo?.(0, 0);
+    title.current?.focus({ preventScroll: true });
+  };
+
+  const backToNow = () => {
+    if (birth) {
+      stopReveal();
+      setBirth(null);
+      setEditing(null);
+      setSee(false);
+      pendingAim.current = 'moon';
+      onBirth?.();
+    }
+    setLive(true);
+    setBase(Date.now());
+    setOffset(0);
+  };
+
   const choosePlace = (index: number) => {
+    if (index === BORN) return;
+    if (birth) backToNow();
     choice.current += 1;
     setLocateFailed(false);
     pendingAim.current = 'moon';
@@ -313,6 +449,7 @@ export function SkyWindow() {
       if (asked !== choice.current) return;
       // the device is where the person is, so its zone is the place's zone
       setMine({ name: 'your location', label: 'My location', latitude, longitude, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      if (birth) backToNow();
       pendingAim.current = 'moon';
       setPlaceIndex(MINE);
     }, failed, { timeout: LOCATE_TIMEOUT_MS });
@@ -321,51 +458,86 @@ export function SkyWindow() {
   const end = (minutes: number) =>
     format(place, timeAt(minutes), month ? { month: 'short', day: 'numeric' } : { weekday: 'short', hour: 'numeric' });
 
+  const heading = () => {
+    if (birth && noMoment) return `The day ${birth.person.name} was born`;
+    if (space) return 'Sun, Moon and tithi';
+    return birth && atBirth ? `The sky when ${birth.person.name} was born` : `The sky above ${place.name}`;
+  };
+  // What the picture shows, in words: only at the birth moment, and only once it is on show.
+  const starsHidden = moment && skyColours(altitudeOf('sun', moment, place)).night <= .5;
+  const birthLines = atBirth && moment && !space && (see || !starsHidden) ? [
+    starsHidden && 'The stars were there all along. The Sun was too bright to see them.',
+    altitudeOf('moon', moment, place) < 0
+      && `The Moon was below your feet, in ${NAKSHATRAS[nakshatraIndex(moment.moon, moment.ayanamsa)]}.`,
+  ].filter(Boolean) : [];
+  const birthClock = birth?.person.birthTime
+    && new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...CLOCK }).format(Date.parse(`2000-01-01T${birth.person.birthTime}Z`));
+
   return (
     <main className="sky-window" data-look={look}>
       <link rel="stylesheet" href={FONTS} />
       <section id="stage" ref={stage} aria-label="Sky picture">
         <canvas id="gl" ref={canvas} role="img" aria-label="You on top of the globe, with the Sun, Moon and stars"
-          onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
+          style={noMoment ? { visibility: 'hidden' } : undefined} onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
         {/* the names are clickable through the canvas; focus is how a keyboard reaches them */}
-        <div id="tags" ref={tags} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
-        <div className="head">
-          <h1>{space ? 'Sun, Moon and tithi' : `The sky above ${place.name}`}</h1>
+        <div id="tags" ref={tags} hidden={noMoment} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
+        <div className={birth ? 'head born' : 'head'} ref={head}>
+          <h1 ref={title} tabIndex={birth ? -1 : undefined}>{heading()}</h1>
           <p id="when">
-            {place.name}, {format(place, now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
+            {place.name}, {format(place, now, noMoment ? DATE : { ...DATE, ...CLOCK })}
             {live ? ' (now)' : ''}
           </p>
+          {birth && <div role="status">{birthLines.map(line => <p key={String(line)}>{line}</p>)}</div>}
           <SavedNotice saved={saved} place={place} className="saved" />
           {failed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
         </div>
-        {noPicture && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
+        {birth && noMoment && (
+          <p id="err">
+            {birthClock
+              ? `The clocks went forward that day and skipped ${birthClock}, so that time never came. Check the birth time to see the sky.`
+              : `To see the sky when ${birth.person.name} was born, add the birth time.`}
+          </p>
+        )}
+        {noPicture && !noMoment && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
         <div className="acts">
-          <button type="button" id="zoom" onClick={() => go(!space)}>{space ? 'Back to the ground' : 'Pull back to space'}</button>
-          {!space && (
+          {birth && noMoment
+            ? <button type="button" id="zoom" onClick={() => setEditing(birth.person)}>{birthClock ? 'Change the birth time' : 'Add the birth time'}</button>
+            : <button type="button" id="zoom" onClick={() => go(!space)}>{space ? 'Back to the ground' : 'Pull back to space'}</button>}
+          {!space && !noMoment && (
             <>
               <button type="button" onClick={() => find('moon')}>Find the Moon</button>
               <button type="button" onClick={() => find('sun')}>Find the Sun</button>
-              <button type="button" aria-pressed={see} onClick={() => setSee(on => !on)}>See through</button>
+              <button type="button" aria-pressed={see} onClick={() => { stopReveal(); setSee(on => !on); }}>See through</button>
             </>
           )}
         </div>
       </section>
       <section className="panel">
         <div className="row">
-          <div className="seg" role="group" aria-label="Slider length">
+          <div className="seg" role="group" aria-label="Slider length" hidden={noMoment}>
             <button type="button" aria-pressed={!month} onClick={() => restartSlider(false)}>One day</button>
             <button type="button" aria-pressed={month} onClick={() => restartSlider(true)}>One month</button>
           </div>
-          <button type="button" id="now" disabled={live}
-            onClick={() => { setLive(true); setBase(Date.now()); setOffset(0); }}>Now</button>
+          <button type="button" id="now" disabled={live} onClick={backToNow}>{birth ? 'Back to now' : 'Now'}</button>
         </div>
-        <input type="range" id="time" aria-label="Slide time" min={-half} max={half} step={step}
-          value={offset} onChange={e => { setOffset(Number(e.target.value)); setLive(false); }} />
-        <div className="ends"><span>{end(-half)}</span><span>{end(half)}</span></div>
-        <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
+        {birth && noMoment ? <MoonThatDay birth={birth} moments={day.moments} tip={tip} /> : (
+          <>
+            <input type="range" id="time" aria-label="Slide time" min={-half} max={half} step={step}
+              value={offset} onChange={e => { stopReveal(); setOffset(Number(e.target.value)); setLive(false); }} />
+            <div className="ends"><span>{end(-half)}</span><span>{end(half)}</span></div>
+            {birth && birth.moments.length > 1 && (
+              <p className="twice">
+                The clocks went back that day, so {birthClock} came twice. This is the {second ? 'second' : 'first'} one.{' '}
+                <button type="button" onClick={() => showBirth(birth.person, !second)}>Show the {second ? 'first' : 'second'}</button>
+              </p>
+            )}
+            <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} birth={Boolean(birth)} />
+          </>
+        )}
         <div className="row place">
           <label htmlFor="place">Standing in</label>
-          <select id="place" value={placeIndex} onChange={e => choosePlace(Number(e.target.value))}>
+          <select id="place" value={birth ? BORN : placeIndex} onChange={e => choosePlace(Number(e.target.value))}>
+            {birth && <option value={BORN}>{birth.place.label}</option>}
             {mine && <option value={MINE}>{mine.label}</option>}
             {PLACES.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
           </select>
@@ -373,6 +545,7 @@ export function SkyWindow() {
           <button type="button" onClick={toggle}>{light ? 'Dark mode' : 'Light mode'}</button>
         </div>
         {locateFailed && <p role="status">Could not get your location. Still showing {place.name}.</p>}
+        <BirthChooser saved={savedPeople} editing={editing} onEditingDone={() => setEditing(null)} onChoose={chooseBirth} />
         <OtherPages />
         <Note />
       </section>

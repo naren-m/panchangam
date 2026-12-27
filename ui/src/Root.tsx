@@ -1,4 +1,4 @@
-import { Suspense, lazy, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useRef, useSyncExternalStore } from 'react';
 import App from './App.tsx';
 import { SkyWindowLoading } from './components/SkyWindow/SkyWindowLoading';
 
@@ -12,6 +12,17 @@ const onHashChange = (changed: () => void) => {
 /** The sky window is the first page (#204), also at #sky-window; any other hash opens the calendar app. */
 export function Root() {
   const hash = useSyncExternalStore(onHashChange, () => window.location.hash);
-  if (hash !== '' && hash !== '#sky-window') return <App />;
-  return <Suspense fallback={<SkyWindowLoading />}><SkyWindow /></Suspense>;
+  // Whose birth sky is open. Kept here and never in the address, so a birth cannot end up in the history or a shared link.
+  const birth = useRef<string>();
+  const openBirthSky = (id: string) => {
+    birth.current = id;
+    window.location.hash = '#sky-window';
+    window.scrollTo?.(0, 0);
+  };
+  if (hash !== '' && hash !== '#sky-window') return <App onBirthSky={openBirthSky} />;
+  return (
+    <Suspense fallback={<SkyWindowLoading />}>
+      <SkyWindow openBirth={birth.current} onBirth={id => { birth.current = id; }} />
+    </Suspense>
+  );
 }

@@ -23,7 +23,12 @@ const BirthdaysPage = lazy(() => import('./components/Birthdays/BirthdaysPage').
 const BookPage = lazy(() => import('./components/Book/BookPage').then(module => ({ default: module.BookPage })));
 const PlanetsPage = lazy(() => import('./components/Planets/PlanetsPage').then(module => ({ default: module.PlanetsPage })));
 
-function App() {
+interface AppProps {
+  /** Opens the sky window at this saved person's birth. */
+  onBirthSky?: (id: string) => void;
+}
+
+function App({ onBirthSky }: AppProps) {
   const [currentDate, setCurrentDate] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [showLocationSelector, setShowLocationSelector] = useState(false);
@@ -262,7 +267,7 @@ function App() {
 
         {currentView === 'birthdays' && (
           <Suspense fallback={<p className="text-center text-gray-600">Loading birthdays...</p>}>
-            <BirthdaysPage saved={savedBirthdays} residence={settings.location} />
+            <BirthdaysPage saved={savedBirthdays} residence={settings.location} onBirthSky={onBirthSky} />
           </Suspense>
         )}
 

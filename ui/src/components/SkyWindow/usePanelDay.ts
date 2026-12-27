@@ -19,9 +19,9 @@ export function usePanelDay(place: Place, now: number) {
 
   useEffect(() => {
     let stale = false;
-    const { name, latitude, longitude, timezone } = place;
+    const { name, latitude, longitude, timezone, personal } = place;
     Promise.all([yesterday, today].map(date => panchangamDay({
-      date, latitude, longitude, timezone, region: name, calculation_method: 'Drik', locale: 'en',
+      date, latitude, longitude, timezone, personal, region: personal ? '' : name, calculation_method: 'Drik', locale: 'en',
     }))).then(
       found => {
         if (stale) return;

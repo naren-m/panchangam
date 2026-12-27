@@ -14,8 +14,8 @@ export async function skySeries(request: SkyViewSeriesRequest): Promise<{ snapsh
 }
 
 export async function panchangamDay(request: GetPanchangamRequest): Promise<{ day: PanchangamData; saved?: SavedSpan }> {
-  const { date, region, calculation_method, locale, latitude, longitude, timezone = 'UTC' } = request;
-  const { data, saved } = await liveOrSaved('day', { latitude, longitude, timezone },
+  const { date, region, calculation_method, locale, latitude, longitude, timezone = 'UTC', personal } = request;
+  const { data, saved } = await liveOrSaved('day', { latitude, longitude, timezone, personal },
     [date, region ?? '', calculation_method ?? '', locale ?? ''],
     () => panchangamApiClient.getPanchangam(request),
     // offline, the API client answers with a placeholder day that has no muhurtas

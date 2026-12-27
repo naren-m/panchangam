@@ -73,6 +73,28 @@ describe('the picture from space', () => {
     picture.draw({ ...view, moment, zoom: 0, space: false });
     expect(tags.textContent).toContain('North');
     expect(shown().some(e => e.textContent!.includes('°'))).toBe(false);
+
+    // "See through" can come on slowly: at 0 the picture is the one without it, and the stars grow from there
+    const ground = (more: object) => {
+      picture.draw({ ...view, moment, zoom: 0, space: false, ...more });
+      const found: number[] = [];
+      (drawn.scene as Scene).traverse(object => {
+        const { uniforms, opacity } = ((object as Mesh).material ?? {}) as ShaderMaterial;
+        found.push(uniforms?.o?.value ?? uniforms?.a?.value ?? opacity);
+      });
+      return found;
+    };
+    expect(ground({ see: true, through: 0 })).toEqual(ground({ see: false }));
+    expect(ground({ see: true, through: 1 })).toEqual(ground({ see: true }));
+    expect(ground({ see: true, through: .5 })).not.toEqual(ground({ see: true }));
+
+    // a longer title keeps more names away
+    const written = () => [...tags.querySelectorAll('span')].filter(e => !e.hidden).length;
+    ground({ see: true, yaw: 330 });
+    const all = written();
+    ground({ see: true, yaw: 330, title: { right: 1200, bottom: 760 } });
+    expect(all).toBeGreaterThan(0);
+    expect(written()).toBe(0);
     picture.dispose();
   });
 });

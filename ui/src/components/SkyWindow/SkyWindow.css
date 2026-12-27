@@ -81,6 +81,23 @@
 .sky-window .pages a{display:inline-flex;align-items:center;min-height:44px}
 .sky-window .note{font-size:14px;line-height:1.45;margin-top:12px;color:var(--soft)}
 .sky-window #err{position:absolute;inset:30% 24px auto;text-align:center}
+/* Birth sky (#246): the page's own buttons and lines, and the Birthdays form in the page's colours */
+.sky-window .head.born{right:auto;max-width:calc(100% - 32px)}
+.sky-window .head.born h1:focus{outline:none}
+.sky-window .head.born [role=status] p{font-size:15px;line-height:1.35;margin-top:6px;width:fit-content;max-width:min(100%,40ch);background:#0b0f16b8;border-radius:8px;padding:6px 10px}
+.sky-window .seg[hidden]{display:none}
+.sky-window .row #now:only-of-type{margin-left:auto}
+.sky-window .twice{margin-top:10px}
+.sky-window #that-day{margin-top:14px}
+.sky-window #that-day h2{font-size:24px;line-height:1.1}
+.sky-window .birth{margin-top:12px}
+.sky-window .birth ul{margin:8px 0;display:flex;flex-wrap:wrap;gap:6px;list-style:none;padding:0}
+.sky-window .birth ul button{max-width:100%;overflow-wrap:anywhere}
+.sky-window .birth form{margin-top:12px;padding:0;border:0;background:none;box-shadow:none}
+.sky-window .birth form h3{font:400 20px/1.25 Spectral,Georgia,serif;color:inherit}
+.sky-window .birth form label{color:var(--soft);font-size:14px}
+.sky-window .birth form :is(input,select){width:100%;min-height:44px;padding:4px 12px;font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.sky-window .birth [role=alert]{color:var(--ink);margin-top:8px}
 @media(min-width:680px){
   .sky-window{grid-template-columns:minmax(0,1fr) clamp(310px,36vw,440px);grid-template-rows:minmax(0,1fr);height:100vh;height:100dvh;min-height:0}
   .sky-window #stage{height:100%;min-height:0}

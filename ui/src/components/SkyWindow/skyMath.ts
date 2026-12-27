@@ -5,6 +5,7 @@
 import { Quaternion, Vector3 } from 'three';
 import { popularLocations } from '../../services/locationData';
 import type { SkySnapshot } from '../../services/skyViewApi';
+import { zoneOffset } from '../../utils/placeTime';
 
 export const R = Math.PI / 180;
 export const mod = (x: number, m: number) => ((x % m) + m) % m;
@@ -23,6 +24,8 @@ export interface Place {
   latitude: number;
   longitude: number;
   timezone: string;
+  /** A birth place: its name is not sent, and nothing asked about it is kept on the device. */
+  personal?: boolean;
 }
 
 /** The app's own places. The picture and the panel say the city; the list says the full name. */
@@ -146,17 +149,10 @@ export const moonFromSun = (sun: number, moon: number) => mod(moon - sun, 360);
 export const tithiSlice = (sun: number, moon: number) => Math.floor(moonFromSun(sun, moon) / 12);
 /** 0 to 26, from the Moon's tropical longitude. */
 export const nakshatraIndex = (moon: number, ayanamsa: number) => Math.floor(mod(moon - ayanamsa, 360) * 60 / 800);
+/** 1 to 4: the quarter of its nakshatra that the Moon is in, 3°20′ each. */
+export const padaOf = (moon: number, ayanamsa: number) => Math.floor(mod(moon - ayanamsa, 360) * 60 / 200) % 4 + 1;
 /** 0 to 11, from the Moon's tropical longitude. */
 export const rashiIndex = (moon: number, ayanamsa: number) => Math.floor(mod(moon - ayanamsa, 360) / 30);
-
-/** How far the zone's clock is ahead of UTC at `ms`, in milliseconds. */
-function zoneOffset(timeZone: string, ms: number): number {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric',
-  }).formatToParts(ms);
-  const get = (type: string) => Number(parts.find(part => part.type === type)!.value);
-  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute')) - Math.floor(ms / 60_000) * 60_000;
-}
 
 /**
  * The moment `minutes` from `base`. With `sameClock`, whole days keep the place's
