@@ -80,7 +80,7 @@ func (g *GatewayServer) handlePanchangam(client ppb.PanchangamClient) http.Handl
 		cacheHit := false
 
 		if g.cache != nil {
-			cacheKey := g.cache.GenerateCacheKey(date, region, calculationMethod, locale, lat, lng)
+			cacheKey := g.cache.GenerateCacheKey(date, region, calculationMethod, lat, lng)
 
 			cachedData, err := g.cache.Get(ctx, cacheKey)
 			if err != nil {
@@ -113,7 +113,7 @@ func (g *GatewayServer) handlePanchangam(client ppb.PanchangamClient) http.Handl
 
 			if g.cache != nil && resp.PanchangamData != nil {
 				cacheData := convertResponseToCache(resp.PanchangamData)
-				cacheKey := g.cache.GenerateCacheKey(date, region, calculationMethod, locale, lat, lng)
+				cacheKey := g.cache.GenerateCacheKey(date, region, calculationMethod, lat, lng)
 
 				if err := g.cache.Set(ctx, cacheKey, cacheData); err != nil {
 					logger.Error("Cache set error", "error", err, "key", cacheKey)

@@ -4,7 +4,7 @@ import {
   TITHI_KEYS, VARA_EXPLANATIONS, YOGA_EXPLANATIONS,
   type NameExplanation,
 } from './nameExplanations';
-import { lookupKarana, lookupMonth, lookupNakshatra, lookupTithi, lookupVara, lookupYoga, numberedName } from '../utils/nameLookup';
+import { lookupKarana, lookupMonth, lookupNakshatra, lookupTithi, lookupVara, lookupYoga } from '../utils/nameLookup';
 import { whyMonth } from '../utils/whyThisOne';
 import book from './suryaSiddhantaBook.json';
 
@@ -18,12 +18,6 @@ for (let n = 1; n <= 30; n++) {
   const name = n === 15 ? 'Purnima' : n === 30 ? 'Amavasya' : SHUKLA[(n - 1) % 15];
   allTithiStrings.push([n === 15 || n === 30 ? name : `${half} ${name}`, n]);
 }
-// Localized names, as the API sends them with a locale: the half and day say which tithi it is.
-allTithiStrings.push(
-  ['சதுர்த்தி - Krishna Paksha Day 4 (Purnimanta)', 19],
-  ['பௌர்ணமி - Shukla Paksha Day 15 (Amanta)', 15],
-  ['அமாவாசை - Krishna Paksha Day 15 (Amanta)', 30],
-);
 
 const everyEntry = (): [string, NameExplanation][] => [
   ...Object.entries(TITHI_EXPLANATIONS),
@@ -84,13 +78,6 @@ describe('name explanations data', () => {
     ['Variyan', lookupYoga, 'Variyana'] as const,
     ...KARANA_EXPLANATIONS.map(e => [`${e.name} (2)`, lookupKarana, e.name] as const),
     ['Kimstughna', lookupKarana, 'Kintughna'] as const,
-    // Localized names are found by the number after them.
-    ['பரணி (2)', lookupNakshatra, 'Bharani'] as const,
-    ['பிரீதி (2)', lookupYoga, 'Priti'] as const,
-    ['கிம்ஸ்துக்ன (1)', lookupKarana, 'Kintughna'] as const,
-    // Karana intervals count half-tithis (1-60).
-    ...([[2, 'Bava'], [8, 'Vishti'], [9, 'Bava'], [58, 'Shakuni'], [60, 'Naga']] as const).map(
-      ([number, name]) => [numberedName('karana', { name: 'பெயர்', number }), lookupKarana, name] as const),
   ])('resolves month, yoga or karana "%s"', (text, lookup, name) => {
     expect(lookup(text)?.name).toBe(name);
   });

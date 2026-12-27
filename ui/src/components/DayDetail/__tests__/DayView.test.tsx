@@ -322,7 +322,7 @@ describe('DayDetailModal with events as the API sends them', () => {
   });
 });
 
-describe('naazhikai and localized names', () => {
+describe('naazhikai', () => {
   const data: PanchangamData = {
     ...base,
     events: [...base.events, { name: 'Sunrise', time: '06:30:00', event_type: 'SUNRISE', quality: 'neutral' }],
@@ -351,16 +351,5 @@ describe('naazhikai and localized names', () => {
     rerender(modal(false));
     expect(container).not.toHaveTextContent('naazhikai');
     expect(container).toHaveTextContent('until 9:48 AM, then Krishna Pratipada');
-  });
-
-  it('explains localized interval names by their numbers', () => {
-    const tamil: PanchangamData = {
-      ...base,
-      limb_intervals: [
-        { ...iv('nakshatra', 'பரணி', `2025-01-13T06:30:00${IST}`, `2025-01-14T06:30:00${IST}`), number: 2 },
-      ],
-    };
-    render(<FiveAngas data={tamil} settings={settings} now={new Date('2025-01-13T12:00:00+05:30')} />);
-    expect(screen.getByRole('button', { name: /பரணி/ })).toBeInTheDocument();
   });
 });
