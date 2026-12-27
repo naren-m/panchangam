@@ -118,13 +118,6 @@ func equatorial(rightAscension, declination, distance float64) vec {
 	return vec{distance * cosD * cosA, distance * cosD * sinA, distance * sinD}
 }
 
-// deltaT is terrestrial time minus universal time in days, by the Espenak and
-// Meeus polynomial for 2005 to 2050.
-func deltaT(jd float64) float64 {
-	t := (jd - 2451545.0) / 365.25
-	return (62.92 + 0.32217*t + 0.005589*t*t) / 86400
-}
-
 func utcJulianDay(t time.Time) float64 { return float64(t.UnixMilli())/86400000 + 2440587.5 }
 
 func julianDayUTC(jd float64) time.Time {
@@ -133,7 +126,7 @@ func julianDayUTC(jd float64) time.Time {
 
 // sunMoonAt computes both bodies from the app's ephemeris at a UT Julian day.
 func sunMoonAt(jd float64) sunMoon {
-	tt := jd + deltaT(jd)
+	tt := jd + terrestrialTimeOffset.Hours()/24
 	moon := ephemeris.ApparentMoon(ephemeris.JulianDay(tt))
 	longitude, distance := ephemeris.ApparentSun(ephemeris.JulianDay(tt))
 	_, dEpsilon := nutation.Nutation(tt)
@@ -280,7 +273,7 @@ func NextEclipses(after time.Time, count int) []Eclipse {
 
 // eclipseNear checks the new or full Moon near the mean one at seed.
 func eclipseNear(body string, seed float64) (Eclipse, bool) {
-	moon := ephemeris.ApparentMoon(ephemeris.JulianDay(seed + deltaT(seed)))
+	moon := ephemeris.ApparentMoon(ephemeris.JulianDay(seed + terrestrialTimeOffset.Hours()/24))
 	if math.Abs(moon.Latitude) > eclipseLatitudeLimit {
 		return Eclipse{}, false
 	}
