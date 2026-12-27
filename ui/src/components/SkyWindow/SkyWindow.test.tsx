@@ -208,6 +208,8 @@ describe('SkyWindow', () => {
       webgl.views = [];
       page = render(<SkyWindow />);
       await waitFor(() => expect(screen.getByText('Offline: saved data.')).toBeInTheDocument());
+      // the notice can come before the first picture is drawn
+      await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
     }
     const { gast, sun, moon } = view().moment;
     away();
