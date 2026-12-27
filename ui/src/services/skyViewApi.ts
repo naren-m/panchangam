@@ -152,6 +152,8 @@ export interface SkyBody extends SiderealPosition {
 export interface SkySnapshot {
   timestamp: string;
   ayanamsa: { name: string; degrees: number };
+  /** Mean sidereal time at the observer's longitude, degrees. */
+  local_sidereal_time?: number;
   bodies: SkyBody[];
   nodes: { rahu: SiderealPosition; ketu: SiderealPosition };
   lagna?: { sidereal_longitude: number; sign: number };

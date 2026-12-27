@@ -1,0 +1,135 @@
+// Directions, sky colours and time lookup for the sky window, ported from
+// docs/prototypes/204-sky-window/index.html. The frame is ecliptic: y is the
+// ecliptic north pole. No Sun or Moon position is computed here; they come
+// from /api/v1/sky-view.
+import { Quaternion, Vector3 } from 'three';
+import type { SkySnapshot } from '../../services/skyViewApi';
+
+export const R = Math.PI / 180;
+export const mod = (x: number, m: number) => ((x % m) + m) % m;
+export const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const smooth = (a: number, b: number, x: number) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+
+export interface Place {
+  name: string;
+  latitude: number;
+  longitude: number;
+  timezone: string;
+}
+
+export const PLACES: Place[] = ([
+  ['Milpitas', 37.43, -121.9, 'America/Los_Angeles'],
+  ['Hyderabad', 17.39, 78.49, 'Asia/Kolkata'],
+  ['Vijayawada', 16.51, 80.65, 'Asia/Kolkata'],
+  ['Bengaluru', 12.97, 77.59, 'Asia/Kolkata'],
+  ['Ujjain', 23.18, 75.77, 'Asia/Kolkata'],
+  ['London', 51.51, -0.13, 'Europe/London'],
+  ['Sydney', -33.87, 151.21, 'Australia/Sydney'],
+] as const).map(([name, latitude, longitude, timezone]) => ({ name, latitude, longitude, timezone }));
+
+/** Unit vector of an ecliptic longitude and latitude, degrees. */
+export const dirE = (lon: number, lat = 0) =>
+  new Vector3(Math.cos(lat * R) * Math.cos(lon * R), Math.sin(lat * R), -Math.cos(lat * R) * Math.sin(lon * R));
+
+const EPS = 23.436;
+/** Turns the equator frame into the ecliptic frame. */
+export const TILT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -EPS * R);
+
+export interface Frame {
+  up: Vector3;
+  east: Vector3;
+  north: Vector3;
+}
+
+/** Up, east and north at a place, for a Greenwich sidereal time in degrees. */
+export function frameAt(place: Place, gast: number): Frame {
+  const turn = TILT.clone().multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), gast * R));
+  const up = dirE(place.longitude, place.latitude).applyQuaternion(turn);
+  const pole = new Vector3(0, 1, 0).applyQuaternion(TILT);
+  const east = pole.cross(up).normalize();
+  return { up, east, north: up.clone().cross(east) };
+}
+
+/** Altitude, and azimuth from north through east, in degrees. */
+export function altaz(v: Vector3, { up, east, north }: Frame) {
+  return {
+    alt: Math.asin(clamp(v.dot(up), -1, 1)) / R,
+    az: mod(Math.atan2(v.dot(east), v.dot(north)) / R, 360),
+  };
+}
+
+/** Camera heading, tilt and field of view that put a body in a stage of this size. */
+export function aimAt({ alt, az }: { alt: number; az: number }, width: number, height: number) {
+  const narrow = width / height < 1 && width < 560;
+  const gfov = clamp(alt + (narrow ? 62 : 44), narrow ? 80 : 64, 108);
+  return { yaw: az, pitch: clamp(alt + (narrow ? 18 : 13) - gfov / 2, -12, 40), gfov };
+}
+
+export type Rgb = [number, number, number];
+
+const lerpRgb = (a: number, b: number, t: number): Rgb =>
+  [16, 8, 0].map(k => mix((a >> k) & 255, (b >> k) & 255, t) / 255) as Rgb;
+const lerp3 = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
+
+/** The colours of the day, from the Sun's altitude in degrees. */
+export function skyColours(sunAltitude: number) {
+  const day = smooth(-8, 4, sunAltitude);
+  const dusk = smooth(-18, -4, sunAltitude);
+  return {
+    day,
+    night: 1 - smooth(-14, -3, sunAltitude),
+    top: lerp3(lerpRgb(0x04060c, 0x16233f, dusk), lerpRgb(0x1c558f, 0x1c558f, 1), day),
+    low: lerp3(lerpRgb(0x0d1420, 0x57506a, dusk), lerpRgb(0x9dbfd6, 0x9dbfd6, 1), day),
+    glow: smooth(-12, -2, sunAltitude) * (1 - smooth(4, 16, sunAltitude)),
+  };
+}
+
+export interface SkyMoment {
+  ms: number;
+  /** Tropical longitudes, degrees. */
+  sun: number;
+  moon: number;
+  moonLatitude: number;
+  ayanamsa: number;
+  /** Greenwich sidereal time, degrees. */
+  gast: number;
+}
+
+export function toMoment(snapshot: SkySnapshot, longitude: number): SkyMoment {
+  const body = (id: string) => snapshot.bodies.find(b => b.id === id)!.ecliptic_coords;
+  return {
+    ms: Date.parse(snapshot.timestamp),
+    sun: body('sun').longitude,
+    moon: body('moon').longitude,
+    moonLatitude: body('moon').latitude,
+    ayanamsa: snapshot.ayanamsa.degrees,
+    gast: mod(snapshot.local_sidereal_time! - longitude, 360),
+  };
+}
+
+// Snapshots of a day are minutes apart; a wider gap means a day is missing.
+const MAX_GAP_MS = 2 * 3_600_000;
+
+/** The sky at `ms`, between the two nearest moments; null when they do not cover it. */
+export function momentAt(moments: SkyMoment[], ms: number): SkyMoment | null {
+  const next = moments.findIndex(m => m.ms >= ms);
+  if (next < 0) return null;
+  const b = moments[next];
+  if (b.ms === ms) return b;
+  const a = moments[next - 1];
+  if (!a || b.ms - a.ms > MAX_GAP_MS) return null;
+  const t = (ms - a.ms) / (b.ms - a.ms);
+  const angle = (x: number, y: number) => mod(x + (mod(y - x + 180, 360) - 180) * t, 360);
+  return {
+    ms,
+    sun: angle(a.sun, b.sun),
+    moon: angle(a.moon, b.moon),
+    moonLatitude: mix(a.moonLatitude, b.moonLatitude, t),
+    ayanamsa: mix(a.ayanamsa, b.ayanamsa, t),
+    gast: angle(a.gast, b.gast),
+  };
+}
