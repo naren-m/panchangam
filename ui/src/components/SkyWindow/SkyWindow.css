@@ -1,9 +1,10 @@
 /* Ported from docs/prototypes/204-sky-window/index.html, scoped so the app's other pages do not change. */
 .sky-window{color-scheme:dark;--bg:#101215;--ink:#ece9e3;--soft:#a5a39d;--line:#ffffff24;--fill:#ffffff12;--acc:#d9a06b;--on:#17110b;--sa:#e9c39d;
   display:grid;grid-template-columns:minmax(0,1fr);min-height:100vh;background:var(--bg);color:var(--ink);font:400 16px/1.5 "Hanken Grotesk","Helvetica Neue",Arial,sans-serif;overflow-x:clip;-webkit-font-smoothing:auto;-moz-osx-font-smoothing:auto}
+.sky-window[data-look=atlas]{color-scheme:light;--bg:#f3f3f0;--ink:#16191d;--soft:#5b6066;--line:#16191d2b;--fill:#16191d0e;--acc:#7d2638;--on:#fff;--sa:#7d2638}
 .sky-window *{box-sizing:border-box;min-width:0}
-.sky-window h1,.sky-window p{margin:0}
-.sky-window h1{font-family:Spectral,Georgia,serif;font-weight:400}
+.sky-window h1,.sky-window h2,.sky-window p{margin:0}
+.sky-window h1,.sky-window h2{font-family:Spectral,Georgia,serif;font-weight:400}
 .sky-window button,.sky-window select{font:inherit;font-weight:500;font-size:15px;color:inherit;min-height:44px;border:1px solid var(--line);background:none;border-radius:8px;padding:4px 14px;cursor:pointer}
 .sky-window select option{background:var(--bg);color:var(--ink)}
 .sky-window :focus-visible{outline:2px solid var(--acc);outline-offset:2px}
@@ -36,6 +37,35 @@
 .sky-window input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:24px;height:24px;margin-top:-11px;border-radius:50%;background:var(--acc);border:4px solid var(--bg);box-shadow:0 0 0 1px var(--acc)}
 .sky-window input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);border:4px solid var(--bg);box-shadow:0 0 0 1px var(--acc)}
 .sky-window .ends{display:flex;justify-content:space-between;font-size:14px;margin-top:-6px;color:var(--soft)}
+.sky-window .tithi{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;align-items:center;margin:14px 0 4px}
+.sky-window #face{width:104px;height:104px;border-radius:50%;display:block}
+.sky-window #why{margin-top:10px}
+.sky-window .w{all:unset;cursor:help;text-decoration:underline dotted 1px;text-decoration-color:var(--acc);text-underline-offset:6px}
+.sky-window .w:hover{color:var(--sa)}
+.sky-window .w:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:3px}
+.sky-window #tip{position:fixed;z-index:9;left:0;top:0;width:max-content;max-width:min(290px,calc(100vw - 24px));background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 14px 12px;font-size:15px;line-height:1.4;pointer-events:none;box-shadow:0 8px 28px #0006}
+.sky-window #tip[hidden]{display:none}
+.sky-window #tip b{display:block;font:400 20px/1.25 Spectral,Georgia,serif}
+.sky-window .tithi h2{font-size:30px;line-height:1.08}
+.sky-window .cap{font-size:14px;line-height:1.35;color:var(--soft)}
+.sky-window dl{margin:12px 0 0;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:2px 14px;border-top:1px solid var(--line);padding-top:12px}
+.sky-window dt{color:var(--soft)}
+.sky-window dd{margin:0;font-weight:500}
+.sky-window #book{margin-top:24px;border-top:1px solid var(--line);padding-top:18px;scroll-margin-top:12px}
+.sky-window #book h2{font-size:24px;line-height:1.1}
+.sky-window .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.sky-window .tabs button{padding-inline:12px}
+.sky-window .tabs [aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.sky-window .verse{padding-top:10px}
+.sky-window .sa{font:400 21px/1.65 "Tiro Devanagari Sanskrit","Noto Serif Devanagari",serif;color:var(--sa);margin-bottom:12px}
+.sky-window .mean{font:400 19px/1.42 Spectral,Georgia,serif}
+.sky-window .sum{margin-top:14px;background:var(--fill);border-radius:8px;padding:12px 14px}
+.sky-window .sum b{font-weight:600;color:var(--sa)}
+.sky-window .words{margin-top:12px}
+.sky-window .words summary{cursor:pointer;text-decoration:underline;text-underline-offset:4px;font-weight:500;min-height:44px;display:flex;align-items:center}
+.sky-window .words div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;padding:4px 0;font-size:16px}
+.sky-window .words div span:first-child{font-family:"Tiro Devanagari Sanskrit",serif}
+.sky-window a{color:var(--sa);text-decoration:underline}
 .sky-window .note{font-size:14px;line-height:1.45;margin-top:12px;color:var(--soft)}
 .sky-window #err{position:absolute;inset:30% 24px auto;text-align:center}
 @media(min-width:680px){

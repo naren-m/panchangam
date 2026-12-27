@@ -106,6 +106,21 @@ export const TITHI_EXPLANATIONS: Record<TithiKey, NameExplanation> = {
     `${TITHI_SKY} Amavasya ends the shrinking half: the Moon has come back round to the Sun's side of the sky, so its lit side faces away from us. This is the new moon.`),
 };
 
+// ---------- Paksha ----------
+
+const paksha = (name: string, meaning: string, sky: string): NameExplanation => ({
+  name, meaning, sky, sources: [], reviewed: false,
+});
+
+/** The two halves of the lunar month, and the words in their names. Wording from the sky window prototype (#204). */
+export const PAKSHA_EXPLANATIONS: NameExplanation[] = [
+  paksha('Shukla', 'White, bright.', 'The lit part of the Moon grows each night.'),
+  paksha('Krishna', 'Black, dark.', 'The dark part of the Moon grows each night.'),
+  paksha('Paksha', 'A side, or a wing.', 'The month has two: one going toward the bright full Moon, one going toward the dark new Moon.'),
+  paksha('Shukla Paksha', 'Shukla is white, bright. Paksha is a side, or a wing.', 'In this half of the month the Moon goes toward full.'),
+  paksha('Krishna Paksha', 'Krishna is black, dark. Paksha is a side, or a wing.', 'In this half of the month the Moon goes toward new.'),
+];
+
 // ---------- Weekdays ----------
 
 export const VARA_KEYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;

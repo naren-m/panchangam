@@ -9,9 +9,12 @@ import {
   NAKSHATRAS, RASHIS, dirE, mix, moonFromSun, nakshatraIndex, rashiIndex, smooth, tithiSlice, type SkyMoment,
 } from './skyMath';
 
-// the prototype's dark look
-const GOLD = 0xd9a06b;
-const NAKSHATRA_NOW = 0xc98552;
+/** The prototype's two looks: "Observatory" (dark) and "Atlas" (light). */
+export const LOOKS = {
+  obs: { gold: 0xd9a06b, nakshatra: 0xc98552 },
+  atlas: { gold: 0xd9d5cc, nakshatra: 0xb3475c },
+};
+export type Look = keyof typeof LOOKS;
 
 const basic = (color: number, opacity = 1) =>
   new MeshBasicMaterial({ color, transparent: true, opacity, side: DoubleSide, depthWrite: false });
@@ -34,6 +37,10 @@ export interface SpaceName {
   at: Vector3;
   text: string;
   className: '' | 'dim' | 'big';
+  /** The word whose meaning this name shows. */
+  word?: string;
+  /** The verse a tap on this name opens. */
+  verse?: 'tithi' | 'nak';
 }
 
 export function createSpaceObjects() {
@@ -72,7 +79,8 @@ export function createSpaceObjects() {
     flat,
 
     /** `t` is how far the camera has pulled back, 0 to 1; `centre` is where the sky's group sits. */
-    update(moment: SkyMoment, sunDir: Vector3, moonDir: Vector3, centre: Vector3, t: number) {
+    update(moment: SkyMoment, sunDir: Vector3, moonDir: Vector3, centre: Vector3, t: number, look: Look) {
+      const { gold, nakshatra: nakshatraNow } = LOOKS[look];
       air.material.uniforms.s.value.copy(sunDir);
       air.material.uniforms.o.value = smooth(.12, .4, t);
       air.visible = t > .12;
@@ -86,15 +94,15 @@ export function createSpaceObjects() {
       dial.rotation.y = moment.sun * Math.PI / 180;
       rings.rotation.y = moment.ayanamsa * Math.PI / 180;
       slices.forEach((slice, i) => {
-        slice.material.color.set(i <= tithi ? GOLD : 0xffffff);
+        slice.material.color.set(i <= tithi ? gold : 0xffffff);
         slice.material.opacity = f * (i === tithi ? .22 : i < tithi ? .5 : .07);
       });
       part.geometry.dispose();
       part.geometry = sector(1.75, 3.12, tithi * 12 + .5, Math.max(tithi * 12 + .8, moonFromSun(moment.sun, moment.moon)));
       part.material.opacity = f;
-      part.material.color.set(GOLD);
+      part.material.color.set(gold);
       nakshatras.forEach((mesh, i) => {
-        mesh.material.color.set(i === nakshatra ? NAKSHATRA_NOW : 0xb9c6d6);
+        mesh.material.color.set(i === nakshatra ? nakshatraNow : 0xb9c6d6);
         mesh.material.opacity = f * (i === nakshatra ? 1 : i % 2 ? .13 : .085);
       });
       rashis.forEach((mesh, i) => { mesh.material.opacity = f * (i === rashi ? .42 : i % 2 ? .1 : .06); });
@@ -115,15 +123,15 @@ export function spaceNames(moment: SkyMoment, width: number): SpaceName[] {
   const nakshatra = nakshatraIndex(moon, ayanamsa), rashi = rashiIndex(moon, ayanamsa);
   const nakshatraAt = (i: number) => dirE(ayanamsa + (i + .5) * 40 / 3).multiplyScalar(8);
   const names: SpaceName[] = [
-    { at: dirE(sun + Math.max(diff, 14) / 2).multiplyScalar(2.4), text: `${diff.toFixed(0)}°`, className: 'big' },
-    { at: nakshatraAt(nakshatra), text: NAKSHATRAS[nakshatra], className: '' },
-    { at: dirE(ayanamsa + (rashi + .5) * 30).multiplyScalar(8.97), text: RASHIS[rashi], className: 'dim' },
-    { at: dirE(sun + 90).multiplyScalar(5.8), text: 'Shukla\nPaksha', className: diff < 180 ? '' : 'dim' },
-    { at: dirE(sun + 270).multiplyScalar(5.8), text: 'Krishna\nPaksha', className: diff >= 180 ? '' : 'dim' },
+    { at: dirE(sun + Math.max(diff, 14) / 2).multiplyScalar(2.4), text: `${diff.toFixed(0)}°`, className: 'big', verse: 'tithi' },
+    { at: nakshatraAt(nakshatra), text: NAKSHATRAS[nakshatra], className: '', word: NAKSHATRAS[nakshatra] },
+    { at: dirE(ayanamsa + (rashi + .5) * 30).multiplyScalar(8.97), text: RASHIS[rashi], className: 'dim', verse: 'nak' },
+    { at: dirE(sun + 90).multiplyScalar(5.8), text: 'Shukla\nPaksha', className: diff < 180 ? '' : 'dim', word: 'Shukla Paksha' },
+    { at: dirE(sun + 270).multiplyScalar(5.8), text: 'Krishna\nPaksha', className: diff >= 180 ? '' : 'dim', word: 'Krishna Paksha' },
   ];
   if (width > 640) {
     NAKSHATRAS.forEach((text, i) => {
-      if (i !== nakshatra) names.push({ at: nakshatraAt(i), text, className: 'dim' });
+      if (i !== nakshatra) names.push({ at: nakshatraAt(i), text, className: 'dim', word: text });
     });
   }
   return names;

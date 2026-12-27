@@ -35,7 +35,7 @@ describe('the picture from space', () => {
     const shown = () => [...tags.querySelectorAll('span')].filter(e => !e.hidden || e.textContent!.includes('Paksha'));
     const names = () => Object.fromEntries(shown().map(e => [e.textContent, e.className]));
     const moment: SkyMoment = { ms: Date.parse('2026-12-26T19:50:00Z'), sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24, gast: 30 };
-    const view = { place: PLACES[0], yaw: 0, pitch: 14, gfov: 76, see: false };
+    const view = { place: PLACES[0], yaw: 0, pitch: 14, gfov: 76, see: false, look: 'obs' as const };
 
     for (const moon of [134, 20, 300]) {
       picture.draw({ ...view, moment: { ...moment, moon }, zoom: 1, space: true });
@@ -54,6 +54,18 @@ describe('the picture from space', () => {
     // 219° is in the 19th slice: 18 full ones and the one filling, each gold
     expect(meshes().filter(m => colour(m) === 0xd9a06b)).toHaveLength(19 + 1);
     expect(meshes().filter(m => colour(m) === 0xc98552)).toHaveLength(1);
+
+    // the other look paints the same slices with its own colours
+    picture.draw({ ...view, moment, zoom: 1, space: true, look: 'atlas' });
+    expect(meshes().filter(m => colour(m) === 0xd9d5cc)).toHaveLength(19 + 1);
+    expect(meshes().filter(m => colour(m) === 0xb3475c)).toHaveLength(1);
+
+    // what a tap reaches, and the names a keyboard can focus
+    expect(new Set(picture.hits().map(h => h.verse).filter(Boolean))).toEqual(new Set(['moon', 'tithi', 'nak', 'you']));
+    expect(picture.hits().map(h => h.word)).toEqual(expect.arrayContaining(['Ashlesha', 'Shukla Paksha', 'Krishna Paksha', 'Purva Phalguni']));
+    const focusable = [...tags.querySelectorAll('[tabindex]')].map(e => e.getAttribute('data-w'));
+    expect(focusable).toContain('Ashlesha');
+    expect(focusable).not.toContain(null);
 
     picture.draw({ ...view, moment: { ...moment, moon: 20 }, zoom: 1, space: true });
     expect(names()).toMatchObject({ '105°': 'big', 'Shukla\nPaksha': '', 'Krishna\nPaksha': 'dim' });

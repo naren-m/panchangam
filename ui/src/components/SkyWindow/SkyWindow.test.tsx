@@ -16,7 +16,7 @@ vi.mock('./groundScene', async importOriginal => {
   const real = await importOriginal<typeof import('./groundScene')>();
   return {
     createGroundScene: (...args: Parameters<typeof real.createGroundScene>) => (webgl.fake
-      ? { resize: () => {}, draw: (view: GroundView) => webgl.views.push(view), dispose: () => {} }
+      ? { resize: () => {}, draw: (view: GroundView) => webgl.views.push(view), hits: () => [], dispose: () => {} }
       : real.createGroundScene(...args)),
   };
 });
@@ -51,6 +51,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(506);
   webgl.fake = true;
   webgl.views = [];
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   vi.spyOn(panchangamApiClient, 'getPanchangam').mockResolvedValue({
     muhurtas: [{ start: '2026-12-26T07:20:00-08:00', end: '2026-12-27T07:20:00-08:00' }],
   } as PanchangamData);
@@ -101,7 +102,7 @@ describe('SkyWindow', () => {
     fireEvent.click(button('See through'));
     expect(view().see).toBe(false);
 
-    const canvas = screen.getByRole('img');
+    const canvas = screen.getByRole('img', { name: /^You on top/ });
     canvas.setPointerCapture = () => {};
     const before = view().yaw;
     fireEvent(canvas, new MouseEvent('pointerdown', { bubbles: true, clientX: 100, clientY: 100 }));
@@ -210,7 +211,7 @@ describe('SkyWindow', () => {
     expect(range()).toEqual([-720, 720, 5]);
 
     // the wheel: a small turn does nothing, and a second turn the same way does not start again
-    const canvas = screen.getByRole('img');
+    const canvas = screen.getByRole('img', { name: /^You on top/ });
     fireEvent.wheel(canvas, { deltaY: 5 });
     expect(button('Pull back to space')).toBeInTheDocument();
     reducedMotion(true);

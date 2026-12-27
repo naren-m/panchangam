@@ -165,3 +165,34 @@ export function sliderTime(timeZone: string, base: number, minutes: number, same
   const ms = base + minutes * 60_000;
   return sameClock ? ms + zoneOffset(timeZone, base) - zoneOffset(timeZone, ms) : ms;
 }
+
+/** The zone's calendar date at `ms`, moved by whole days, as YYYY-MM-DD. */
+export function dateAt(timeZone: string, ms: number, shift: number): string {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+  return new Date(Date.parse(day) + shift * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Something in the picture that a tap can open: a verse, or a word's meaning. */
+export interface Hit {
+  x: number;
+  y: number;
+  verse?: 'you' | 'tithi' | 'nak' | 'moon';
+  word?: string;
+}
+
+/** The nearest thing within 46 px of a tap. */
+export function hitAt(hits: Hit[], x: number, y: number): Hit | undefined {
+  let found: Hit | undefined, nearest = 46;
+  for (const hit of hits) {
+    const distance = Math.hypot(hit.x - x, hit.y - y);
+    if (distance < nearest) {
+      nearest = distance;
+      found = hit;
+    }
+  }
+  return found;
+}
+
+/** The word under a mouse. */
+export const wordAt = (hits: Hit[], x: number, y: number): Hit | undefined =>
+  hits.find(hit => hit.word && Math.abs(hit.x - x) < 36 && Math.abs(hit.y - y) < 24);

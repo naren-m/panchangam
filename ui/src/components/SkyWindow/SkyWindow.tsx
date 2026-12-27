@@ -4,26 +4,23 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } 
 import { useDaySky } from '../../hooks/useDaySky';
 import type { Settings } from '../../types/panchangam';
 import { createGroundScene, type GroundScene } from './groundScene';
-import { PLACES, aimAt, altaz, clamp, dirE, frameAt, mix, momentAt, sliderTime, toMoment, type Place, type SkyMoment } from './skyMath';
+import type { VerseKey } from './panelVerses';
+import { PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, sliderTime, toMoment, wordAt, type Place, type SkyMoment } from './skyMath';
+import { SkyPanel } from './SkyPanel';
+import { useLook } from './useLook';
 import { useMonthSky } from './useMonthSky';
+import { usePanelDay } from './usePanelDay';
+import { useTip } from './useTip';
 import './SkyWindow.css';
 
 const HALF_DAY_MINUTES = 720;
 const HALF_MONTH_MINUTES = 21_600;
 const CAMERA_MOVE_MS = 2600;
-const PAGE_BACKGROUND = '#101215';
-const FONTS = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Spectral:wght@400;500&display=swap';
+const PAGE_BACKGROUND = { obs: '#101215', atlas: '#f3f3f0' };
+const FONTS = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600&family=Spectral:wght@400;500&family=Tiro+Devanagari+Sanskrit&display=swap';
 
 const format = (place: Place, ms: number, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-US', { timeZone: place.timezone, ...options }).format(ms);
-
-/** The place's calendar date at `ms`, moved by whole days, as YYYY-MM-DD. */
-function dateAt(place: Place, ms: number, shift: number): string {
-  const day = new Intl.DateTimeFormat('en-CA', {
-    timeZone: place.timezone, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(ms);
-  return new Date(Date.parse(day) + shift * 86_400_000).toISOString().slice(0, 10);
-}
 
 /**
  * The slider reaches 12 hours each way, and a sky day runs sunrise to sunrise,
@@ -34,9 +31,9 @@ function useSkyMoments(place: Place, base: number) {
     calculation_method: 'Drik', locale: 'en', region: place.name, time_format: '12',
     location: { ...place, region: place.name },
   };
-  const before = useDaySky(dateAt(place, base, -1), settings);
-  const today = useDaySky(dateAt(place, base, 0), settings);
-  const after = useDaySky(dateAt(place, base, 1), settings);
+  const before = useDaySky(dateAt(place.timezone, base, -1), settings);
+  const today = useDaySky(dateAt(place.timezone, base, 0), settings);
+  const after = useDaySky(dateAt(place.timezone, base, 1), settings);
   const moments = useMemo(
     () => [before.data, today.data, after.data]
       .flatMap(day => day?.snapshots ?? [])
@@ -59,6 +56,10 @@ export function SkyWindow() {
   const [space, setSpace] = useState(false);
   const [month, setMonth] = useState(false);
   const [noPicture, setNoPicture] = useState(false);
+  const [verse, setVerse] = useState<VerseKey>('you');
+  const { light, look, toggle } = useLook();
+  const tip = useTip();
+  const book = useRef<HTMLDivElement>(null);
 
   const place = PLACES[placeIndex];
   // In space the month goes by the hour; on the ground by the day, at the same clock time.
@@ -73,7 +74,8 @@ export function SkyWindow() {
     const [first, second] = month ? [monthSky.moments, day.moments] : [day.moments, monthSky.moments];
     return momentAt(first, now) ?? momentAt(second, now);
   }, [month, monthSky.moments, day.moments, now]);
-  const failed = (day.failed && !moment) || (month && monthSky.failed);
+  const panel = usePanelDay(place, now);
+  const failed = (day.failed && !moment) || (month && monthSky.failed) || panel.failed;
 
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -88,25 +90,25 @@ export function SkyWindow() {
   // What to turn to when the sky arrives: on opening, whichever body is up; after a new place, the Moon.
   const pendingAim = useRef<'open' | 'moon' | null>('open');
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; far: number } | null>(null);
-  const latest = useRef({ place, moment, see, space });
-  latest.current = { place, moment, see, space };
+  const latest = useRef({ place, moment, see, space, look });
+  latest.current = { place, moment, see, space, look };
 
   const aim = useCallback((body: 'sun' | 'moon', m: SkyMoment, at: Place, width: number, height: number) => {
     Object.assign(camera.current, aimAt(altaz(directionOf(body, m), frameAt(at, m.gast)), width, height));
   }, []);
 
   const draw = useCallback(() => {
-    const { place: at, moment: m, see: through, space: away } = latest.current;
-    if (m) scene.current?.draw({ place: at, moment: m, see: through, space: away, ...camera.current });
+    const { place: at, moment: m, see: through, space: away, look: colours } = latest.current;
+    if (m) scene.current?.draw({ place: at, moment: m, see: through, space: away, look: colours, ...camera.current });
   }, []);
 
-  // The prototype's body is dark, so nothing white shows when a phone scrolls past the end.
+  // The page takes the look's colour, so nothing white shows when a phone scrolls past the end.
   useEffect(() => {
     const page = [document.documentElement, document.body];
     const before = page.map(element => element.style.background);
-    page.forEach(element => { element.style.background = PAGE_BACKGROUND; });
+    page.forEach(element => { element.style.background = PAGE_BACKGROUND[look]; });
     return () => page.forEach((element, i) => { element.style.background = before[i]; });
-  }, []);
+  }, [look]);
 
   useEffect(() => {
     let created: GroundScene;
@@ -151,7 +153,7 @@ export function SkyWindow() {
       redrawnForFonts.current = drawn;
       document.fonts?.ready.then(() => { if (scene.current === drawn) draw(); });
     }
-  }, [moment, see, space, place, aim, draw]);
+  }, [moment, see, space, place, look, aim, draw]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -174,7 +176,7 @@ export function SkyWindow() {
     cancelAnimationFrame(animation.current);
     if (!away && moment) aim('moon', moment, place, stage.current!.clientWidth, stage.current!.clientHeight);
     const target = away ? 1 : 0;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) {
       camera.current.zoom = target;
       draw();
       return;
@@ -214,32 +216,61 @@ export function SkyWindow() {
     draw();
   };
 
+  const pointIn = (e: PointerEvent<HTMLCanvasElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    return { box, x: e.clientX - box.left, y: e.clientY - box.top };
+  };
+  const openVerse = (key: VerseKey) => {
+    setVerse(key);
+    const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    book.current?.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  };
+
   const startDrag = (e: PointerEvent<HTMLCanvasElement>) => {
+    tip.hide();
     drag.current = { x: e.clientX, y: e.clientY, yaw: camera.current.yaw, pitch: camera.current.pitch, far: 0 };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
   const moveDrag = (e: PointerEvent<HTMLCanvasElement>) => {
     const from = drag.current;
-    if (!from || going.current) return;
+    if (!from) {
+      if (e.pointerType !== 'mouse') return;
+      const { box, x, y } = pointIn(e);
+      const over = wordAt(scene.current?.hits() ?? [], x, y);
+      e.currentTarget.style.cursor = over ? 'help' : '';
+      if (over) tip.show(over.word!, box.left + over.x, box.top + over.y + 16);
+      else tip.hide();
+      return;
+    }
     const dx = e.clientX - from.x, dy = e.clientY - from.y;
     from.far = Math.max(from.far, Math.hypot(dx, dy));
-    if (from.far <= 6) return;
+    if (from.far <= 6 || going.current) return;
     camera.current.yaw = from.yaw - dx * .18;
     camera.current.pitch = clamp(from.pitch + dy * .18, -25, 80);
     draw();
   };
   const endDrag = () => { drag.current = null; };
+  const tap = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (drag.current && drag.current.far <= 6) {
+      const { box, x, y } = pointIn(e);
+      const hit = hitAt(scene.current?.hits() ?? [], x, y);
+      if (hit?.word) tip.show(hit.word, box.left + x, box.top + y + 12);
+      else if (hit?.verse) openVerse(hit.verse);
+    }
+    endDrag();
+  };
 
   const end = (minutes: number) =>
     format(place, timeAt(minutes), month ? { month: 'short', day: 'numeric' } : { weekday: 'short', hour: 'numeric' });
 
   return (
-    <main className="sky-window">
+    <main className="sky-window" data-look={look}>
       <link rel="stylesheet" href={FONTS} />
       <section id="stage" ref={stage} aria-label="Sky picture">
         <canvas id="gl" ref={canvas} role="img" aria-label="You on top of the globe, with the Sun, Moon and stars"
-          onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag} />
-        <div id="tags" ref={tags} aria-hidden="true" />
+          onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
+        {/* the names are clickable through the canvas; focus is how a keyboard reaches them */}
+        <div id="tags" ref={tags} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
         <div className="head">
           <h1>{space ? 'Sun, Moon and tithi' : `The sky above ${place.name}`}</h1>
           <p id="when">
@@ -272,19 +303,23 @@ export function SkyWindow() {
         <input type="range" id="time" aria-label="Slide time" min={-half} max={half} step={step}
           value={offset} onChange={e => { setOffset(Number(e.target.value)); setLive(false); }} />
         <div className="ends"><span>{end(-half)}</span><span>{end(half)}</span></div>
+        <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={setVerse} bookRef={book} tip={tip} />
         <div className="row place">
           <label htmlFor="place">Standing in</label>
           <select id="place" value={placeIndex}
             onChange={e => { pendingAim.current = 'moon'; setPlaceIndex(Number(e.target.value)); }}>
             {PLACES.map((p, i) => <option key={p.name} value={i}>{p.name}</option>)}
           </select>
+          <button type="button" onClick={toggle}>{light ? 'Dark mode' : 'Light mode'}</button>
         </div>
         <p className="note">
-          Sun and Moon use modern positions, and nakshatras use the Lahiri ayanamsa. Sizes and distances are not to
-          scale, and the Moon and Sun are drawn much bigger than they look. Stars and star lines: d3-celestial,
+          Prototype. Sun and Moon use modern positions, and nakshatras use the Lahiri ayanamsa. Sizes and distances are not to
+          scale, and the Moon and Sun are drawn much bigger than they look. Sanskrit text:{' '}
+          <a href="https://sa.wikisource.org/wiki/सूर्यसिद्धान्तः">Sanskrit Wikisource</a>, CC BY-SA 4.0. Stars and star lines: d3-celestial,
           © 2015 Olaf Frohn, BSD licence. Coastlines: Natural Earth.
         </p>
       </section>
+      {tip.note}
     </main>
   );
 }
