@@ -1,6 +1,8 @@
 import React from 'react';
 import { Event, Settings } from '../../types/panchangam';
 import { clockOnly, eventTimeLabel, type TimeLabel } from '../../utils/naazhikai';
+import { LocalizedName } from '../common/LocalizedName';
+import { LIMB_KINDS } from '../../utils/limbs';
 import { Clock, AlertTriangle, CheckCircle, Info, Moon, Star, Sunrise, Sunset } from 'lucide-react';
 
 interface EventsListProps {
@@ -16,10 +18,20 @@ const UNTIMED_EVENT_TYPES = new Set(['RAASI', 'MOON_PHASE']);
 /** TraditionalPeriods shows and explains these, so the list leaves them out. */
 const PERIOD_EVENT_TYPES = new Set(['RAHU_KALAM', 'YAMAGANDAM', 'GULIKA_KALAM', 'ABHIJIT_MUHURTA']);
 
+const ANGA_KINDS = [...LIMB_KINDS, 'vara'] as const;
+
 export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLimbIntervals = false, label = clockOnly }) => {
   const shown = events.filter(e =>
     !PERIOD_EVENT_TYPES.has(e.event_type) && !(hasLimbIntervals && LIMB_EVENT_TYPES.has(e.event_type))
   );
+  // "Vara: Monday" keeps its English label; only the name after it is localized.
+  const eventName = ({ name, event_type }: Event) => {
+    const kind = ANGA_KINDS.find(k => k.toUpperCase() === event_type);
+    const [, prefix, anga] = name.match(/^([^:]+: )(.+)$/) ?? [];
+    if (!kind || !anga) return name;
+    return <>{prefix}<LocalizedName kind={kind} name={anga} locale={settings?.locale} /></>;
+  };
+
   const getEventIcon = (eventType: string, quality: string) => {
     // Specific icons for different event types
     switch (eventType) {
@@ -88,7 +100,7 @@ export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLim
             </div>
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center justify-between mb-1">
-                <h4 className="font-semibold text-gray-800 break-words min-w-0">{event.name}</h4>
+                <h4 className="font-semibold text-gray-800 break-words min-w-0">{eventName(event)}</h4>
                 {!UNTIMED_EVENT_TYPES.has(event.event_type) && (
                   <span className="text-sm text-gray-600 ml-2">
                     {eventTimeLabel(event.time, settings.time_format, label)}

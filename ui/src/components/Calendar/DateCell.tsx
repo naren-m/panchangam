@@ -3,6 +3,7 @@ import { PanchangamData, Settings } from '../../types/panchangam';
 import { formatTime, isToday } from '../../utils/dateHelpers';
 import { getMoonPhase } from '../../utils/moonPhase';
 import { MoonShape } from './MoonShape';
+import { LocalizedName } from '../common/LocalizedName';
 import { Sunrise, Sunset, Star, Moon, Cake } from 'lucide-react';
 
 interface DateCellProps {
@@ -107,7 +108,12 @@ export const DateCell: React.FC<DateCellProps> = ({
             <div className="flex flex-col min-w-0">
               <span className="text-blue-700 font-medium truncate" title={data.tithi || 'Loading...'}>
                 {data.tithi ? (
-                  data.tithi.includes(' - ') ? data.tithi.split(' - ')[0] : data.tithi.split(' ')[0]
+                  <LocalizedName
+                    kind="tithi"
+                    name={data.tithi}
+                    locale={settings.locale}
+                    fallback={data.tithi.includes(' - ') ? data.tithi.split(' - ')[0] : data.tithi.split(' ')[0]}
+                  />
                 ) : (
                   'Loading...'
                 )}
@@ -124,7 +130,7 @@ export const DateCell: React.FC<DateCellProps> = ({
           <div className="flex items-center space-x-1">
             <Star className="w-3 h-3 text-purple-600" />
             <span className="text-purple-700 truncate">
-              {data.nakshatra}
+              <LocalizedName kind="nakshatra" name={data.nakshatra} locale={settings.locale} />
             </span>
           </div>
 
