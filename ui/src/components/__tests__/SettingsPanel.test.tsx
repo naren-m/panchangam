@@ -87,6 +87,13 @@ describe('SettingsPanel Component', () => {
     // Verify there are combobox elements (language and region selectors)
     const selects = screen.getAllByRole('combobox');
     expect(selects.length).toBeGreaterThanOrEqual(2); // Language and Region
+
+    // The request's region is this value, and the API only knows the state names.
+    const region = screen.getByRole('option', { name: 'Tamil Nadu' }).closest('select') as HTMLSelectElement;
+    for (const state of ['Tamil Nadu', 'Kerala', 'West Bengal', 'Gujarat', 'Maharashtra']) {
+      fireEvent.change(region, { target: { value: state } });
+      expect(mockOnSettingsChange).toHaveBeenLastCalledWith({ ...mockSettings, region: state });
+    }
   });
 
   it('calls onClose when close button is clicked', () => {

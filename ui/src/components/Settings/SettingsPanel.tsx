@@ -175,11 +175,12 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
             >
               <option value="global">Global</option>
-              <option value="tamil_nadu">Tamil Nadu</option>
-              <option value="kerala">Kerala</option>
-              <option value="bengal">West Bengal</option>
-              <option value="gujarat">Gujarat</option>
-              <option value="maharashtra">Maharashtra</option>
+              {/* State values are the names the API knows (regionalCalendars). */}
+              <option value="Tamil Nadu">Tamil Nadu</option>
+              <option value="Kerala">Kerala</option>
+              <option value="West Bengal">West Bengal</option>
+              <option value="Gujarat">Gujarat</option>
+              <option value="Maharashtra">Maharashtra</option>
               <option value="north_india">North India</option>
               <option value="south_india">South India</option>
             </select>
