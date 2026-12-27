@@ -62,6 +62,22 @@ message PanchangamData {
 
     // The lunar month at the same moment as the tithi (sunrise unless a clock time was sent)
     LunarMonth lunar_month = 15;
+
+    // The month as the request's region names it, at the same moment as lunar_month.
+    // Absent unless the region is Tamil Nadu, Kerala, West Bengal (or Bengal), Gujarat or Maharashtra.
+    RegionalMonth regional_month = 16;
+}
+
+// A month named the way one region names it
+message RegionalMonth {
+    // Month name (e.g. "Aadi", "Chingam", "Boishakh", "Kartik")
+    string name = 1;
+
+    // Which calendar the name belongs to (e.g. "Tamil solar month")
+    string calendar = 2;
+
+    // How that calendar counts its year (e.g. "The year starts with Chithirai.")
+    string convention = 3;
 }
 
 // The lunar month, counted both ways

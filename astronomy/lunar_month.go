@@ -152,6 +152,21 @@ func (c *LunarMonthCalculator) LunarMonthAt(ctx context.Context, t time.Time) (*
 	return month, nil
 }
 
+// SunSignAt returns the Sun's sidereal sign at t, 0 = Mesha.
+func (c *LunarMonthCalculator) SunSignAt(ctx context.Context, t time.Time) (int, error) {
+	ctx, span := c.observer.CreateSpan(ctx, "LunarMonthCalculator.SunSignAt")
+	defer span.End()
+
+	_, sun, err := c.elongation(ctx, t)
+	if err != nil {
+		span.RecordError(err)
+		return 0, err
+	}
+	sign := int(SiderealLongitude(sun, t) / 30)
+	span.SetAttributes(attribute.Int("sun_sign", sign))
+	return sign, nil
+}
+
 // MonthNames is the lunar month at an instant, counted both ways.
 type MonthNames struct {
 	Amanta     string // month ending at the new moon, with "Adhika " in an adhika month

@@ -301,8 +301,12 @@ describe('DayDetailModal with events as the API sends them', () => {
     how: 'It is the day after the evening when the Moon of Phalguna is full.',
   };
 
+  const tamilMonth = { name: 'Aadi', calendar: 'Tamil solar month', convention: 'The year starts with Chithirai.' };
+  const tamilLine = 'Tamil solar month: Aadi. The year starts with Chithirai.';
+
   it.each([
     ['with limb_intervals', base, false, ['Ugadi'], [], undefined, amantaFirst],
+    ['with a regional month', { ...base, regional_month: tamilMonth }, false, [], [], 'amanta', tamilLine],
     ['without limb_intervals', noIntervals, true, ['Ugadi'], [], 'purnimanta', purnimantaFirst],
     ['on Holi', { ...base, date: '2027-03-22' }, false, ['Holi', 'Phalguna Purnima'], [holi], 'amanta', amantaFirst],
     ['with no festival', base, false, [], [], 'solar', amantaFirst],
