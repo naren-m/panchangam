@@ -33,7 +33,7 @@ h1{font-size:clamp(27px,3.6vw,42px);line-height:1.08}
 #when{font-size:15px;opacity:.88}
 #done{position:absolute;z-index:2;top:calc(env(safe-area-inset-top,0px) + 12px);right:max(16px,env(safe-area-inset-right,0px));background:#0b0f16b8;border-color:#ffffff40;color:#fff}
 @media(max-width:560px){.acts button{font-size:14px;padding-inline:11px}.acts #zoom{padding-inline:14px}h1{max-width:76%}}
-#zb{position:absolute;z-index:2;right:max(16px,env(safe-area-inset-right,0px));bottom:12px;display:flex;gap:8px}#zb[hidden]{display:none}#zb button{width:44px;padding:0;font-size:22px;line-height:1;background:#0b0f16b8;border-color:#ffffff40;color:#fff}
+#zb{margin-left:auto;display:flex;gap:8px}#zb[hidden]{display:none}#zb button{width:44px;padding:0;font-size:22px;line-height:1;background:#0b0f16b8;border-color:#ffffff40;color:#fff}
 #hint{position:absolute;top:calc(env(safe-area-inset-top,0px) + 98px);left:max(16px,env(safe-area-inset-left,0px));font-size:14px;color:#ffffffc4;pointer-events:none}
 .acts{position:absolute;bottom:12px;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
 .acts button{pointer-events:auto;background:#0b0f16b8;border-color:#ffffff40;color:#fff}
@@ -96,7 +96,6 @@ a{color:var(--sa)}
  <div class="head"><h1 id="title">The sky above Milpitas</h1><p id="when"></p></div>
  <p id="err" hidden>The picture could not load here. The numbers and verses still work if the page has a connection.</p>
  <button id="done" hidden>Close</button>
- <div id="zb" hidden><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
  <p id="hint" hidden>Drag to turn, pinch or scroll to zoom</p>
  <div class="acts">
   <button id="zoom">Pull back to space</button>
@@ -107,6 +106,7 @@ a{color:var(--sa)}
   <button id="toMoon">Find the Moon</button>
   <button id="toSun">Find the Sun</button>
   <button id="thru" aria-pressed="false">See through</button>
+  <div id="zb" hidden><button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button></div>
  </div>
 </section>
 <section class="panel">
@@ -263,7 +263,7 @@ function eclText(){
  if(E&&!race){const h=fromHome(E),c=E.c;$('eName').textContent=eName(E);$('eDate').textContent=fmt(new Date(E.t),{weekday:'long',month:'long',day:'numeric',year:'numeric'});
   $('eCap').textContent=E.k=='S'?(S.ts&&P!=home||h.ok?`From ${p[0]}: ${Math.round(S.ob*100)}% of the Sun is covered now.`:`Not over ${p[0]}. Stand under the shadow to see it.`):`${Math.round(S.um*100)}% of the Moon is in the Earth's shadow now.`;
   $('eWhy').textContent=E.k=='S'?`The Moon is ${S.lat>=0?'just north':'just south'} of the Sun's path, close to ${n}, so at new Moon it passes in front of the Sun.${E.g=='annular'?' The Moon is far away and looks small, so a ring of Sun is left.':''}`:`The Moon is full and close to ${n=='Rahu'?'Ketu':'Rahu'}, with the Sun near ${n} on the other side, so it goes through the Earth's shadow.${E.g=='partial'?' Only a part of it goes in.':''}`;
-  $('eHome').textContent=h.ok?(E.k=='S'?`You can see it from ${hp}: ${Math.round(h.c*100)}% covered at most, at ${fmt(new Date(h.t),{hour:'numeric',minute:'2-digit'})}.`:`You can see at least part of it from ${hp}.`):`It cannot be seen from ${hp}. It can be seen from ${c[0]}.`}
+  $('eHome').textContent=h.ok?(E.k=='S'?`You can see it from ${hp}: ${Math.round(h.c*100)}% covered at most, at ${fmt(new Date(h.t),{hour:'numeric',minute:'2-digit',timeZone:PLACES[home][3]})}${P==home?'':` ${hp} time`}.`:`You can see at least part of it from ${hp}.`):`It cannot be seen from ${hp}. It can be seen from ${c[0]}.`}
  else{$('eName').textContent=race?'Racing ahead':'When shadows line up';$('eDate').textContent=`The Sun is ${Math.round(dn)}° from ${n}.`;$('eCap').textContent=tName(S.ti);$('eWhy').textContent=dn<18?'The Sun is near a crossing point. This is eclipse season.':'The Sun is far from both crossing points. New and full Moons pass above or below, with no eclipse.';$('eHome').textContent='An eclipse needs two things at once: a new or full Moon, and the Sun close to Rahu or Ketu.'}
  face2();if(!race){list();book()}
 }
