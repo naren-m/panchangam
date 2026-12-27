@@ -49,6 +49,7 @@ const getLatestSettings = (): Settings => {
 describe('App settings', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
     hookMocks.useProgressivePanchangam.mockReturnValue({
       data: {},
       loading: false,
@@ -90,8 +91,8 @@ describe('App settings', () => {
     expect(getLatestSettings()).toBe(firstSettings);
   });
 
-  it('keeps calendar system changes in the settings passed to data loaders', async () => {
-    render(<App />);
+  it('keeps calendar system changes in the settings passed to data loaders, also after a reload', async () => {
+    const first = render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Use solar calendar' }));
@@ -99,5 +100,15 @@ describe('App settings', () => {
     await waitFor(() => {
       expect(getLatestSettings().calendar_system).toBe('solar');
     });
+
+    first.unmount();
+    const reloaded = render(<App />);
+    expect(getLatestSettings().calendar_system).toBe('solar');
+
+    // A stored value that is not a calendar system is ignored.
+    reloaded.unmount();
+    localStorage.setItem('panchangam_calendar_system', 'julian');
+    render(<App />);
+    expect(getLatestSettings().calendar_system).toBeUndefined();
   });
 });
