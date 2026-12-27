@@ -38,6 +38,10 @@ type CelestialBody struct {
 	SetTime          *time.Time             `json:"set_time,omitempty"`
 	TransitTime      *time.Time             `json:"transit_time,omitempty"`
 	Metadata         map[string]interface{} `json:"metadata,omitempty"`
+	// Topocentric is where the Sun or Moon is seen from the observer's place
+	// rather than from the Earth's centre, without refraction. Its distance is
+	// from the place. It is nil for the planets.
+	Topocentric *HorizontalCoordinates `json:"topocentric,omitempty"`
 	SiderealPosition
 }
 
@@ -145,11 +149,13 @@ func (s *SkyViewService) GetSkyView(ctx context.Context, observer Observer, t ti
 	// Add Sun
 	sun := s.createCelestialBody("sun", "Sun", "Surya", "सूर्य", "sun",
 		positions.Sun, -26.7, "#ffee00", observer, lst)
+	sun.Topocentric = topocentric(*sun.EquatorialCoords, observer, lst)
 	bodies = append(bodies, sun)
 
 	// Add Moon
 	moon := s.createCelestialBody("moon", "Moon", "Chandra", "चन्द्र", "moon",
 		positions.Moon, -12.6, "#ffffff", observer, lst)
+	moon.Topocentric = topocentric(*moon.EquatorialCoords, observer, lst)
 	moon.Metadata = map[string]interface{}{
 		"phase":            moonPos.Phase,
 		"illumination":     moonPos.Illumination,
@@ -339,6 +345,30 @@ func equatorialToHorizontal(equatorial EquatorialCoordinates, observer Observer,
 		Altitude: alt * radToDeg,
 		Distance: equatorial.Distance,
 	}
+}
+
+const (
+	kmPerAU     = 149597870.7
+	metresPerKm = 1000.0
+)
+
+// topocentric moves a geocentric position to the observer's place and returns
+// its direction there.
+func topocentric(geocentric EquatorialCoordinates, observer Observer, lst float64) *HorizontalCoordinates {
+	place, _ := astronomy.ObserverVectors(observer.Latitude*degToRad, lst*degToRad, observer.Altitude/metresPerKm)
+	sinRA, cosRA := math.Sincos(geocentric.RightAscension * degToRad)
+	sinDec, cosDec := math.Sincos(geocentric.Declination * degToRad)
+	km := geocentric.Distance * kmPerAU
+	x := km*cosDec*cosRA - place[0]
+	y := km*cosDec*sinRA - place[1]
+	z := km*sinDec - place[2]
+	distance := math.Sqrt(x*x + y*y + z*z)
+	horizontal := equatorialToHorizontal(EquatorialCoordinates{
+		RightAscension: math.Atan2(y, x) * radToDeg,
+		Declination:    math.Asin(z/distance) * radToDeg,
+		Distance:       distance / kmPerAU,
+	}, observer, lst)
+	return &horizontal
 }
 
 // GetLocalSiderealTime calculates Local Sidereal Time in degrees

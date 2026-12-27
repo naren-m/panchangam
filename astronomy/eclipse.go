@@ -350,13 +350,20 @@ func greenwichSidereal(jd float64) float64 {
 
 // observerAt returns the place's position in km and its zenith, on the equator of date.
 func observerAt(place GeoPoint, jd float64) (position, zenith vec) {
-	latitude := place.Latitude * DegToRad
 	angle := greenwichSidereal(jd) + place.Longitude*DegToRad
+	p, z := ObserverVectors(place.Latitude*DegToRad, angle, 0)
+	return p, z
+}
+
+// ObserverVectors returns a place's position in km from the Earth's centre and
+// its zenith, on the equator of date, for the WGS84 Earth. latitude and
+// siderealAngle (the local sidereal time) are in radians, height is in km.
+func ObserverVectors(latitude, siderealAngle, height float64) (position, zenith [3]float64) {
 	sinLat, cosLat := math.Sincos(latitude)
 	const e2 = earthFlatness * (2 - earthFlatness)
 	n := earthRadiusKm / math.Sqrt(1-e2*sinLat*sinLat)
-	sinA, cosA := math.Sincos(angle)
-	position = vec{n * cosLat * cosA, n * cosLat * sinA, n * (1 - e2) * sinLat}
+	sinA, cosA := math.Sincos(siderealAngle)
+	position = vec{(n + height) * cosLat * cosA, (n + height) * cosLat * sinA, (n*(1-e2) + height) * sinLat}
 	zenith = vec{cosLat * cosA, cosLat * sinA, sinLat}
 	return position, zenith
 }
