@@ -108,7 +108,7 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
               <span>Calendar System</span>
             </label>
             <select
-              value={settings.calendar_system || 'purnimanta'}
+              value={settings.calendar_system || 'amanta'}
               onChange={(e) => handleChange('calendar_system', e.target.value as Settings['calendar_system'])}
               className="w-full p-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent"
             >

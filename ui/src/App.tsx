@@ -10,6 +10,7 @@ import { getCurrentMonthDates } from './utils/dateHelpers';
 import { exportToCSV, exportToJSON } from './utils/exportHelpers';
 import { useBirthdayResults, useSavedBirthdays } from './hooks/useBirthdays';
 import { SelectedTimeProvider } from './hooks/useSelectedTime';
+import { loadCalendarSystem, saveCalendarSystem } from './services/calendarSystemStorage';
 
 // Lazy load heavy components to improve initial load performance
 const DayDetailModal = lazy(() => import('./components/DayDetail/DayDetailModal').then(module => ({ default: module.DayDetailModal })));
@@ -37,8 +38,9 @@ function App() {
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
-  const [settingsState, setSettingsState] = useState<Settings>({
+  const [settingsState, setSettingsState] = useState<Settings>(() => ({
     calculation_method: 'Drik',
+    calendar_system: loadCalendarSystem(),
     locale: 'en',
     region: 'California',
     time_format: '12',
@@ -49,9 +51,13 @@ function App() {
       timezone: 'America/Los_Angeles',
       region: 'California'
     }
-  });
+  }));
 
   const settings = settingsState;
+
+  useEffect(() => {
+    if (settings.calendar_system) saveCalendarSystem(settings.calendar_system);
+  }, [settings.calendar_system]);
 
   const year = currentDate.getFullYear();
   const month = currentDate.getMonth();

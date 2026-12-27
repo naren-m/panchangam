@@ -148,6 +148,8 @@ describe('FiveAngas change times', () => {
       'started at 6:30 AM, when the Moon was 0° ahead of the Sun'],
     ['the North India month', <LunarMonthLine month={{ amanta: 'Margashirsha', purnimanta: 'Pausha', amanta_full_moon_nakshatra: 6, purnimanta_full_moon_nakshatra: 8 }} />,
       () => screen.getByRole('button', { name: 'Pausha' }), 'Enter', 'Why is it called Pausha?', 'falls in Pushya, the nakshatra the month is named after'],
+    ['the South India month, listed second', <LunarMonthLine system="purnimanta" month={{ amanta: 'Margashirsha', purnimanta: 'Pausha', amanta_full_moon_nakshatra: 6, purnimanta_full_moon_nakshatra: 8 }} />,
+      () => screen.getByRole('button', { name: 'Margashirsha' }), 'click', 'Why is it called Margashirsha?', 'falls in Ardra, next door to Mrigashira'],
     ['the month', <LunarMonthLine month={{ amanta: 'Margashirsha', purnimanta: 'Pausha', amanta_full_moon_nakshatra: 6 }} />,
       () => screen.getByRole('button', { name: 'Margashirsha' }), ' ', 'Why is it called Margashirsha?', 'नक्षत्रनाम्ना मासास्तु'],
   ] as const)('opens the explanation from %s and gives focus back', async (_n, view, find, via, title, why) => {
@@ -250,8 +252,11 @@ describe('DayDetailModal with events as the API sends them', () => {
     { name: 'Gulika Kalam', time: '14:35:00', event_type: 'GULIKA_KALAM', quality: 'inauspicious' },
     { name: 'Abhijit Muhurta', time: '12:14:00', event_type: 'ABHIJIT_MUHURTA', quality: 'auspicious' },
   ];
-  const modal = (data: PanchangamData) =>
-    render(<DayDetailModal date={new Date(2025, 0, 13)} data={data} settings={settings} onClose={() => {}} />);
+  const modal = (data: PanchangamData, calendar_system?: Settings['calendar_system']) =>
+    render(<DayDetailModal date={new Date(2025, 0, 13)} data={data} settings={{ ...settings, calendar_system }} onClose={() => {}} />);
+
+  const amantaFirst = 'Pausha. In North India: Magha.';
+  const purnimantaFirst = 'Magha. In South India (Amanta): Pausha.';
 
   const holi = {
     name: 'Holi',
@@ -260,18 +265,18 @@ describe('DayDetailModal with events as the API sends them', () => {
   };
 
   it.each([
-    ['with limb_intervals', base, false, ['Ugadi'], []],
-    ['without limb_intervals', noIntervals, true, ['Ugadi'], []],
-    ['on Holi', { ...base, date: '2027-03-22' }, false, ['Holi', 'Phalguna Purnima'], [holi]],
-    ['with no festival', base, false, [], []],
-  ])('opens and lists the right rows %s', (_n, data, limbRowsStay, festivals, festival_info) => {
+    ['with limb_intervals', base, false, ['Ugadi'], [], undefined, amantaFirst],
+    ['without limb_intervals', noIntervals, true, ['Ugadi'], [], 'purnimanta', purnimantaFirst],
+    ['on Holi', { ...base, date: '2027-03-22' }, false, ['Holi', 'Phalguna Purnima'], [holi], 'amanta', amantaFirst],
+    ['with no festival', base, false, [], [], 'solar', amantaFirst],
+  ] as const)('opens and lists the right rows %s', (_n, data, limbRowsStay, festivals, festival_info, system, monthLine) => {
     const sent = [
       ...apiEvents,
       ...festivals.map(f => ({ name: `Festival: ${f}`, time: '00:00:00', event_type: 'FESTIVAL' as const, quality: 'auspicious' as const })),
     ];
-    const { container } = modal({ ...data, events: sent, festivals, festival_info,
-      lunar_month: { amanta: 'Pausha', purnimanta: 'Magha' } });
-    expect(screen.getByRole('region', { name: 'Lunar month' })).toHaveTextContent('Pausha. In North India: Magha.');
+    const { container } = modal({ ...data, events: sent, festivals: [...festivals], festival_info: [...festival_info],
+      lunar_month: { amanta: 'Pausha', purnimanta: 'Magha' } }, system);
+    expect(screen.getByRole('region', { name: 'Lunar month' })).toHaveTextContent(monthLine);
     // Each festival is shown once, above the five angas, and not as a timed event.
     const angas = screen.getByText('Vara');
     for (const name of festivals) {
