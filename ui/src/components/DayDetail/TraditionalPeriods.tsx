@@ -21,6 +21,10 @@ export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, 
     return null;
   }
 
+  // The API client marks Abhijit inauspicious on the day it is Durmuhurtam.
+  const isDurmuhurtam = (event: Event) =>
+    event.event_type === 'ABHIJIT_MUHURTA' && event.quality === 'inauspicious';
+
   const getEventColor = (eventType: string) => {
     switch (eventType) {
       case 'ABHIJIT_MUHURTA':
@@ -81,11 +85,11 @@ export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, 
         {traditionalEvents.map((event, index) => (
           <div 
             key={index} 
-            className={`p-3 rounded-lg border ${getEventColor(event.event_type)}`}
+            className={`p-3 rounded-lg border ${getEventColor(isDurmuhurtam(event) ? 'RAHU_KALAM' : event.event_type)}`}
           >
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center">
-                {getEventIcon(event.event_type)}
+                {getEventIcon(isDurmuhurtam(event) ? 'RAHU_KALAM' : event.event_type)}
                 <h4 className="font-semibold ml-2">
                   {getEventTitle(event.event_type)}
                 </h4>
@@ -96,7 +100,9 @@ export const TraditionalPeriods: React.FC<TraditionalPeriodsProps> = ({ events, 
             </div>
             
             <p className="text-sm opacity-90">
-              {getEventExplanation(event.event_type)}
+              {isDurmuhurtam(event)
+                ? 'The middle one of 15 equal parts of the daylight. On this weekday it is Durmuhurtam: by custom, many people do not begin new things in it.'
+                : getEventExplanation(event.event_type)}
             </p>
             
             <div className="mt-2">

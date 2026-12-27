@@ -77,6 +77,20 @@ describe('PanchangamApiClient', () => {
       requestId: 'test-request-id'
     };
 
+    it.each([
+      ['Wednesday', '2024-01-17', 'inauspicious'],
+      ['Thursday', '2024-01-18', 'auspicious'],
+    ])('marks Abhijit on a %s', async (_day, date, quality) => {
+      mockApiClient.get.mockResolvedValueOnce({
+        ...mockApiResponse,
+        data: { ...mockApiResponse.data, date, events: [{ name: 'Abhijit Muhurta', time: '12:00:00', event_type: 'ABHIJIT_MUHURTA' }] },
+      });
+
+      const result = await panchangamApiClient.getPanchangam({ ...validRequest, date });
+
+      expect(result.events[0].quality).toBe(quality);
+    });
+
     it('should make successful API call with valid parameters', async () => {
       mockApiClient.get.mockResolvedValueOnce(mockApiResponse);
 

@@ -5,6 +5,7 @@ import { FiveAngas } from '../FiveAngas';
 import { DayBar } from '../DayBar';
 import { MuhurtaTimeline } from '../MuhurtaTimeline';
 import { DayDetailModal } from '../DayDetailModal';
+import { TraditionalPeriods } from '../TraditionalPeriods';
 import { LunarMonthLine } from '../LunarMonthLine';
 import type { LimbInterval, Muhurta, PanchangamData, Settings } from '../../../types/panchangam';
 
@@ -212,6 +213,21 @@ describe('DayBar', () => {
   });
 });
 
+describe('Abhijit on the day bar and the period cards', () => {
+  it.each([
+    ['a Wednesday', 'inauspicious' as const, 'Abhijit (Durmuhurtam)', /it is Durmuhurtam/],
+    ['another day', 'auspicious' as const, 'Abhijit', /see it as a good time/],
+  ])('on %s', (_day, quality, label, explanation) => {
+    const events: PanchangamData['events'] = [{ name: 'Abhijit Muhurta', time: '11:52:00', event_type: 'ABHIJIT_MUHURTA', quality }];
+    render(<>
+      <DayBar data={{ ...base, events }} settings={settings} now={NOT_TODAY} />
+      <TraditionalPeriods events={events} settings={settings} />
+    </>);
+    expect(screen.getByRole('img', { name: new RegExp(`^${label.replace(/[()]/g, '\\$&')}, `) })).toBeInTheDocument();
+    expect(screen.getByText(explanation)).toBeInTheDocument();
+  });
+});
+
 describe('MuhurtaTimeline', () => {
   // Each muhurta is 24 minutes, starting at 06:30, so every range is different.
   const at = (minutes: number) => {
@@ -230,10 +246,31 @@ describe('MuhurtaTimeline', () => {
     render(<MuhurtaTimeline events={[]} settings={settings} muhurtas={muhurtas} date="2025-01-13" timezone="Asia/Kolkata" />);
     expect(screen.queryByText(/Muhurta 1$/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
-    expect(screen.getAllByRole('listitem')).toHaveLength(30);
+    expect(within(document.getElementById('muhurta-list')!).getAllByRole('listitem')).toHaveLength(30);
     expect(screen.getByText('6:30 AM to 6:54 AM')).toBeInTheDocument();
     // Muhurta 16 is the first night one: 390 + 24 * 15 = 750 minutes = 12:30 PM.
     expect(screen.getByText('12:30 PM to 12:54 PM')).toBeInTheDocument();
+  });
+
+  it('warns of Durmuhurtam and labels only the sourced muhurtas', () => {
+    // 2025-01-13 is a Monday: Durmuhurtam is muhurtas 9 and 12.
+    render(<MuhurtaTimeline events={[]} settings={settings} muhurtas={muhurtas} date="2025-01-13" timezone="Asia/Kolkata" />);
+    const warning = screen.getByRole('region', { name: 'Durmuhurtam' });
+    expect(warning).toHaveTextContent('Warning: Durmuhurtam on this day');
+    expect(within(warning).getAllByRole('listitem').map(li => li.textContent)).toEqual([
+      'Muhurta 9, Muhurta 9: 9:42 AM to 10:06 AM',
+      'Muhurta 12, Muhurta 12: 10:54 AM to 11:18 AM',
+    ]);
+    expect(warning).toHaveTextContent('Source: Muhurta Chintamani, Vivaha Prakarana.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show the 30 muhurtas' }));
+    const rows = within(document.getElementById('muhurta-list')!).getAllByRole('listitem');
+    const labelled = rows.flatMap((row, i) => {
+      const label = within(row).queryByText(/^(Good|Bad)$/)?.textContent;
+      return label ? [[i + 1, label]] : [];
+    });
+    expect(labelled).toEqual([[9, 'Bad'], [12, 'Bad'], [29, 'Good']]);
+    expect(rows[28]).toHaveTextContent('source: Vagbhata, Ashtanga Hridayam, Sutrasthana 2.1');
   });
 });
 
