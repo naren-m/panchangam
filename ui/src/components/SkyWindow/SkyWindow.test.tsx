@@ -668,12 +668,14 @@ describe('SkyWindow', () => {
   });
 
   it.each([
-    ['stays down when left alone', undefined, 'Total eclipse of the Sun', { eT: 0, cT: 0, gE: 1, ground: true, open: true }],
-    ['finishes the way down before it plays', 'Play', 'Total eclipse of the Sun', { eT: 0, cT: 0, gE: 1, ground: true, open: true }],
-    ['goes back up', 'See it from space', 'Total eclipse of the Sun', { eT: 1, cT: 1, gE: 0, ground: false, open: true }],
-    ['goes on to the next one', 'Next one', 'Partial eclipse of the Moon', { eT: 1, cT: 1, gE: 0, ground: false, open: true }],
-    ['closes', 'Close', 'The sky above Milpitas', { eT: 0, cT: 0, gE: 0, open: false }],
-  ])('flies down to the place, and %s', async (_, name, heading, ends) => {
+    ['stays down when left alone', [], 'Total eclipse of the Sun', { eT: 0, cT: 0, gE: 1, ground: true, open: true }],
+    ['finishes the way down before it plays', ['Play'], 'Total eclipse of the Sun', { eT: 0, cT: 0, gE: 1, ground: true, open: true }],
+    ['goes back up', ['See it from space'], 'Total eclipse of the Sun', { eT: 1, cT: 1, gE: 0, ground: false, open: true }],
+    ['goes all the way up to the whole picture', ['See it from space', 'Whole picture'], 'Total eclipse of the Sun',
+      { eT: 1, cT: 0, gE: 0, ground: false, open: true }],
+    ['goes on to the next one', ['Next one'], 'Partial eclipse of the Moon', { eT: 1, cT: 1, gE: 0, ground: false, open: true }],
+    ['closes', ['Close'], 'The sky above Milpitas', { eT: 0, cT: 0, gE: 0, open: false }],
+  ])('flies down to the place, and %s', async (_, taps, heading, ends) => {
     const clock = clockwork();
     reducedMotion(true);
     await openSky();
@@ -689,8 +691,11 @@ describe('SkyWindow', () => {
     expect(view().moment.ms).toBe(totalMiddle - 84 * MINUTE);
     through(1300);
     expect(eclipseView().gE).toBeCloseTo(.5, 1);
-    if (name) await press(name);
-    else {
+    for (const name of taps) {
+      await press(name);
+      through(1300);
+    }
+    if (!taps.length) {
       through(1300 + 4500);
       expect(view().moment.ms).toBeCloseTo(totalMiddle - 42 * MINUTE, -5);
       expect(button('Pause')).toBeInTheDocument();
@@ -699,7 +704,8 @@ describe('SkyWindow', () => {
     expect(clock.running()).toBe(0);
     expect(title()).toBe(heading);
     expect(view().eclipse).toMatchObject(ends);
-    if (!name) expect(view().moment.ms).toBe(totalMiddle);
+    expect(view().zoom).toBe(ends.eT);
+    if (!taps.length) expect(view().moment.ms).toBe(totalMiddle);
   });
 
   it('says so when the place or the new home cannot be loaded, and stays where it is', async () => {
@@ -718,5 +724,71 @@ describe('SkyWindow', () => {
     await chooseHome('Hyderabad');
     expect(screen.getByRole('alert')).toHaveTextContent('Could not load the eclipse');
     expect(eclipseView().gE).toBe(1);
+  });
+
+  /** Holds back the next answer of the eclipse service until the test gives it, or fails it. */
+  const holdAnswer = () => {
+    let give: (ok: boolean) => Promise<void> = async () => {};
+    vi.mocked(fetchComingEclipses).mockImplementationOnce((after, place) => new Promise((resolve, reject) => {
+      give = async ok => act(async () => { if (ok) resolve(await answer(after, place)); else reject(new Error('offline')); });
+    }));
+    return (ok: boolean) => give(ok);
+  };
+  const inSpaceOver = (home: string) => {
+    expect(text('#when')).toMatch(new RegExp(`^${home} time, `));
+    expect(text('#eList')).toContain(`Seen from ${home}`);
+    expect(eclipseView()).toMatchObject({ eT: 1, gE: 0, ground: false });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  };
+  it.each<[string, string, () => Promise<void>]>([
+    ['the place to stand, after another button', 'Milpitas', async () => {
+      const give = holdAnswer();
+      await press('Stand in Accra');
+      await press('Whole picture');
+      await give(true);
+    }],
+    ['a home that is no longer chosen', 'London', async () => {
+      const giveOld = holdAnswer();
+      await chooseHome('Hyderabad');
+      const giveNew = holdAnswer();
+      await chooseHome('London');
+      await giveOld(true);
+      await giveNew(true);
+    }],
+    ['the next eclipse, asked for the old home', 'Hyderabad', async () => {
+      const give = holdAnswer();
+      await press('Next one');
+      await chooseHome('Hyderabad');
+      await give(true);
+      expect(title()).toBe('Total eclipse of the Sun');
+    }],
+    ['a failed home, after the next eclipse came', 'London', async () => {
+      const give = holdAnswer();
+      await chooseHome('London');
+      await press('Next one');
+      await give(false);
+    }],
+    ['a failed home, before the next eclipse came', 'London', async () => {
+      const giveHome = holdAnswer();
+      await chooseHome('London');
+      const giveNext = holdAnswer();
+      await press('Next one');
+      await giveHome(false);
+      await giveNext(true);
+    }],
+    ['a failed home, and then the old home again', 'Milpitas', async () => {
+      const give = holdAnswer();
+      await chooseHome('London');
+      await give(false);
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      await chooseHome('Milpitas');
+    }],
+  ])('is not misled by a late or failed answer: %s', async (_, home, steps) => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await openSky();
+    await press('Next eclipse');
+    await steps();
+    inSpaceOver(home);
   });
 });

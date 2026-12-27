@@ -244,6 +244,8 @@ export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
         offset: -reach, moment: first, whole: false, playing: false, turned: sky.current.turned,
       };
       setView(shown.current);
+      // a new home may have failed while this was loading
+      setFailed(false);
       opened();
       if (calm()) {
         fly({ zoom: 1, eT: 1, cT: 0, gE: 0 }, 0);
@@ -305,16 +307,18 @@ export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
   // A new home, while the view is open: the list and the words change, and in space the clock and the disc too.
   useEffect(() => {
     const old = homeSky.current;
-    if (!shown.current || !old || old.home === place) return;
+    if (!shown.current || !old) return;
+    setFailed(false);
+    if (old.home === place) return;
+    // a later eclipse or a later home has its own answer
+    const wanted = () => shown.current && homeNow.current === place && homeSky.current === old;
     const { eclipse: { middle: which }, since, middle, reach } = old;
     void Promise.all([fetchComingEclipses(since, place), around(place, middle, reach)]).then(([coming, moments]) => {
-      // a later eclipse or a later home has its own answer
-      if (!shown.current || homeNow.current !== place || homeSky.current!.eclipse.middle !== which) return;
+      if (!wanted()) return;
       const eclipse = coming.find(e => e.middle === which)!;
       homeSky.current = { home: place, since, coming, eclipse, middle, reach, moments };
-      const { eclipse: arrived, ground, offset } = shown.current;
+      const { eclipse: arrived, ground, offset } = shown.current!;
       change({ home: place, coming, stand: standFrom(homeSky.current), eclipse: arrived && eclipse });
-      setFailed(false);
       if (ground) return;
       sky.current!.place = place;
       change({ place });
@@ -323,7 +327,7 @@ export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
       jump(offset);
     }).catch(error => {
       console.error(error);
-      if (shown.current && homeNow.current === place) setFailed(true);
+      if (wanted()) setFailed(true);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new home starts this; the rest is read from refs
   }, [place]);
@@ -331,7 +335,8 @@ export function useEclipse({ place, sky, camera, draw, fly, aim }: Options) {
   const toggleWhole = () => {
     stop();
     change({ whole: !shown.current!.whole });
-    fly({ cT: shown.current!.whole ? 0 : 1 }, calm() ? 0 : 1700);
+    // all of it, because this flight may replace the one up from the ground
+    fly({ zoom: 1, eT: 1, gE: 0, cT: shown.current!.whole ? 0 : 1 }, calm() ? 0 : 1700);
   };
 
   const togglePlay = () => {

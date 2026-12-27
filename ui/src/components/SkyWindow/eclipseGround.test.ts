@@ -67,7 +67,8 @@ describe('where to stand', () => {
     ['Sydney', 46.14, -60.19, home.timezone, 'Milpitas'],
   ])('gives %s its own clock, or home\'s and says so', (name, latitude, longitude, timezone, clock) => {
     const place = cityPlace({ name, latitude, longitude }, home);
-    expect(place).toMatchObject({ name, latitude, longitude, timezone });
+    expect(place).toMatchObject({ name, timezone });
+    expect(PLACES.includes(place)).toBe(name === 'Hyderabad');
     expect(place.clock).toBe(clock);
   });
 

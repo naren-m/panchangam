@@ -5,7 +5,7 @@ import { cityPlace, type StandingPlace } from './eclipseGround';
 import { toEclipseMoment, type EclipseMoment } from './eclipseMath';
 import { comingWords, eclipseClock, eclipseWords, raceWords } from './eclipseText';
 import fixture from './eclipses.fixture.json';
-import { PLACES } from './skyMath';
+import { PLACES, type Place } from './skyMath';
 
 const [home] = PLACES;
 const coming = fixture.coming.Milpitas as ComingEclipse[];
@@ -16,7 +16,7 @@ const best = (day: string) => cityPlace(eclipse(day).best_place!, home);
 const luxor = best('2027-08-02');
 
 describe('the words of an eclipse', () => {
-  it.each<[string, ComingEclipse, EclipseMoment, StandingPlace, object]>([
+  it.each<[string, ComingEclipse, EclipseMoment, StandingPlace, object, Place?]>([
     ['a ring of Sun, not seen from home', eclipse('2027-02-06'), middleSky('2027-02-06'), home, {
       name: 'Ring eclipse of the Sun', date: 'Saturday, February 6, 2027',
       covered: 'Not over Milpitas. Stand under the shadow to see it.',
@@ -35,6 +35,11 @@ describe('the words of an eclipse', () => {
     ['the same, from somewhere else: the time stays home\'s and says so', eclipse('2029-01-14'), sky(fixture.ground[2].steps[2].sky), luxor, {
       home: 'You can see it from Milpitas: 56% covered at most, at 8:22 AM Milpitas time.',
     }],
+    ['the place the person stands in, when it has become home', {
+      ...eclipse('2028-07-22'), local: { visible: true, fraction: 1, middle: '2028-07-22T04:02:00Z' },
+    }, middleSky('2027-08-02'), best('2028-07-22'), {
+      home: 'You can see it from Sydney: 100% covered at most, at 2:02 PM.',
+    }, PLACES.find(p => p.name === 'Sydney')],
     ['a red Moon, seen from home', eclipse('2028-12-31'), middleSky('2028-12-31'), home, {
       name: 'Total eclipse of the Moon', date: 'Sunday, December 31, 2028', covered: "100% of the Moon is in the Earth's shadow now.",
       // the Sun is near Rahu, so the Moon is at Ketu
@@ -49,8 +54,8 @@ describe('the words of an eclipse', () => {
     ['one that no city sees', { ...eclipse('2027-02-06'), best_place: undefined }, middleSky('2027-02-06'), home, {
       home: 'It cannot be seen from Milpitas.',
     }],
-  ])('%s', (_, one, moment, place, words) => {
-    expect(eclipseWords(one, moment, place, home)).toMatchObject(words);
+  ])('%s', (_, one, moment, place, words, at = home) => {
+    expect(eclipseWords(one, moment, place, at)).toMatchObject(words);
   });
 
   it.each([

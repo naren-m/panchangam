@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Mesh, MeshBasicMaterial, Scene, ShaderMaterial, Sprite, Vector4 } from 'three';
 import type { SkySnapshot } from '../../services/skyViewApi';
 import { SUN_DRAWN } from './eclipseGround';
-import { nodePlaces, toEclipseMoment, type EclipseMoment } from './eclipseMath';
+import { covered, nodePlaces, toEclipseMoment, type EclipseMoment } from './eclipseMath';
 import fixture from './eclipses.fixture.json';
 import { createGroundScene, type GroundView } from './groundScene';
 import { PLACES, R, dirE, type Place, type SkyMoment } from './skyMath';
@@ -157,9 +157,10 @@ describe('the eclipse view', () => {
   };
   it.each([
     // the part covered, from the API; the light of the open Sun, the corona and the stars
-    ['a total Sun', 'sun', ...seenFrom(luxor, luxor.steps[3].sky), { corona: true, halo: 0, stars: .75, names: false }],
-    ['a part of the Sun', 'sun', ...seenFrom(accra, accra.steps[2].sky), { corona: false, halo: 1, stars: 0, names: false }],
-    ['the red Moon', 'moon', PLACES.find(p => p.name === 'Hyderabad')!, null, { corona: false, halo: 0, stars: 1, names: true }],
+    ['a total Sun', 'sun', ...seenFrom(luxor, luxor.steps[3].sky), { part: 1, corona: true, halo: 0, stars: .75, dim: true, names: false }],
+    ['a part of the Sun', 'sun', ...seenFrom(accra, accra.steps[2].sky), { part: .2437, corona: false, halo: 1, stars: 0, dim: false, names: false }],
+    ['a thin Sun', 'sun', ...seenFrom(accra, accra.steps[4].sky), { part: .777, corona: false, halo: .5, stars: 0, dim: true, names: false }],
+    ['the red Moon', 'moon', PLACES.find(p => p.name === 'Hyderabad')!, null, { part: null, corona: false, halo: 0, stars: 1, dim: false, names: true }],
   ] as const)('from the ground draws %s large, in the sky of that moment', (_, body, place, seen, wanted) => {
     const paint: object = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }), set: () => true });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(paint as never);
@@ -191,6 +192,13 @@ describe('the eclipse view', () => {
     expect(halo.material.opacity).toBeCloseTo(wanted.halo, 1);
     const stars = find<Mesh>(o => o.type === 'Points').material as ShaderMaterial;
     expect(stars.uniforms.o.value).toBeCloseTo(wanted.stars, 1);
+    // the discs cover what the API says, to 2 percentage points
+    const drawnPart = () => covered(sun().position.angleTo(moon().position) / R, drawnRadius(sun()), drawnRadius(moon()));
+    if (wanted.part !== null) expect(Math.abs(drawnPart() - wanted.part)).toBeLessThan(.02);
+    // the Earth's shadow is on the Moon only when the Moon is in it
+    expect((moon().material as ShaderMaterial).uniforms.kind.value).toBe(body === 'moon' ? 1 : 0);
+    const skyTop = () => (find<Mesh>(o => (o.material as ShaderMaterial)?.uniforms?.top).material as ShaderMaterial).uniforms.top.value.b as number;
+    const eclipsedTop = skyTop();
     const names = () => [...tags.querySelectorAll('span')].map(e => e.textContent).filter(Boolean);
     expect(names().includes('Moon')).toBe(wanted.names);
     // no compass, no nakshatras and no Sun's name over the eclipse
@@ -202,6 +210,7 @@ describe('the eclipse view', () => {
     // without the eclipse they are as large as on any day, and the sky is not dimmed
     show(0);
     expect(drawnRadius(sun())).toBeLessThan(5);
+    expect(eclipsedTop < skyTop() - .02).toBe(wanted.dim);
     expect(sprites().filter(s => s.renderOrder === 4).pop()!.visible).toBe(false);
     picture.dispose();
   });

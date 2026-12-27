@@ -52,10 +52,14 @@ export interface StandingPlace extends Place {
   clock?: string;
 }
 
-/** The API's city as a place to stand. A city with no known time zone keeps the home clock, and says so. */
+/**
+ * The API's city as a place to stand: the app's own place when it is one, so that it can be told from home.
+ * A city with no known time zone keeps the home clock, and says so.
+ */
 export function cityPlace({ name, latitude, longitude }: NonNullable<ComingEclipse['best_place']>, home: Place): StandingPlace {
   const known = PLACES.find(p => p.name === name && Math.abs(p.latitude - latitude) < 1 && Math.abs(p.longitude - longitude) < 1);
-  const timezone = known?.timezone ?? ZONES[name];
+  if (known) return known;
+  const timezone = ZONES[name];
   return { name, latitude, longitude, ...(timezone ? { timezone } : { timezone: home.timezone, clock: home.name }) };
 }
 
