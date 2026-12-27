@@ -29,7 +29,7 @@ const chosen: Settings = {
   ...defaults,
   location: chennai,
   region: 'Tamil Nadu',
-  locale: 'ta',
+  locale: 'te',
   time_format: '24',
   naazhikai: true,
 };
