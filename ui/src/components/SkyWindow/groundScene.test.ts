@@ -107,7 +107,7 @@ describe('the constellations from the ground', () => {
   const night = Date.parse('2026-12-27T08:00:00Z'), noon = Date.parse('2026-12-26T20:00:00Z');
   // The Moon in Karka, high at midnight in Milpitas; at noon it is below the horizon.
   const sky = (ms: number): SkyMoment => ({
-    ms, sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24.23, gast: ms === night ? 217 : 37,
+    ms, sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24.23, rahu: 299, gast: ms === night ? 217 : 37,
   });
   const found = (moment: SkyMoment, see: boolean, width: number, height: number) => {
     const aim = aimAt(altaz(moonAndRashi(moment), frameAt(PLACES[0], moment.gast)), width, height);
@@ -175,7 +175,7 @@ describe('the constellations from the ground', () => {
     const covered: string[] = [], lost: string[] = [], misplaced: string[] = [];
     month.hours.forEach(([sun, moon, ayanamsa], n) => {
       const ms = Date.parse(month.start) + n * 3_600_000;
-      const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, gast: (64.7 + n * 15.04107) % 360 };
+      const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, rahu: 299, gast: (64.7 + n * 15.04107) % 360 };
       const rashi = RASHIS[rashiIndex(moon, ayanamsa)];
       const moonAt = altaz(dirE(moon), frameAt(PLACES[0], moment.gast));
       // the camera does not tilt far enough down to show a Moon deep under the horizon
