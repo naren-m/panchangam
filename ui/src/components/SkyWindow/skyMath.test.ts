@@ -98,6 +98,7 @@ describe('the edges of the slices, the rings and the slider', () => {
     ['a place off the stage is passed over', () => placed([], label(2, [500, 100], [200, 100])), [[180, 95]]],
     ['a place to avoid gives way to a later one', () => placed([], { ...label(2, [100, 100], [200, 100]), avoid: x => x < 150 }), [[180, 95]]],
     ['a place to avoid is still better than none', () => placed([[180, 80, 220, 120]], { ...label(2, [100, 100], [200, 100]), avoid: x => x < 150 }), [[80, 95]]],
+    ['a strict name is left out rather than put where it is to be avoided', () => placed([[180, 80, 220, 120]], { ...label(2, [100, 100], [200, 100]), avoid: x => x < 150, strict: true }), [null]],
     ['a name at an edge is written whole', () => placed([], label(2, [100, 2]), label(2, [200, 299])), [[80, 4], [180, 286]]],
     ['just before 12°', () => tithiSlice(100, 111.999), 0],
     ['just after 12°', () => tithiSlice(100, 112.001), 1],

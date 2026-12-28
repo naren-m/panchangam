@@ -341,6 +341,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
         /** Where to try it, the best first; the places may depend on its width. */
         at: (width: number) => [number, number][];
         avoid?: Label['avoid'];
+        strict?: Label['strict'];
         text: string;
         className: string;
         rank: number;
@@ -416,12 +417,16 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
         if (starsShown > .5) {
           // with the Earth solid, what is below the horizon is hidden, and so is its name
           const seen = (v: Vector3) => (see || altaz(v, frame).alt > -2 ? project(v.clone().multiplyScalar(398)) : null);
-          // nearer another constellation's lines, the name of the Moon's rashi would be read as theirs
+          // nearer another constellation's lines, the name of the Moon's rashi would be read as theirs.
+          // The camera may not reach a Moon under the horizon: then only lines in clear view count,
+          // and with none of its own nearest, the name is left out.
+          const under = moonAlt < 0;
           const lines = RASHIS.flatMap((_, i) => constellationLines(i, moment.ms).map(seen)
             .flatMap(at => (at && at[0] >= 0 && at[0] <= W && at[1] >= 0 && at[1] <= H ? [{ i, at }] : [])));
           const wrong = (x: number, y: number) => {
-            let nearest = rashi, least = Infinity;
+            let nearest = under ? -1 : rashi, least = Infinity;
             for (const { i, at } of lines) {
+              if (under && clear.some(([l, top, r, bottom]) => at[0] > l && at[0] < r && at[1] > top && at[1] < bottom)) continue;
               const away = Math.hypot(at[0] - x, at[1] - y);
               if (away < least) [nearest, least] = [i, away];
             }
@@ -444,7 +449,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
               }
             }
             if (places.length) {
-              names.push({ at: () => places, avoid: theMoons ? wrong : undefined, text, className: theMoons ? '' : 'dim', rank: theMoons ? 2 : 4, word: text });
+              names.push({ at: () => places, avoid: theMoons ? wrong : undefined, strict: theMoons && under, text, className: theMoons ? '' : 'dim', rank: theMoons ? 2 : 4, word: text });
             }
           });
         }
@@ -513,7 +518,8 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       });
       const places = placeLabels(labels.map((element, n) => {
         const width = element.offsetWidth, height = element.offsetHeight;
-        return { width, height, at: names[n].at(width), avoid: names[n].avoid, rank: names[n].rank };
+        const { at, avoid, strict, rank } = names[n];
+        return { width, height, at: at(width), avoid, strict, rank };
       }), clear, W, H);
       places.forEach((place, n) => {
         const element = labels[n], { word, verse, anchor, parts } = names[n];
