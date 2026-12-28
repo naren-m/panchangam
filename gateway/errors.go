@@ -58,7 +58,6 @@ func customErrorHandler(ctx context.Context, mux *runtime.ServeMux, marshaler ru
 		"http_status", httpStatus,
 		"grpc_code", status.Code(err),
 		"error_code", apiError.Error.Code,
-		"message", apiError.Error.Message,
 		"request_id", requestID,
 		"path", r.URL.Path,
 		"method", r.Method,

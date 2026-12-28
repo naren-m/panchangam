@@ -1,8 +1,10 @@
 package gateway
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -42,23 +44,46 @@ func TestWriteHealthCheckResponseReturnsWriteError(t *testing.T) {
 }
 
 func TestLoggingMiddleware(t *testing.T) {
-	nextCalled := false
-	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		nextCalled = true
-		w.WriteHeader(http.StatusOK)
-	})
+	const asked = "date=2014-11-13&time=03:30:00&lat=16.5062&lng=80.648&tz=Asia/Kolkata"
+	tests := []struct {
+		name, path, query string
+	}{
+		{"no query", "/test", ""},
+		{"a birthday", indianBirthdayPath, asked},
+		{"a day's panchangam", "/api/v1/panchangam", asked},
+		{"a sky", "/api/v1/sky-view", asked},
+		{"the current tithi", "/api/v1/tithi/current", asked},
+		{"eclipses", "/api/v1/eclipses", asked},
+		{"a route of tomorrow", "/api/v2/anything", asked},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logs bytes.Buffer
+			oldLogger := logger
+			logger = slog.New(slog.NewTextHandler(&logs, nil))
+			t.Cleanup(func() { logger = oldLogger })
 
-	handler := loggingMiddleware(next)
+			nextCalled := false
+			handler := loggingMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				nextCalled = true
+				assert.Equal(t, tt.query, r.URL.RawQuery, "the handler still gets the query")
+				w.WriteHeader(http.StatusOK)
+			}))
 
-	req := httptest.NewRequest("GET", "/test", nil)
-	req.Header.Set("X-Request-Id", "test-123")
-	w := httptest.NewRecorder()
+			req := httptest.NewRequest("GET", tt.path+"?"+tt.query, nil)
+			req.Header.Set("X-Request-Id", "test-123")
+			w := httptest.NewRecorder()
+			handler.ServeHTTP(w, req)
 
-	handler.ServeHTTP(w, req)
-
-	assert.True(t, nextCalled)
-	assert.Equal(t, "test-123", w.Header().Get("X-Request-Id"))
-	assert.NotEmpty(t, w.Header().Get("X-Response-Time"))
+			assert.True(t, nextCalled)
+			assert.Equal(t, "test-123", w.Header().Get("X-Request-Id"))
+			assert.NotEmpty(t, w.Header().Get("X-Response-Time"))
+			assert.Contains(t, logs.String(), "path="+tt.path)
+			for _, secret := range []string{"2014-11-13", "03:30", "16.5062", "80.648", "Kolkata"} {
+				assert.NotContains(t, logs.String(), secret)
+			}
+		})
+	}
 }
 
 func TestGenerateRequestID(t *testing.T) {

@@ -20,6 +20,9 @@ func TestCalculateSunTimes(t *testing.T) {
 		date     time.Time
 		desc     string
 		// Optional local "15:04:05" times, compared within tolerance, and tithi at sunrise.
+		// A wantSet before wantRise is on the next date.
+		// Unless desc names a reference, the times are what our formula gives. "First" and "last" are its days
+		// too: the real sky can differ by a minute or two, which moves them by one date.
 		wantRise, wantSet string
 		tolerance         time.Duration
 		wantTithi         int
@@ -134,11 +137,81 @@ func TestCalculateSunTimes(t *testing.T) {
 			wantRise: "06:59:55", wantSet: "16:53:43", tolerance: time.Second,
 		},
 		{
-			name:     "Reykjavik sunset after midnight",
+			name:     "Reykjavik 2027-06-16",
+			location: Location{Latitude: 64.1466, Longitude: -21.9426},
+			date:     time.Date(2027, 6, 16, 0, 0, 0, 0, loadZone(t, "Atlantic/Reykjavik")),
+			desc:     "Last day with sunset before midnight",
+			wantRise: "02:56:55", wantSet: "23:59:46", tolerance: time.Second,
+		},
+		{
+			name:     "Reykjavik 2027-06-17",
 			location: Location{Latitude: 64.1466, Longitude: -21.9426},
 			date:     time.Date(2027, 6, 17, 0, 0, 0, 0, loadZone(t, "Atlantic/Reykjavik")),
-			desc:     "No sunset on the asked date",
-			wantErr:  "no sunrise and sunset on 2027-06-17",
+			desc:     "First day with sunset after midnight (issue #288)",
+			wantRise: "02:56:13", wantSet: "00:00:54", tolerance: time.Second,
+		},
+		{
+			name:     "Reykjavik 2027-06-25",
+			location: Location{Latitude: 64.1466, Longitude: -21.9426},
+			date:     time.Date(2027, 6, 25, 0, 0, 0, 0, loadZone(t, "Atlantic/Reykjavik")),
+			desc:     "Reference from Meeus, Astronomical Algorithms, chapter 25",
+			wantRise: "02:57:09", wantSet: "00:03:05", tolerance: 2 * time.Minute,
+		},
+		{
+			name:     "Reykjavik 2027-06-29",
+			location: Location{Latitude: 64.1466, Longitude: -21.9426},
+			date:     time.Date(2027, 6, 29, 0, 0, 0, 0, loadZone(t, "Atlantic/Reykjavik")),
+			desc:     "Last day with sunset after midnight",
+			wantRise: "03:01:48", wantSet: "00:00:28", tolerance: time.Second,
+		},
+		{
+			name:     "Reykjavik 2027-06-30",
+			location: Location{Latitude: 64.1466, Longitude: -21.9426},
+			date:     time.Date(2027, 6, 30, 0, 0, 0, 0, loadZone(t, "Atlantic/Reykjavik")),
+			desc:     "Sunset is before midnight again",
+			wantRise: "03:03:22", wantSet: "23:59:18", tolerance: time.Second,
+		},
+		{
+			name:     "Oulu 2027-06-10",
+			location: Location{Latitude: 65.0121, Longitude: 25.4651},
+			date:     time.Date(2027, 6, 10, 0, 0, 0, 0, loadZone(t, "Europe/Helsinki")),
+			desc:     "First day with sunset after midnight, east",
+			wantRise: "02:32:25", wantSet: "00:02:31", tolerance: time.Second,
+		},
+		{
+			name:     "Oulu 2027-07-06",
+			location: Location{Latitude: 65.0121, Longitude: 25.4651},
+			date:     time.Date(2027, 7, 6, 0, 0, 0, 0, loadZone(t, "Europe/Helsinki")),
+			desc:     "Last day with sunset after midnight, east",
+			wantRise: "02:45:14", wantSet: "00:00:23", tolerance: time.Second,
+		},
+		{
+			name:     "Rovaniemi 2027-06-06",
+			location: Location{Latitude: 66.5039, Longitude: 25.7294},
+			date:     time.Date(2027, 6, 6, 0, 0, 0, 0, loadZone(t, "Europe/Helsinki")),
+			desc:     "The next day is polar day",
+			wantRise: "01:33:01", wantSet: "00:58:17", tolerance: time.Second,
+		},
+		{
+			name:     "Rovaniemi 2027-07-07",
+			location: Location{Latitude: 66.5039, Longitude: 25.7294},
+			date:     time.Date(2027, 7, 7, 0, 0, 0, 0, loadZone(t, "Europe/Helsinki")),
+			desc:     "The day before is polar day",
+			wantRise: "01:35:41", wantSet: "01:08:10", tolerance: time.Second,
+		},
+		{
+			name:     "Uelen 2027-06-07",
+			location: Location{Latitude: 66.1594, Longitude: -169.8086},
+			date:     time.Date(2027, 6, 7, 0, 0, 0, 0, loadZone(t, "Asia/Anadyr")),
+			desc:     "Two sunrises on one date, the first one counts",
+			wantRise: "00:02:30", wantSet: "22:33:08", tolerance: 5 * time.Second,
+		},
+		{
+			name:     "Uelen 2027-07-06",
+			location: Location{Latitude: 66.1594, Longitude: -169.8086},
+			date:     time.Date(2027, 7, 6, 0, 0, 0, 0, loadZone(t, "Asia/Anadyr")),
+			desc:     "Sunrise drifts across midnight and skips this date",
+			wantErr:  "no sunrise on this date at this place",
 		},
 	}
 
@@ -154,12 +227,16 @@ func TestCalculateSunTimes(t *testing.T) {
 			require.NotNil(t, sunTimes)
 
 			if tt.wantRise != "" {
+				setDate := tt.date
+				if tt.wantSet < tt.wantRise {
+					setDate = setDate.AddDate(0, 0, 1)
+				}
 				for _, c := range []struct {
-					got  time.Time
-					want string
-				}{{sunTimes.Sunrise, tt.wantRise}, {sunTimes.Sunset, tt.wantSet}} {
+					got, date time.Time
+					want      string
+				}{{sunTimes.Sunrise, tt.date, tt.wantRise}, {sunTimes.Sunset, setDate, tt.wantSet}} {
 					want, err := time.ParseInLocation("2006-01-02 15:04:05",
-						tt.date.Format("2006-01-02")+" "+c.want, tt.date.Location())
+						c.date.Format("2006-01-02")+" "+c.want, tt.date.Location())
 					require.NoError(t, err)
 					assert.WithinDuration(t, want, c.got, tt.tolerance)
 				}
@@ -290,12 +367,12 @@ func TestGetSunsetTime(t *testing.T) {
 		Latitude:  40.7128,
 		Longitude: -74.0060,
 	}
-	date := time.Date(2024, 6, 21, 0, 0, 0, 0, time.UTC)
+	date := time.Date(2024, 6, 21, 0, 0, 0, 0, loadZone(t, "America/New_York"))
 
 	sunset, err := GetSunsetTime(loc, date)
 	assert.NoError(t, err)
 	assert.NotZero(t, sunset)
-	assert.Equal(t, date.Day(), sunset.Day())
+	assert.Equal(t, date.Day(), sunset.In(date.Location()).Day())
 }
 
 func TestPolarConditions(t *testing.T) {

@@ -8,10 +8,11 @@ import (
 	"sync/atomic"
 	"time"
 
+	"log/slog"
+
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
-	"log/slog"
 )
 
 // ErrorSeverity represents the severity level of an error
@@ -138,7 +139,7 @@ func (er *ErrorRecorder) RecordEvent(ctx context.Context, eventName string, attr
 	// Log the event
 	slog.InfoContext(ctx, "Important event recorded",
 		"event_name", eventName,
-		"attributes", attributes,
+		"attributes", publicValues(attributes),
 		"timestamp", time.Now().Format(time.RFC3339),
 	)
 }
@@ -259,7 +260,7 @@ func (er *ErrorRecorder) recordToSpan(span trace.Span, enhancedErr *EnhancedErro
 func (er *ErrorRecorder) logStructuredError(ctx context.Context, enhancedErr *EnhancedError) {
 	// Determine log level based on severity
 	logArgs := []interface{}{
-		"error", enhancedErr.OriginalError.Error(),
+		"error", ErrorForLog(enhancedErr.OriginalError),
 		"error_type", enhancedErr.Context.Category,
 		"severity", enhancedErr.Context.Severity,
 		"operation", enhancedErr.Context.Operation,
@@ -282,7 +283,7 @@ func (er *ErrorRecorder) logStructuredError(ctx context.Context, enhancedErr *En
 	}
 
 	// Add additional context
-	for key, value := range enhancedErr.Context.Additional {
+	for key, value := range publicValues(enhancedErr.Context.Additional) {
 		logArgs = append(logArgs, key, value)
 	}
 
