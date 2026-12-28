@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Root } from '../../Root';
-import { PADA_EXPLANATION, RASHI_EXPLANATIONS } from '../../data/nameExplanations';
+import { PADA_EXPLANATION } from '../../data/nameExplanations';
 import { requestCache } from '../../services/api/requestCache';
 import { STORAGE_KEY, type SavedPerson } from '../../services/birthdayStorage';
 import { fakeCaches } from '../../test/fakeCaches';
@@ -85,7 +85,7 @@ function answerFrom({ moment, sky: [sun, moon, latitude, degrees, sidereal], nam
       return json({ snapshots: Array.from({ length: Number(get('count')) }, (_, i) => {
         const ms = start + i * step, hours = (ms - born) / HOUR;
         return {
-          timestamp: new Date(ms).toISOString(), ayanamsa: { name: 'Lahiri', degrees }, nodes: {},
+          timestamp: new Date(ms).toISOString(), ayanamsa: { name: 'Lahiri', degrees }, nodes: { rahu: { sidereal_longitude: 0 } },
           local_sidereal_time: sidereal + hours * 15.041,
           bodies: [
             { id: 'sun', ecliptic_coords: { longitude: sun + hours * .04, latitude: 0 } },
@@ -187,18 +187,18 @@ describe('the names of a birth moment', () => {
   });
 
   it('says what each new word means, and that nobody has checked it yet', () => {
-    expect(RASHI_EXPLANATIONS.map(({ name }) => name)).toEqual(RASHIS);
-    expect([PADA_EXPLANATION, ...RASHI_EXPLANATIONS].some(({ reviewed }) => reviewed)).toBe(false);
-    for (const word of [...RASHIS, 'Pada', 'Somavara', 'Shanivara']) {
+    expect(PADA_EXPLANATION.reviewed).toBe(false);
+    for (const word of ['Pada', 'Somavara', 'Shanivara']) {
       expect(wordMeaning(word)).toMatch(/^[A-Z].+\. Meaning not checked yet by a Sanskrit reader\.$/);
     }
-    expect(wordMeaning('Vrishabha')).toContain('A bull.');
+    // a rashi says the same here as everywhere else
+    expect(wordMeaning('Vrishabha')).toBe('Bull. Its constellation is Taurus.');
     expect(wordMeaning('nothing')).toBe('');
   });
 
   it('finds each place the Moon was in on a day, and when it moved on', () => {
     // half a degree an hour, from 1° before a rashi's end that is no nakshatra's end
-    const at = (hour: number): SkyMoment => ({ ms: hour * HOUR, sun: 0, moon: 24 + 29 + hour / 2, moonLatitude: 0, ayanamsa: 24, gast: 0 });
+    const at = (hour: number): SkyMoment => ({ ms: hour * HOUR, sun: 0, moon: 24 + 29 + hour / 2, moonLatitude: 0, ayanamsa: 24, rahu: 0, gast: 0 });
     const moments = Array.from({ length: 40 }, (_, i) => at(i - 5));
     const day = { start: 0, end: 24 * HOUR };
     const found = moonDay(moments, day)!;
@@ -318,8 +318,10 @@ describe('the birth sky', () => {
     await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
     expect(view().see).toBe(false);
     expect(lines()).toEqual([]);
-    // the title's own box keeps names off it
-    expect(view().title).toBeDefined();
+    // the lines over the buttons keep names off them
+    expect(view().buttons).toBeDefined();
+    // an eclipse starts from the present sky
+    expect(screen.queryByRole('button', { name: 'Next eclipse' })).toBeNull();
 
     act(() => { vi.advanceTimersByTime(2500); });
     expect(view()).toMatchObject({ see: true, through: 0 });

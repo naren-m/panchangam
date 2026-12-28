@@ -30,7 +30,7 @@ async function open(page: Page, path = '/') {
     return route.fulfill({ json: { snapshots: Array.from({ length: Number(query.get('count')) }, (_, i) => {
       const ms = start + i * step, hours = (ms - Date.parse(near.moment)) / HOUR;
       return {
-        timestamp: new Date(ms).toISOString(), ayanamsa: { name: 'Lahiri', degrees: 24.06 }, nodes: {},
+        timestamp: new Date(ms).toISOString(), ayanamsa: { name: 'Lahiri', degrees: 24.06 }, nodes: { rahu: { sidereal_longitude: 0 } },
         local_sidereal_time: sidereal + hours * 15.041,
         bodies: [
           { id: 'sun', ecliptic_coords: { longitude: sun + hours * .041, latitude: 0 } },

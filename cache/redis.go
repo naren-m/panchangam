@@ -13,6 +13,10 @@ import (
 
 var logger = log.Logger()
 
+// The errors of this file name no key: a key holds the date and place of a request,
+// and the gateway logs these errors.
+var errNilData = errors.New("nil cache data")
+
 var errRedisCacheUninitialized = errors.New("redis cache client is not initialized")
 
 // RedisCache represents a Redis-based cache
@@ -124,7 +128,7 @@ func (r *RedisCache) Get(ctx context.Context, key string) (*PanchangamCacheData,
 		if err == redis.Nil {
 			return nil, nil // Cache miss
 		}
-		return nil, fmt.Errorf("failed to get cache key %s: %w", key, err)
+		return nil, fmt.Errorf("failed to get cached data: %w", err)
 	}
 
 	var data PanchangamCacheData
@@ -133,7 +137,7 @@ func (r *RedisCache) Get(ctx context.Context, key string) (*PanchangamCacheData,
 		if err := r.Delete(ctx, key); err != nil {
 			logger.Error("Failed to delete corrupted cache entry", "key", key, "error", err)
 		}
-		return nil, fmt.Errorf("failed to decode cache key %s: %w", key, err)
+		return nil, fmt.Errorf("failed to decode cached data: %w", err)
 	}
 
 	// Check if data is still fresh (additional staleness check)
@@ -152,7 +156,7 @@ func (r *RedisCache) Get(ctx context.Context, key string) (*PanchangamCacheData,
 // Set stores panchangam data in cache
 func (r *RedisCache) Set(ctx context.Context, key string, data *PanchangamCacheData) error {
 	if data == nil {
-		return fmt.Errorf("nil cache data for key %s", key)
+		return errNilData
 	}
 	if err := r.ensureClient(); err != nil {
 		return err
@@ -165,7 +169,7 @@ func (r *RedisCache) Set(ctx context.Context, key string, data *PanchangamCacheD
 	}
 
 	if err := r.client.Set(ctx, key, jsonData, r.ttl).Err(); err != nil {
-		return fmt.Errorf("failed to set cache key %s: %w", key, err)
+		return fmt.Errorf("failed to set cached data: %w", err)
 	}
 
 	logger.Debug("Cache set", "key", key, "ttl", r.ttl)
@@ -202,7 +206,7 @@ func (r *RedisCache) GetBatch(ctx context.Context, keys []string) (map[string]*P
 			if err == redis.Nil {
 				continue // Cache miss for this key
 			}
-			return nil, fmt.Errorf("failed to get batch cache key %s: %w", keys[i], err)
+			return nil, fmt.Errorf("failed to get a batch cache entry: %w", err)
 		}
 
 		var data PanchangamCacheData
@@ -211,7 +215,7 @@ func (r *RedisCache) GetBatch(ctx context.Context, keys []string) (map[string]*P
 			if err := r.Delete(ctx, keys[i]); err != nil {
 				logger.Error("Failed to delete corrupted batch cache entry", "key", keys[i], "error", err)
 			}
-			return nil, fmt.Errorf("failed to decode batch cache key %s: %w", keys[i], err)
+			return nil, fmt.Errorf("failed to decode a batch cache entry: %w", err)
 		}
 
 		// Check staleness
@@ -236,9 +240,9 @@ func (r *RedisCache) SetBatch(ctx context.Context, data map[string]*PanchangamCa
 		return nil
 	}
 
-	for key, cacheData := range data {
+	for _, cacheData := range data {
 		if cacheData == nil {
-			return fmt.Errorf("nil cache data for key %s", key)
+			return errNilData
 		}
 	}
 	if err := r.ensureClient(); err != nil {
@@ -253,7 +257,7 @@ func (r *RedisCache) SetBatch(ctx context.Context, data map[string]*PanchangamCa
 
 		jsonData, err := json.Marshal(cacheData)
 		if err != nil {
-			return fmt.Errorf("failed to marshal batch cache data for key %s: %w", key, err)
+			return fmt.Errorf("failed to marshal batch cache data: %w", err)
 		}
 
 		pipe.Set(ctx, key, jsonData, r.ttl)

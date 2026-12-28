@@ -396,22 +396,7 @@ export const KARANA_EXPLANATIONS: NameExplanation[] = [
   karana('Naga', false, means('a snake')), karana('Kintughna', false),
 ];
 
-// ---------- Rashis and padas ----------
-
-const rashi = (name: string, meaning: string): NameExplanation => ({
-  name,
-  meaning,
-  sky: 'A rashi is one of 12 equal parts of the Moon\'s path, 30° each.',
-  sources: [],
-  reviewed: false,
-});
-
-/** In order from 0° of the sidereal circle. */
-export const RASHI_EXPLANATIONS: NameExplanation[] = [
-  rashi('Mesha', 'A ram.'), rashi('Vrishabha', 'A bull.'), rashi('Mithuna', 'A pair.'), rashi('Karka', 'A crab.'),
-  rashi('Simha', 'A lion.'), rashi('Kanya', 'A girl.'), rashi('Tula', 'Scales.'), rashi('Vrischika', 'A scorpion.'),
-  rashi('Dhanu', 'A bow.'), rashi('Makara', 'A sea creature.'), rashi('Kumbha', 'A water pot.'), rashi('Meena', 'A fish.'),
-];
+// ---------- Padas ----------
 
 export const PADA_EXPLANATION: NameExplanation = {
   name: 'Pada',

@@ -198,7 +198,7 @@ func TestHistoricalValidationDifferentDates(t *testing.T) {
 			name:            "New York - Summer Solstice 2019",
 			date:            time.Date(2019, 6, 21, 0, 0, 0, 0, time.UTC),
 			expectedSunrise: time.Date(2019, 6, 21, 9, 25, 0, 0, time.UTC), // 5:25 EDT = 9:25 UTC
-			expectedSunset:  time.Date(2019, 6, 21, 0, 30, 0, 0, time.UTC), // 8:30 EDT = 0:30 UTC (next day)
+			expectedSunset:  time.Date(2019, 6, 22, 0, 30, 0, 0, time.UTC), // 8:30 EDT = 0:30 UTC (next day)
 			tolerance:       20 * time.Minute,
 			source:          "TimeAndDate.com approximation",
 		},

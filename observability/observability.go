@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sync"
 
+	"log/slog"
+
 	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -19,7 +21,6 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
-	"log/slog"
 )
 
 var resource *sdkresource.Resource
@@ -138,7 +139,7 @@ func UnaryServerInterceptor() grpc.UnaryServerInterceptor {
 		defer oSpan.End()
 		resp, err := handler(ctx, req)
 		if err != nil {
-			slog.ErrorContext(ctx, "Request failed.", "error", err)
+			slog.ErrorContext(ctx, "Request failed.", "error", ErrorForLog(err))
 		}
 		if oSpan.IsRecording() {
 			// If oSpan is recoding, record the oSpan.
@@ -188,7 +189,7 @@ func initStdoutProvider() (*sdktrace.TracerProvider, error) {
 	}
 
 	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exporter),
+		sdktrace.WithBatcher(privateExporter{exporter}),
 		sdktrace.WithResource(initResource()),
 	)
 
@@ -217,7 +218,7 @@ func initTracerProvider(address string) (*sdktrace.TracerProvider, error) {
 	}
 
 	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exporter),
+		sdktrace.WithBatcher(privateExporter{exporter}),
 		sdktrace.WithResource(initResource()),
 	)
 

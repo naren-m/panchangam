@@ -103,7 +103,7 @@ func resolveSunriseSimpleLocation(location string, latitude, longitude float64) 
 }
 
 // parseSunriseSimpleDate parses the date as midnight in a zone matching the longitude,
-// so sunrise and sunset fall on the same local date.
+// so sunrise falls on that local date.
 func parseSunriseSimpleDate(value string, longitude float64) (time.Time, error) {
 	zone := time.FixedZone("", int(math.Round(longitude/15))*3600)
 	return time.ParseInLocation("2006-01-02", strings.TrimSpace(value), zone)

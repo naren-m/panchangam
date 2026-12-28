@@ -61,7 +61,7 @@ export interface SkyViewResponse {
 }
 
 // Get API base URL from environment or default to current origin
-const getApiBaseUrl = (): string => {
+export const getApiBaseUrl = (): string => {
   // Check for explicit environment variable first
   if (import.meta.env.VITE_API_BASE_URL) {
     return import.meta.env.VITE_API_BASE_URL;
@@ -113,7 +113,7 @@ export const fetchSkyView = async (request: SkyViewRequest): Promise<SkyViewResp
   return await getSkyView(`${apiBaseUrl}/api/v1/sky-view?${params.toString()}`) as SkyViewResponse;
 };
 
-async function getSkyView(url: string, cache?: RequestCache): Promise<unknown> {
+export async function getSkyView(url: string, cache?: RequestCache): Promise<unknown> {
   const response = await fetch(url, {
     method: 'GET',
     cache,

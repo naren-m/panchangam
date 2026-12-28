@@ -48,10 +48,10 @@ func handleGRPCError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// indianBirthdayPath is the route whose request data must never be logged.
 const indianBirthdayPath = "/api/v1/indian-birthday"
 
-// loggingMiddleware adds request logging.
+// loggingMiddleware adds request logging. It never logs the query: the sky of a birth
+// is asked for like any other sky, so any query can hold a birth date and place.
 func loggingMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
@@ -66,16 +66,9 @@ func loggingMiddleware(next http.Handler) http.Handler {
 		duration := time.Since(start)
 		w.Header().Set("X-Response-Time", duration.String())
 
-		// Birth details must never reach the logs, even from a misdirected query string.
-		query := r.URL.RawQuery
-		if r.URL.Path == indianBirthdayPath && query != "" {
-			query = "[redacted]"
-		}
-
 		logger.Info("HTTP request",
 			"method", r.Method,
 			"path", r.URL.Path,
-			"query", query,
 			"status", wrapper.statusCode,
 			"duration", duration,
 			"request_id", requestID,

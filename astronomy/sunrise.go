@@ -2,7 +2,7 @@ package astronomy
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"math"
 	"time"
 
@@ -48,9 +48,9 @@ func CalculateSunTimes(loc Location, date time.Time) (*SunTimes, error) {
 }
 
 // CalculateSunTimesWithContext calculates sunrise and sunset times for a given location and date with OpenTelemetry tracing.
-// The returned sunrise and sunset are the ones that fall on the calendar date of date in date.Location(),
-// expressed in UTC. The UTC date that holds them can be the day before or after, so the neighbours are tried.
-// It returns an error when the sun rises and sets but not both on that date, which happens where sunset
+// The sunrise is the one on the calendar date of date in date.Location(). The sunset is the first one after
+// that sunrise, so in the far north it can fall after midnight, on the next date. Both are expressed in UTC.
+// It returns an error when the sun rises and sets but no sunrise falls on that date, which happens where sunrise
 // drifts across local midnight. Polar day and polar night return placeholder times without an error.
 func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.Time) (*SunTimes, error) {
 	// Create span for the entire calculation
@@ -72,40 +72,33 @@ func CalculateSunTimesWithContext(ctx context.Context, loc Location, date time.T
 		return result, err
 	}
 
-	wantY, wantM, wantD := year, month, day
-	sameDay := func(t time.Time) bool {
+	onDate := func(t time.Time) bool {
 		y, m, d := t.In(date.Location()).Date()
-		return y == wantY && m == wantM && d == wantD
+		return y == year && m == month && d == day
 	}
-	if sameDay(result.Sunrise) && sameDay(result.Sunset) {
+	if onDate(result.Sunrise) && onDate(result.Sunset) {
 		return result, nil
 	}
-	found := &SunTimes{}
-	var haveRise, haveSet bool
+	// The UTC date that holds the sunrise can be the day before or after the asked date. Each result is one
+	// sunrise and the sunset that follows it. Where sunrise drifts back across midnight, a date can have two
+	// sunrises: the first one counts.
 	for _, off := range []int{-1, 0, 1} {
 		cand := result
 		if off != 0 {
 			d := time.Date(year, month, day+off, 0, 0, 0, 0, time.UTC)
-			var p bool
-			cand, p, err = sunTimesForUTCDate(ctx, span, loc, date, d.Year(), d.Month(), d.Day())
-			if err != nil || p {
+			cand, polar, err = sunTimesForUTCDate(ctx, span, loc, date, d.Year(), d.Month(), d.Day())
+			if err != nil || polar {
 				continue
 			}
 		}
-		if !haveRise && sameDay(cand.Sunrise) {
-			found.Sunrise, haveRise = cand.Sunrise, true
-		}
-		if !haveSet && sameDay(cand.Sunset) {
-			found.Sunset, haveSet = cand.Sunset, true
+		if onDate(cand.Sunrise) {
+			span.SetAttributes(attribute.String("final_sunrise", cand.Sunrise.Format("15:04:05")),
+				attribute.String("final_sunset", cand.Sunset.Format("15:04:05")))
+			return cand, nil
 		}
 	}
-	if haveRise && haveSet {
-		span.SetAttributes(attribute.String("final_sunrise", found.Sunrise.Format("15:04:05")),
-			attribute.String("final_sunset", found.Sunset.Format("15:04:05")))
-		return found, nil
-	}
-	err = fmt.Errorf("no sunrise and sunset on %s in %s at latitude %.4f, longitude %.4f",
-		date.Format("2006-01-02"), date.Location(), loc.Latitude, loc.Longitude)
+	// Without the date and the place: this text is logged, and they can be somebody's birth.
+	err = errors.New("no sunrise on this date at this place")
 	span.RecordError(err)
 	return nil, err
 }

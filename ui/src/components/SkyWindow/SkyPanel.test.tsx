@@ -43,6 +43,7 @@ const snapshot = (ms: number) => ({
   timestamp: new Date(ms).toISOString(),
   ayanamsa: { name: 'Lahiri', degrees: 24.23 },
   local_sidereal_time: 273,
+  nodes: { rahu: { sidereal_longitude: 300 } },
   bodies: [
     { id: 'sun', ecliptic_coords: { longitude: 275, latitude: 0 } },
     { id: 'moon', ecliptic_coords: { longitude: 134, latitude: 1 } },
@@ -121,7 +122,7 @@ describe('the words of the panel', () => {
 
   // tropical Sun and Moon: before and after full Moon, and one tithi complete
   it.each([[10, 150.4], [275, 134], [300, 315]])('does the four sums as the prototype does, Sun %f and Moon %f', (sun, moon) => {
-    const numbers = skyNumbers({ ms: NOW, sun, moon, moonLatitude: 1, ayanamsa: 24.23, gast: 0 });
+    const numbers = skyNumbers({ ms: NOW, sun, moon, moonLatitude: 1, ayanamsa: 24.23, rahu: 300, gast: 0 });
     const expected = originalVerses(
       { sun, moon, diff: numbers.diff, ti: numbers.tithi, ms: numbers.sidereal, ni: numbers.nakshatra, lit: numbers.lit },
       0, PLACES.map(place => [place.name]),
@@ -140,11 +141,18 @@ describe('the panel', () => {
     expect(screen.getByRole('heading', { level: 2, name: 'Krishna Paksha Chaturthi' })).toBeInTheDocument();
     expect(document.getElementById('tEnd')).toHaveTextContent(/^until 9:41 PM$/);
     expect(document.getElementById('why')).toHaveTextContent('this is the 4th tithi on the way');
+    // no verse describes this sky, so nothing stands between the tithi and its line
+    expect(document.querySelector('.tithi')!.nextElementSibling!.id).toBe('why');
+    expect(screen.queryByText(/The book speaks/)).not.toBeInTheDocument();
     expect(document.getElementById('lit')).toHaveTextContent('This is its face from Milpitas.');
     expect(list()).toEqual({
       Nakshatra: 'Ashlesha, until Sun 5:05 AM', "Moon's rashi": 'Karka', Yoga: 'Variyana', Karana: 'Taitila',
       Vara: 'Shanivara', 'Tithi at sunrise': 'Krishna Paksha Tritiya',
     });
+    const why = document.getElementById('two-names')!;
+    expect(why).toHaveTextContent('So one rashi holds two and a quarter nakshatras.');
+    expect(why).toHaveTextContent('do not match exactly');
+    expect(why).toHaveTextContent('Verse 1.28. Meaning not checked yet');
 
     // 6:50 AM is before sunrise, so the sky day is still Friday's
     fireEvent.change(screen.getByRole('slider'), { target: { value: '-300' } });
@@ -161,17 +169,44 @@ describe('the panel', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the sky numbers');
   });
 
+  // the sidereal Sun and Moon are the tropical ones less 24.23°, and Rahu is at 300°
+  it.each([
+    ['an eclipse, over the lost Moon and the paksha', 324, 324.5, '4.06', 'An eclipse may be near.'],
+    ['the Sun\'s turn, over the lost Moon', 294.5, 300, '14.09',
+      'The Sun turns to its northern or southern course. The book uses sidereal Makara and Karka. The real solstice now comes about three weeks earlier.'],
+    ['the lost Moon', 275, 280, '10.01', 'The Moon is lost near the Sun.'],
+    ['the end of a paksha', 275, 90, '14.14', 'The end of a paksha.'],
+  ])('says one line about %s, which opens the verse', async (_, sun, moon, id, words) => {
+    vi.mocked(fetchSkyViewSeries).mockResolvedValue([-1, 1].map(hour => {
+      const sky = snapshot(NOW + hour * 3_600_000);
+      sky.bodies[0].ecliptic_coords.longitude = sun;
+      sky.bodies[1].ecliptic_coords.longitude = moon;
+      return sky;
+    }));
+    await open();
+    const lines = screen.getAllByText(/The book speaks about this moment/);
+    expect(lines).toHaveLength(1);
+    expect(document.querySelector('.tithi')!.nextElementSibling).toBe(lines[0]);
+    expect(lines[0].textContent).toBe(`The book speaks about this moment: ${words} Read verse ${id}`);
+    fireEvent.click(button(`Read verse ${id}`));
+    expect(document.querySelector('.verse .mean')).toHaveTextContent(VERSES.find(v => v.id === id)!.meaning);
+    // two corrections of one kind have one note
+    expect(document.querySelector('.verse .note')!.textContent!.match(/The copy writes/g) ?? []).toHaveLength(id === '4.06' ? 1 : 0);
+    expect(button('Back to verse 12.53')).toHaveFocus();
+  });
+
   it.each([
     ['mouse', (word: HTMLElement) => fireEvent.pointerOver(word)],
     ['keyboard', (word: HTMLElement) => act(() => word.focus())],
     ['finger', (word: HTMLElement) => fireEvent.click(word)],
   ])('shows a meaning by %s and closes it with Escape', async (_, reach) => {
     await open();
-    for (const name of ['Krishna', 'Paksha', 'Chaturthi', 'Ashlesha']) {
+    const meanings: Record<string, string> = { ...original.MEAN, Karka: 'Crab. Its constellation is Cancer.' };
+    for (const name of ['Krishna', 'Paksha', 'Chaturthi', 'Ashlesha', 'Karka'] as const) {
       expect(note()).not.toBeVisible();
       reach(button(name));
       expect(note()).toBeVisible();
-      expect(note()).toHaveTextContent(`${name}${original.MEAN[name]}`);
+      expect(note()).toHaveTextContent(`${name}${meanings[name]}`);
       expect(button(name)).toHaveAttribute('aria-describedby', 'tip');
       fireEvent.keyDown(document.body, { key: 'Escape' });
       expect(note()).not.toBeVisible();

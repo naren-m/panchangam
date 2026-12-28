@@ -4,11 +4,13 @@ import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent
 import { flushSync } from 'react-dom';
 import { VERSES } from '../../data/suryaSiddhanta';
 import type { PanchangamData } from '../../types/panchangam';
+import { bookMoment } from './bookMoment';
 import { maria } from './maria';
 import { clockText, panelDay, skyNumbers, tithiName, tithiWhy } from './panelText';
 import { MORE_VERSES, PANEL_VERSES, type VerseKey } from './panelVerses';
 import { NAKSHATRAS, R, RASHIS, rashiIndex, type Place, type SkyMoment } from './skyMath';
 import type { useTip } from './useTip';
+import { VerseText } from './VerseText';
 
 type Tip = ReturnType<typeof useTip>;
 
@@ -57,12 +59,37 @@ function Face({ diff, latitude }: { diff: number; latitude: number }) {
 }
 
 const verseById = (id: string) => VERSES.find(v => v.id === id)!;
+const RASHI_VERSE = verseById('1.28');
 
 /** The Book page's link to a verse: 3.09 is #book-3-9. */
 const bookHref = (id: string) => `#book-${id.split('.').map(Number).join('-')}`;
 
 /** The opening words of a verse, to know it by in a list. */
 const firstWords = (line: string) => line.split(' ').filter(word => !/^[।॥]+$/.test(word)).slice(0, 2).join(' ');
+
+/** Why the Moon's place has two names, a rashi and a nakshatra. */
+function TwoNames() {
+  return (
+    <details className="words" id="two-names">
+      <summary>Why two names: rashi and nakshatra</summary>
+      <p>
+        The same circle is cut in two ways: into 12 rashis of 30° each, or into 27 nakshatras of 13°20′ each.
+        So one rashi holds two and a quarter nakshatras.
+      </p>
+      <p>
+        A rashi is an equal 30° part of the sky. The constellation with the same name is a group of stars of its own
+        size. They sit close together but do not match exactly. For example, Ashlesha's main star is in Hydra, beside Karka.
+      </p>
+      <p className="sa" lang="sa">{RASHI_VERSE.sanskrit[0]}<br />{RASHI_VERSE.sanskrit[1]}</p>
+      <p className="mean">{RASHI_VERSE.meaning}</p>
+      <details className="words">
+        <summary>Word by word</summary>
+        {RASHI_VERSE.words.map(([word, means]) => <div key={word}><span lang="sa">{word}</span><span>{means}</span></div>)}
+      </details>
+      <p className="note">Verse {RASHI_VERSE.id}. Meaning not checked yet by a Sanskrit reader.</p>
+    </details>
+  );
+}
 
 interface SkyPanelProps {
   place: Place;
@@ -82,16 +109,18 @@ interface SkyPanelProps {
 
 export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onRelated, bookRef, tip, birth = false }: SkyPanelProps) {
   const numbers = moment && skyNumbers(moment);
+  const speaks = moment && bookMoment(moment);
   const list = day && panelDay(day, now);
   const shown = PANEL_VERSES.find(v => v.key === verse)!;
   const text = related ? verseById(related) : shown.verse;
   const [more, setMore] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
   const pressed = useRef<HTMLButtonElement>(null);
-  // The list is under the verse, so focus goes up to what changed, and the page scrolls with it.
+  // Focus goes to what changed. It only brings its own button on show, so the verse follows it.
   const pick = (id: string) => {
     flushSync(() => onRelated(id));
     back.current!.focus();
+    back.current!.parentElement!.scrollIntoView?.({ block: 'nearest' });
   };
   const goBack = () => {
     onRelated(undefined);
@@ -122,6 +151,12 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
           {numbers && <p className="cap" id="lit">{Math.round(numbers.lit * 100)}% lit. This is its face from {place.name}.</p>}
         </div>
       </div>
+      {speaks && (
+        <p id="speaks">
+          The book speaks about this moment: {speaks.words}.{speaks.note && ` ${speaks.note}`}{' '}
+          <button type="button" onClick={() => pick(speaks.id)}>Read verse {speaks.id}</button>
+        </p>
+      )}
       <p id="why">{tithi !== undefined && tithiWhy(tithi)}</p>
       <dl id="facts">
         {birth && numbers && (
@@ -136,7 +171,7 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
         {!birth && list?.nakshatra && (
           <><dt>Nakshatra</dt><dd><Word word={list.nakshatra.name} tip={tip} />, {until(list.nakshatra.end)}</dd></>
         )}
-        {moment && <><dt>Moon's rashi</dt><dd>{birth ? <Word word={rashi!} tip={tip} /> : rashi}</dd></>}
+        {moment && <><dt>Moon's rashi</dt><dd><Word word={rashi!} tip={tip} /></dd></>}
         {list && (
           <>
             {list.yoga && <><dt>Yoga</dt><dd>{list.yoga.name}</dd></>}
@@ -146,6 +181,7 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
           </>
         )}
       </dl>
+      <TwoNames />
       <div id="book" ref={bookRef}>
         <h2>What the Surya Siddhanta says</h2>
         <div className="tabs">
@@ -158,17 +194,8 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
           {related && (
             <button ref={back} type="button" className="back" onClick={goBack}>Back to verse {shown.id}</button>
           )}
-          <p className="sa" lang="sa">{text.sanskrit[0]}<br />{text.sanskrit[1]}</p>
-          <p className="mean">{text.meaning}</p>
-          {!related && numbers && <p className="sum">{shown.sum(numbers, place.name)}</p>}
-          <details className="words">
-            <summary>Word by word</summary>
-            {text.words.map(([word, means], i) => <div key={i}><span lang="sa">{word}</span><span>{means}</span></div>)}
-          </details>
-          <p className="note">
-            Verse {text.id}. Meaning not checked yet by a Sanskrit reader.
-            {related ? text.corrections?.map(c => ` ${c.note}`) : shown.note && ` ${shown.note}`}
-          </p>
+          <VerseText text={text} sum={!related && numbers && shown.sum(numbers, place.name)}
+            note={related ? [...new Set(text.corrections?.map(c => ` ${c.note}`))] : shown.note && ` ${shown.note}`} />
           {/* the button's own verse is credited at the foot of the page */}
           {related && (
             <p className="note">Sanskrit text: <a href={text.source.url}>Sanskrit Wikisource</a>, CC BY-SA 4.0.</p>
