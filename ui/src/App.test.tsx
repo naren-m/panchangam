@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import App from './App';
-import type { Settings } from './types/panchangam';
+import type { Location, Settings } from './types/panchangam';
 
 const hookMocks = vi.hoisted(() => ({
   useProgressivePanchangam: vi.fn(),
@@ -33,11 +33,31 @@ vi.mock('./components/Settings/SettingsPanel', () => ({
       <span>Calendar system: {settings.calendar_system ?? 'purnimanta'}</span>
       <button
         type="button"
+        onClick={() => onSettingsChange({ ...settings, locale: 'ta', time_format: '24' })}
+      >
+        Use Tamil and 24-hour
+      </button>
+      <button
+        type="button"
         onClick={() => onSettingsChange({ ...settings, calendar_system: 'solar' })}
       >
         Use solar calendar
       </button>
     </div>
+  ),
+}));
+
+const chennai = {
+  name: 'Chennai, Tamil Nadu',
+  latitude: 13.0827,
+  longitude: 80.2707,
+  timezone: 'Asia/Kolkata',
+  region: 'Tamil Nadu',
+};
+
+vi.mock('./components/LocationPicker/LocationSelector', () => ({
+  LocationSelector: ({ onLocationSelect }: { onLocationSelect: (location: Location) => void }) => (
+    <button type="button" onClick={() => onLocationSelect(chennai)}>Pick Chennai</button>
   ),
 }));
 
@@ -110,5 +130,29 @@ describe('App settings', () => {
     localStorage.setItem('panchangam_calendar_system', 'julian');
     render(<App />);
     expect(getLatestSettings().calendar_system).toBeUndefined();
+  });
+
+  it('restores a picked location, language and time format after a reload', async () => {
+    const first = render(<App />);
+    expect(localStorage.getItem('panchangam.settings.v1')).toBeNull();
+
+    fireEvent.click(screen.getByTitle('Milpitas, California'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Pick Chennai' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Use Tamil and 24-hour' }));
+
+    first.unmount();
+    hookMocks.useProgressivePanchangam.mockClear();
+    render(<App />);
+
+    // The first fetch after the reload is already for the saved place.
+    expect(hookMocks.useProgressivePanchangam.mock.calls[0][2]).toMatchObject({
+      calculation_method: 'Drik',
+      location: chennai,
+      region: 'Tamil Nadu',
+      locale: 'ta',
+      time_format: '24',
+    });
+    expect(screen.getByTitle(chennai.name)).toBeInTheDocument();
   });
 });

@@ -158,7 +158,7 @@ export const ExplainableName: React.FC<ExplainableNameProps> = ({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  if (!content) return <>{label}</>;
+  if (!content) return <>{children ?? label}</>;
 
   const close = () => {
     setOpen(false);

@@ -7,6 +7,7 @@ import { currentIndex, intervalsFor, LIMB_KINDS } from '../../utils/limbs';
 import { limbContent } from '../../utils/whyThisOne';
 import { clockOnly, type TimeLabel } from '../../utils/naazhikai';
 import { ExplainableName, type ExplanationContent } from './NameExplanationDialog';
+import { LocalizedName } from '../common/LocalizedName';
 
 interface DayBarProps {
   data: PanchangamData;
@@ -17,6 +18,7 @@ interface DayBarProps {
 
 interface Segment {
   label: string;
+  number?: number;
   start: number;
   end: number;
   isNow?: boolean;
@@ -93,10 +95,10 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now, label = clo
     const intervals = intervalsFor(data, kind, clock);
     const cur = currentIndex(intervals, isToday ? nowMin : null);
     const segments: Segment[] = intervals.map((i, idx) => ({
-      label: i.name, start: Math.max(i.startMin, sunrise), end: Math.min(i.endMin, barEnd), isNow: idx === cur,
+      label: i.name, number: i.number, start: Math.max(i.startMin, sunrise), end: Math.min(i.endMin, barEnd), isNow: idx === cur,
       content: limbContent(data, kind, i, idx === cur, when, format, label),
     })).filter(s => s.end > s.start);
-    return { title: kind[0].toUpperCase() + kind.slice(1), segments };
+    return { kind, title: kind[0].toUpperCase() + kind.slice(1), segments };
   }).filter(r => r.segments.length > 0);
 
   const periodRows = PERIODS.flatMap(p => {
@@ -136,7 +138,12 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now, label = clo
                   className: `absolute top-0 bottom-0 border-l-2 border-gray-700 px-1 text-[10px] leading-7 truncate ${seg.isNow ? 'bg-orange-200 font-bold ring-2 ring-inset ring-orange-700' : 'bg-white'}`,
                   style: { left: `${pct(seg.start)}%`, width: `${pct(seg.end) - pct(seg.start)}%` },
                 };
-                const text = `${seg.isNow ? '▶ ' : ''}${seg.label}`;
+                const text = (
+                  <>
+                    {seg.isNow ? '▶ ' : ''}
+                    <LocalizedName kind={row.kind} name={seg.label} number={seg.number} locale={settings?.locale} />
+                  </>
+                );
                 return seg.content ? (
                   <ExplainableName
                     key={seg.start}
@@ -156,7 +163,9 @@ export const DayBar: React.FC<DayBarProps> = ({ data, settings, now, label = clo
               {row.segments.slice(1).map(seg => (
                 <li key={seg.start}>
                   {row.title} changes to{' '}
-                  <ExplainableName label={seg.label} content={seg.content} className="inline-block min-h-6 leading-6 font-semibold" />
+                  <ExplainableName label={seg.label} content={seg.content} className="inline-block min-h-6 leading-6 font-semibold">
+                    <LocalizedName kind={row.kind} name={seg.label} number={seg.number} locale={settings?.locale} />
+                  </ExplainableName>
                   {' '}at {fmt(seg.start)}
                 </li>
               ))}

@@ -1,7 +1,7 @@
 import { NAKSHATRA_EXPLANATIONS, type MonthExplanation } from '../data/nameExplanations';
 import type { PanchangamData } from '../types/panchangam';
 import { intervalsFor, type LimbKind } from './limbs';
-import { lookupKarana, lookupNakshatra, lookupTithi, lookupVara, lookupYoga, type TithiMatch } from './nameLookup';
+import { lookupKarana, lookupNakshatra, lookupTithi, lookupVara, lookupYoga, numberedName, type TithiMatch } from './nameLookup';
 import { clockOnly, type TimeLabel } from './naazhikai';
 import { buildClock, describeTime, minutesFromClockText, minutesFromIso, minutesFromNow } from './placeTime';
 
@@ -82,7 +82,7 @@ export interface WhyNow {
  * whose name has no Shukla or Krishna; the half then comes from the number.
  */
 export function whyTithiNow(data: PanchangamData, now: Date = new Date(), override?: { name: string; number?: number }): WhyNow | null {
-  const found = lookupTithi(override?.name ?? data.tithi);
+  const found = lookupTithi(override?.name ?? data.tithi, override?.number);
   if (!found) return null;
   let match = found;
   if (override?.number !== undefined && !found.paksha && override.number >= 1 && override.number <= 30) {
@@ -90,7 +90,7 @@ export function whyTithiNow(data: PanchangamData, now: Date = new Date(), overri
     match = { ...found, paksha, number: found.position + (paksha === 'krishna' ? 15 : 0) };
   }
   const clock = buildClock(data);
-  const candidates = intervalsFor(data, 'tithi', clock).filter(i => lookupTithi(i.name)?.key === match.key);
+  const candidates = intervalsFor(data, 'tithi', clock).filter(i => lookupTithi(i.name, i.number)?.key === match.key);
   const { interval, minute, live } = pickMoment(data, now, candidates);
   if (!interval || match.number === undefined) return { text: tithiSentence(match, null, live), angle: null };
   const lo = (match.number - 1) * TITHI_SPAN;
@@ -104,7 +104,7 @@ export function whyNakshatraNow(data: PanchangamData, now: Date = new Date(), ov
   const lo = (entry.number - 1) * NAKSHATRA_SPAN;
   const hi = entry.number * NAKSHATRA_SPAN;
   const clock = buildClock(data);
-  const candidates = intervalsFor(data, 'nakshatra', clock).filter(i => lookupNakshatra(i.name)?.number === entry.number);
+  const candidates = intervalsFor(data, 'nakshatra', clock).filter(i => lookupNakshatra(numberedName('nakshatra', i))?.number === entry.number);
   const { interval, minute, live } = pickMoment(data, now, candidates);
   const moon = live ? 'The Moon is' : 'At sunrise the Moon was';
   const so = live ? 'so it is' : 'so it was';
@@ -131,7 +131,7 @@ export function whyYogaNow(data: PanchangamData, now: Date = new Date(), overrid
   const lo = (entry.number - 1) * NAKSHATRA_SPAN;
   const hi = entry.number * NAKSHATRA_SPAN;
   const clock = buildClock(data);
-  const candidates = intervalsFor(data, 'yoga', clock).filter(i => lookupYoga(i.name)?.number === entry.number);
+  const candidates = intervalsFor(data, 'yoga', clock).filter(i => lookupYoga(numberedName('yoga', i))?.number === entry.number);
   const { interval, minute, live } = pickMoment(data, now, candidates);
   const angle = interval ? interpolateAngle(lo, hi, interval, minute) : null;
   const sum = angle === null ? `between ${degMin(lo)} and ${degMin(hi)}` : `about ${deg(angle)}`;
@@ -144,7 +144,7 @@ export function whyKaranaNow(data: PanchangamData, now: Date = new Date(), overr
   const entry = lookupKarana(overrideName ?? data.karana);
   if (!entry) return null;
   const clock = buildClock(data);
-  const candidates = intervalsFor(data, 'karana', clock).filter(i => lookupKarana(i.name) === entry);
+  const candidates = intervalsFor(data, 'karana', clock).filter(i => lookupKarana(numberedName('karana', i)) === entry);
   const { interval, minute, live } = pickMoment(data, now, candidates);
   if (!interval?.number) return null;
   const angle = interpolateAngle((interval.number - 1) * KARANA_SPAN, interval.number * KARANA_SPAN, interval, minute);
@@ -195,12 +195,14 @@ export function limbContent(
   const clock = buildClock(data);
   const clockTime = describeTime(interval.start, clock, format);
   const time = clockTime && label(clockTime, minutesFromIso(interval.start, clock));
+  // A localized name is found by its number.
+  const numbered = numberedName(kind, interval);
   const started = Date.parse(interval.start) <= now.getTime();
   const starts = (title: string, angle: number, where: string) =>
     `${title} ${started ? 'started' : 'starts'} at ${time}, when the Moon ${started ? 'was' : 'is'} ${degMin(angle)} ${where}.`;
 
   if (kind === 'tithi') {
-    const match = lookupTithi(name);
+    const match = lookupTithi(name, number);
     if (!match) return null;
     const n = match.number ?? number;
     // The waning half counts from the full moon, as in tithiSentence. Amavasya, the new moon, counts from the Sun.
@@ -213,25 +215,25 @@ export function limbContent(
     return { entry: match.entry, why: why ?? null };
   }
   if (kind === 'nakshatra') {
-    const entry = lookupNakshatra(name);
+    const entry = lookupNakshatra(numbered);
     if (!entry) return null;
     const why = isNow
-      ? whyNakshatraNow(data, now, name)?.text
+      ? whyNakshatraNow(data, now, numbered)?.text
       : time ? starts(entry.name, (entry.number - 1) * NAKSHATRA_SPAN, 'along the 360° circle of the sky') : null;
     return { entry, why: why ?? null };
   }
   if (kind === 'yoga') {
-    const entry = lookupYoga(name);
+    const entry = lookupYoga(numbered);
     if (!entry) return null;
     const why = isNow
-      ? whyYogaNow(data, now, name)?.text
+      ? whyYogaNow(data, now, numbered)?.text
       : time ? `${entry.name} ${started ? 'started' : 'starts'} at ${time}, when the longitudes of the Sun and Moon ${started ? 'added' : 'add'} to ${degMin((entry.number - 1) * NAKSHATRA_SPAN)}.` : null;
     return { entry, why: why ?? null };
   }
-  const entry = lookupKarana(name);
+  const entry = lookupKarana(numbered);
   if (!entry) return null;
   const why = isNow
-    ? whyKaranaNow(data, now, name)?.text
+    ? whyKaranaNow(data, now, numbered)?.text
     : time && number ? starts(entry.name, (number - 1) * KARANA_SPAN, 'ahead of the Sun') : null;
   return { entry, why: why ?? null };
 }
