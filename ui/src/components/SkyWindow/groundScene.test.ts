@@ -47,7 +47,7 @@ describe('the picture from space', () => {
     const colour = (mesh: Mesh) => (mesh.material as MeshBasicMaterial).color?.getHex();
     const shown = () => [...tags.querySelectorAll('span')].filter(e => !e.hidden || e.textContent!.includes('Paksha'));
     const names = () => Object.fromEntries(shown().map(e => [e.textContent, e.className]));
-    const moment: SkyMoment = { ms: Date.parse('2026-12-26T19:50:00Z'), sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24, gast: 30 };
+    const moment: SkyMoment = { ms: Date.parse('2026-12-26T19:50:00Z'), sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24, rahu: 300, gast: 30 };
     const view = { place: PLACES[0], yaw: 0, pitch: 14, gfov: 76, see: false, look: 'obs' as const };
 
     for (const moon of [134, 20, 300]) {
@@ -107,7 +107,7 @@ describe('the constellations from the ground', () => {
   const night = Date.parse('2026-12-27T08:00:00Z'), noon = Date.parse('2026-12-26T20:00:00Z');
   // The Moon in Karka, high at midnight in Milpitas; at noon it is below the horizon.
   const sky = (ms: number): SkyMoment => ({
-    ms, sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24.23, gast: ms === night ? 217 : 37,
+    ms, sun: 275, moon: 134, moonLatitude: 1, ayanamsa: 24.23, rahu: 299, gast: ms === night ? 217 : 37,
   });
   const found = (moment: SkyMoment, see: boolean, width: number, height: number) => {
     const aim = aimAt(altaz(moonAndRashi(moment), frameAt(PLACES[0], moment.gast)), width, height);
@@ -175,7 +175,7 @@ describe('the constellations from the ground', () => {
     const covered: string[] = [], lost: string[] = [], misplaced: string[] = [];
     month.hours.forEach(([sun, moon, ayanamsa], n) => {
       const ms = Date.parse(month.start) + n * 3_600_000;
-      const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, gast: (64.7 + n * 15.04107) % 360 };
+      const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, rahu: 299, gast: (64.7 + n * 15.04107) % 360 };
       const rashi = RASHIS[rashiIndex(moon, ayanamsa)];
       const moonAt = altaz(dirE(moon), frameAt(PLACES[0], moment.gast));
       // the camera does not tilt far enough down to show a Moon deep under the horizon

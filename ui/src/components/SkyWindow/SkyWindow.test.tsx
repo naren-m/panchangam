@@ -29,6 +29,7 @@ const snapshot = (ms: number) => ({
   timestamp: new Date(ms).toISOString(),
   ayanamsa: { name: 'Lahiri', degrees: 24.23 },
   local_sidereal_time: 273,
+  nodes: { rahu: { sidereal_longitude: 300 } },
   bodies: [
     { id: 'sun', ecliptic_coords: { longitude: 275, latitude: 0 } },
     { id: 'moon', ecliptic_coords: { longitude: 135, latitude: 1 } },

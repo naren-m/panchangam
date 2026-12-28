@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent
 import { flushSync } from 'react-dom';
 import { VERSES } from '../../data/suryaSiddhanta';
 import type { PanchangamData } from '../../types/panchangam';
+import { bookMoment } from './bookMoment';
 import { maria } from './maria';
 import { clockText, panelDay, skyNumbers, tithiName, tithiWhy } from './panelText';
 import { MORE_VERSES, PANEL_VERSES, type VerseKey } from './panelVerses';
@@ -105,16 +106,18 @@ interface SkyPanelProps {
 
 export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onRelated, bookRef, tip }: SkyPanelProps) {
   const numbers = moment && skyNumbers(moment);
+  const speaks = moment && bookMoment(moment);
   const list = day && panelDay(day, now);
   const shown = PANEL_VERSES.find(v => v.key === verse)!;
   const text = related ? verseById(related) : shown.verse;
   const [more, setMore] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
   const pressed = useRef<HTMLButtonElement>(null);
-  // The list is under the verse, so focus goes up to what changed, and the page scrolls with it.
+  // Focus goes to what changed. It only brings its own button on show, so the verse follows it.
   const pick = (id: string) => {
     flushSync(() => onRelated(id));
     back.current!.focus();
+    back.current!.parentElement!.scrollIntoView?.({ block: 'nearest' });
   };
   const goBack = () => {
     onRelated(undefined);
@@ -141,6 +144,12 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
           {numbers && <p className="cap" id="lit">{Math.round(numbers.lit * 100)}% lit. This is its face from {place.name}.</p>}
         </div>
       </div>
+      {speaks && (
+        <p id="speaks">
+          The book speaks about this moment: {speaks.words}.{speaks.note && ` ${speaks.note}`}{' '}
+          <button type="button" onClick={() => pick(speaks.id)}>Read verse {speaks.id}</button>
+        </p>
+      )}
       <p id="why">{tithi !== undefined && tithiWhy(tithi)}</p>
       <dl id="facts">
         {list?.nakshatra && (
@@ -178,7 +187,7 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
           </details>
           <p className="note">
             Verse {text.id}. Meaning not checked yet by a Sanskrit reader.
-            {related ? text.corrections?.map(c => ` ${c.note}`) : shown.note && ` ${shown.note}`}
+            {related ? [...new Set(text.corrections?.map(c => ` ${c.note}`))] : shown.note && ` ${shown.note}`}
           </p>
           {/* the button's own verse is credited at the foot of the page */}
           {related && (
