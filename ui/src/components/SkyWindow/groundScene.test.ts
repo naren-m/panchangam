@@ -9,7 +9,7 @@ import { covered, nodePlaces, toEclipseMoment, type EclipseMoment } from './ecli
 import fixture from './eclipses.fixture.json';
 import { createGroundScene, type GroundView } from './groundScene';
 import {
-  PLACES, R, RASHIS, aimAt, altaz, dirE, frameAt, moonAndRashi, nakshatraIndex, NAKSHATRAS, rashiIndex, type Place, type SkyMoment,
+  PLACES, R, RASHIS, aimAt, altaz, dirE, frameAt, moonAndRashi, nakshatraIndex, NAKSHATRAS, rashiIndex, skyColours, type Place, type SkyMoment,
 } from './skyMath';
 import month from './skyMonthMilpitas.fixture.json';
 
@@ -284,16 +284,18 @@ describe('the constellations from the ground', () => {
 
   // jsdom measures nothing, so the names get the size of small text, and the title its width and lower edge
   // noRoom: when the Moon and the title leave no free place by its rashi's own stars
-  it.each<[string, { width: number; height: number; zoom: number; title: number; bottom?: number; opening?: boolean; noRoom?: string[] }]>([
+  it.each<[string, { width: number; height: number; zoom: number; title: number; bottom?: number; opening?: boolean; see?: boolean; noRoom?: string[] }]>([
     ['the ground on a phone', { width: 375, height: 506, zoom: 0, title: 270 }],
     ['the ground on a wide screen, under a long title', { width: 1200, height: 760, zoom: 0, title: 620 }],
     ['the ground on a phone, on opening', { width: 375, height: 487, zoom: 0, title: 276, opening: true, noRoom: ['221 Mesha', '222 Mesha'] }],
     ['the ground on a wide screen, on opening', { width: 1000, height: 900, zoom: 0, title: 430, bottom: 76, opening: true }],
     ['the ground on a tall screen', { width: 458, height: 1024, zoom: 0, title: 283 }],
+    ['the ground on a phone, See through off', { width: 375, height: 506, zoom: 0, title: 270, see: false }],
+    ['the ground on a wide screen, See through off', { width: 1200, height: 760, zoom: 0, title: 620, see: false }],
     ['space on a phone', { width: 375, height: 506, zoom: 1, title: 270 }],
     ['space on a phone, with a message under the title', { width: 375, height: 487, zoom: 1, title: 343, bottom: 155 }],
     ['space on a short phone', { width: 375, height: 400, zoom: 1, title: 270 }],
-  ])('keeps names off what is kept clear, and always writes the Moon\'s rashi: %s', (_, { width, height, zoom, title, bottom: titleBottom = 60, opening = false, noRoom = [] }) => {
+  ])('keeps names off what is kept clear, and always writes the Moon\'s rashi: %s', (_, { width, height, zoom, title, bottom: titleBottom = 60, opening = false, see = true, noRoom = [] }) => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.textContent!.length * (this.className === 'dim' ? 6 : 7.5);
     });
@@ -304,25 +306,32 @@ describe('the constellations from the ground', () => {
     for (const [name, value] of Object.entries({ offsetLeft: 16, offsetTop: 10, offsetHeight: titleBottom - 10 })) Object.defineProperty(head, name, { value });
     const space = zoom === 1;
     const covered: string[] = [], lost: string[] = [], misplaced: string[] = [];
+    let deepNamed = 0;
     month.hours.forEach(([sun, moon, ayanamsa], n) => {
       const ms = Date.parse(month.start) + n * 3_600_000;
       const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, rahu: 299, gast: (64.7 + n * 15.04107) % 360 };
       const rashi = RASHIS[rashiIndex(moon, ayanamsa)];
       const moonAt = altaz(dirE(moon), frameAt(PLACES[0], moment.gast));
-      // the camera does not tilt far enough down to show a Moon deep under the horizon
-      const inView = !space && moonAt.alt >= -12;
+      // the camera does not tilt far enough down to show a Moon deep under the horizon,
+      // with See through off the Earth hides one under it, and by day there are no stars to name
+      const deep = !space && moonAt.alt < -12;
+      // the Moon may be out of reach there, so a line behind the title, the buttons, a body or the
+      // child is not one the name can go by, and the rashi's own have to be in view
+      const under = !space && moonAt.alt < 0;
+      const inView = !space && (see ? moonAt.alt >= -12
+        : moonAt.alt >= 0 && skyColours(altaz(dirE(sun), frameAt(PLACES[0], moment.gast)).alt).night > .5);
       // the page opens on a Moon that is up, with the wide framing
       if (opening && moonAt.alt < 0) return;
-      picture.draw({ ...found(moment, true, width, height), ...(opening && aimAt(moonAt, 1, 1)), zoom, space });
+      picture.draw({ ...found(moment, see, width, height), ...(opening && aimAt(moonAt, 1, 1)), zoom, space });
       const camera = drawn.camera as PerspectiveCamera;
       // behind the camera is nowhere on the picture
       const project = (v: ReturnType<typeof dirE>) => {
         const q = v.project(camera);
         return q.z < 1 && q.z > -1 ? [(q.x + 1) / 2 * width, (1 - q.y) / 2 * height] : [NaN, NaN];
       };
-      // the title, and in space the button back to the ground
+      // the title, and the buttons: several from the ground, one back from space
       const clear: number[][] = [[0, 0, 16 + title, titleBottom]];
-      if (space) clear.push([0, height - 56, 200, height]);
+      clear.push(space ? [0, height - 56, 200, height] : [0, height - (width < 560 ? 112 : 62), 640, height]);
       (drawn.scene as Scene).traverse(o => {
         const mesh = o as Mesh, material = mesh.material as ShaderMaterial & MeshBasicMaterial;
         if (mesh.isMesh && mesh.geometry.type === 'PlaneGeometry') {
@@ -347,12 +356,17 @@ describe('the constellations from the ground', () => {
           const corner = (i: number) => o.localToWorld(new Vector3().fromBufferAttribute(corners, i));
           for (let i = 0; i < corners.count; i += 2) {
             for (let part = 0; part <= 1; part += .05) {
-              const [px, py] = project(corner(i).lerp(corner(i + 1), part));
+              const point = corner(i).lerp(corner(i + 1), part);
+              // with the Earth solid, a line under the horizon is not there to be read by
+              if (!see && altaz(point.clone().normalize(), frameAt(PLACES[0], moment.gast)).alt <= -2) continue;
+              const [px, py] = project(point);
+              if (under && clear.some(b => px > b[0] && px < b[2] && py > b[1] && py < b[3])) continue;
               if (px >= 0 && px <= width && py >= 0 && py <= height) found.push([Math.hypot(px - x, py - y), o.name]);
             }
           }
         });
-        return found.reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+        // with no lines on the picture there are none to be read by
+        return found.reduce((a, b) => (b[0] < a[0] ? b : a), [Infinity, under ? 'none in view' : rashi])[1];
       };
       for (const element of written(tags)) {
         const [left, top] = element.style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
@@ -360,14 +374,20 @@ describe('the constellations from the ground', () => {
         if (clear.some(b => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) covered.push(`${n} ${element.textContent}`);
         if (left < 0 || top < 0 || right > width || bottom > height) covered.push(`${n} ${element.textContent} is cut off`);
         // the Moon's rashi goes by its own stars, not by another constellation's
-        if (inView && element.textContent === rashi && nearest((left + right) / 2, (top + bottom) / 2) !== rashi) misplaced.push(`${n} ${rashi}`);
+        if (!space && element.textContent === rashi) {
+          if (nearest((left + right) / 2, (top + bottom) / 2) !== rashi) misplaced.push(`${n} ${rashi}`);
+          else if (deep) deepNamed++;
+        }
       }
       if (!space && !inView) return;
       const names = written(tags).map(e => e.textContent);
       // on opening on a phone, the line under the Moon may find no room
       const line = `in ${NAKSHATRAS[nakshatraIndex(moon, ayanamsa)]}, in ${rashi}`;
-      if (!names.includes(rashi) || (!space && !opening && !names.includes(line))) lost.push(`${n} ${rashi}`);
+      // under the horizon the name of the rashi is left out when its own lines are not in clear view
+      if ((see && !under && !names.includes(rashi)) || (!space && !opening && !names.includes(line))) lost.push(`${n} ${rashi}`);
     });
     expect({ covered, lost, misplaced }).toEqual({ covered: [], lost: [], misplaced: noRoom });
+    // a deep Moon's rashi is still written where its own lines are in clear view
+    if (!space && !opening) expect(deepNamed).toBeGreaterThan(0);
   }, 30_000);
 });

@@ -217,6 +217,8 @@ export interface Label {
   at: [number, number][];
   /** Whether a centre is one to use only when no other has room. */
   avoid?: (x: number, y: number) => boolean;
+  /** Leaves the name out instead of writing it at a place to avoid. */
+  strict?: boolean;
   /** A lower rank is placed first, so a higher one gives way when there is no room. */
   rank: number;
 }
@@ -241,7 +243,7 @@ export function placeLabels(
       placed[i] = { left, top };
       break;
     }
-    placed[i] ??= spare;
+    if (!label.strict) placed[i] ??= spare;
     const spot = placed[i];
     if (spot) taken.push([spot.left - 3, spot.top - 1, spot.left + label.width + 3, spot.top + label.height + 1]);
   }
