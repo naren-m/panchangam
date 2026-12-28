@@ -80,4 +80,19 @@ describe('location service data boundary', () => {
     expect(console.error).not.toHaveBeenCalled();
     expect(console.warn).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['Nominatim answers', () => Promise.resolve(new Response('{"address":{"city":"San Diego","state":"California"}}'))],
+    ['Nominatim returns not-ok', () => Promise.resolve(new Response('', { status: 503 }))],
+    ['the request fails', () => Promise.reject(new Error('network down'))],
+  ])('gives the current location the browser time zone when %s', async (_case, respond) => {
+    vi.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
+      resolvedOptions: () => ({ timeZone: 'America/Los_Angeles' }),
+    } as Intl.DateTimeFormat);
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(respond);
+
+    const location = await locationService.reverseGeocode(32.7157, -117.1611);
+
+    expect(location.timezone).toBe('America/Los_Angeles');
+  });
 });

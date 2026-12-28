@@ -136,7 +136,7 @@ class LocationService {
           name: this.formatLocationName(data),
           latitude,
           longitude,
-          timezone: this.inferTimezone(latitude, longitude),
+          timezone: this.browserTimezone(),
           region: this.extractRegion(data)
         };
       }
@@ -164,9 +164,14 @@ class LocationService {
       name: `Location (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
       latitude,
       longitude,
-      timezone: this.inferTimezone(latitude, longitude),
+      timezone: this.browserTimezone(),
       region: closest.region
     };
+  }
+
+  // Only for the device's own position: the device is there, so its zone is the place's zone.
+  private browserTimezone(): string {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
   }
 
   private calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
