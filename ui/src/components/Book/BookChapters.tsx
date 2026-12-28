@@ -144,7 +144,7 @@ export const BookChapters: React.FC = () => {
         verses ? (
           <>
             <p role="status" className="mt-2 text-sm">Verses found: {found.length}</p>
-            {term && <p className="text-xs text-gray-600">Found by a program. Some may be wrong or missing.</p>}
+            {term && <p className="mb-2 text-xs text-gray-600">Found by a program. Some may be wrong or missing.</p>}
             <VerseList verses={found} onPick={goTo} />
           </>
         ) : loading
