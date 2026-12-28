@@ -8,6 +8,7 @@ import type { Location } from '../../types/panchangam';
 vi.mock('../../services/locationService', () => ({
   locationService: {
     addToFavorites: vi.fn(),
+    correctFavorites: vi.fn(() => Promise.resolve()),
     getCurrentLocation: vi.fn(),
     getLocationsByCategory: vi.fn(),
     isFavorite: vi.fn(),

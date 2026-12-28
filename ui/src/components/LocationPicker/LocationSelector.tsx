@@ -46,7 +46,8 @@ const LocationItem: React.FC<LocationItemProps> = ({
     <div className="flex items-center space-x-2">
       <button
         onClick={onSelect}
-        className="flex-1 text-left p-3 rounded-lg hover:bg-gray-100 transition-colors border border-gray-200 hover:border-blue-300"
+        disabled={!location.timezone}
+        className="flex-1 text-left p-3 rounded-lg hover:bg-gray-100 transition-colors border border-gray-200 hover:border-blue-300 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-gray-200"
       >
         <div className="flex items-center space-x-3">
           <MapPin className="w-4 h-4 text-gray-400 flex-shrink-0" />
@@ -63,7 +64,7 @@ const LocationItem: React.FC<LocationItemProps> = ({
             </div>
             <div className="flex items-center space-x-1 text-xs text-blue-600 mt-1">
               <Clock className="w-3 h-3" />
-              <span>{getTimezoneDisplay(location.timezone)}</span>
+              <span>{location.timezone ? getTimezoneDisplay(location.timezone) : 'Time zone not known, so its times cannot be shown'}</span>
             </div>
           </div>
         </div>
@@ -105,7 +106,9 @@ export const LocationSelector: React.FC<LocationSelectorProps> = ({
   const [gpsLoading, setGpsLoading] = useState(false);
 
   useEffect(() => {
-    setLocationsByCategory(locationService.getLocationsByCategory());
+    const show = () => setLocationsByCategory(locationService.getLocationsByCategory());
+    show();
+    void locationService.correctFavorites().then(show);
   }, []);
 
   const handleToggleFavorite = (location: Location) => {
