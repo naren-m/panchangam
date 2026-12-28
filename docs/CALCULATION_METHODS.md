@@ -7,7 +7,7 @@ yoga or karana. Near sunrise, that can change which one names the day, and so th
 |---|---|---|
 | Sun and Moon positions | Computed with modern astronomy, to agree with observation | Read from traditional tables of memorised sentences (vakyas) |
 | Typical use | Most printed and online panchangams today | Some traditional panchangams and temples, notably in Tamil Nadu |
-| In this app | Supported, and the default | Not available yet ([#251](https://github.com/naren-m/panchangam/issues/251)) |
+| In this app | The only method | Not available, and not planned ([#251](https://github.com/naren-m/panchangam/issues/251)) |
 
 Choose Drik to match the observed sky. If your family or temple follows a Vakya panchangam, check important
 dates against that panchangam: this app does not compute them.
