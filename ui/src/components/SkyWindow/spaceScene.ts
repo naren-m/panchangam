@@ -37,6 +37,8 @@ export interface SpaceName {
   at: Vector3;
   text: string;
   className: '' | 'dim' | 'big';
+  /** 2 for the Moon's nakshatra and rashi, 4 for the faint names, which give way first. */
+  rank?: number;
   /** The word whose meaning this name shows. */
   word?: string;
   /** The verse a tap on this name opens. */
@@ -105,9 +107,12 @@ export function createSpaceObjects() {
         mesh.material.color.set(i === nakshatra ? nakshatraNow : 0xb9c6d6);
         mesh.material.opacity = f * (i === nakshatra ? 1 : i % 2 ? .13 : .085);
       });
-      rashis.forEach((mesh, i) => { mesh.material.opacity = f * (i === rashi ? .42 : i % 2 ? .1 : .06); });
+      rashis.forEach((mesh, i) => {
+        mesh.material.color.set(i === rashi ? nakshatraNow : 0xb9c6d6);
+        mesh.material.opacity = f * (i === rashi ? .85 : i % 2 ? .1 : .06);
+      });
       orbit.material.opacity = .35 * f;
-      for (const [mesh, direction, length] of [[sunArm, sunDir, 5.2], [moonArm, moonDir, 3.7]] as const) {
+      for (const [mesh, direction, length] of [[sunArm, sunDir, 5.2], [moonArm, moonDir, 9.45]] as const) {
         mesh.lookAt(direction.clone().multiplyScalar(9).add(centre));
         mesh.scale.z = length;
         mesh.material.opacity = f;
@@ -116,22 +121,27 @@ export function createSpaceObjects() {
   };
 }
 
-/** The names written over the picture from space. A narrow stage names only the Moon's nakshatra. */
+/** The names written over the picture from space. A narrow stage names only the Moon's nakshatra and rashi. */
 export function spaceNames(moment: SkyMoment, width: number): SpaceName[] {
   const { sun, moon, ayanamsa } = moment;
   const diff = moonFromSun(sun, moon);
   const nakshatra = nakshatraIndex(moon, ayanamsa), rashi = rashiIndex(moon, ayanamsa);
   const nakshatraAt = (i: number) => dirE(ayanamsa + (i + .5) * 40 / 3).multiplyScalar(8);
+  const rashiAt = (i: number) => dirE(ayanamsa + (i + .5) * 30).multiplyScalar(8.97);
   const names: SpaceName[] = [
     { at: dirE(sun + Math.max(diff, 14) / 2).multiplyScalar(2.4), text: `${diff.toFixed(0)}°`, className: 'big', verse: 'tithi' },
-    { at: nakshatraAt(nakshatra), text: NAKSHATRAS[nakshatra], className: '', word: NAKSHATRAS[nakshatra] },
-    { at: dirE(ayanamsa + (rashi + .5) * 30).multiplyScalar(8.97), text: RASHIS[rashi], className: 'dim', verse: 'nak' },
+    { at: nakshatraAt(nakshatra), text: NAKSHATRAS[nakshatra], className: '', word: NAKSHATRAS[nakshatra], rank: 2 },
+    { at: rashiAt(rashi), text: RASHIS[rashi], className: '', word: RASHIS[rashi], rank: 2 },
     { at: dirE(sun + 90).multiplyScalar(5.8), text: 'Shukla\nPaksha', className: diff < 180 ? '' : 'dim', word: 'Shukla Paksha' },
     { at: dirE(sun + 270).multiplyScalar(5.8), text: 'Krishna\nPaksha', className: diff >= 180 ? '' : 'dim', word: 'Krishna Paksha' },
   ];
   if (width > 640) {
+    // the rashis first: there are fewer of them, and all twelve are to show
+    RASHIS.forEach((text, i) => {
+      if (i !== rashi) names.push({ at: rashiAt(i), text, className: 'dim', word: text, rank: 4 });
+    });
     NAKSHATRAS.forEach((text, i) => {
-      if (i !== nakshatra) names.push({ at: nakshatraAt(i), text, className: 'dim', word: text });
+      if (i !== nakshatra) names.push({ at: nakshatraAt(i), text, className: 'dim', word: text, rank: 4 });
     });
   }
   return names;

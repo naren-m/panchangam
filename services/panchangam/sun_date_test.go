@@ -15,15 +15,15 @@ import (
 
 var tithiPakshaDay = regexp.MustCompile(`(Shukla|Krishna) Paksha Day (\d+)`)
 
-// TestSunriseSunsetOnRequestedLocalDate checks that sunrise and sunset fall on the
-// requested local calendar date, and that the muhurtas and tithi built from them agree.
-// Reference times are PyEphem, local, rounded to the minute, so the tolerance is 3 minutes plus 30 seconds; an empty sunrise means no reference value.
+// TestSunriseSunsetOnRequestedLocalDate checks that sunrise falls on the requested local
+// calendar date, that sunset is the next one after it, and that the muhurtas and tithi built from them agree.
+// Reference times are PyEphem (Reykjavik: Meeus, Astronomical Algorithms, chapter 25), local, rounded to the minute, so the tolerance is 3 minutes plus 30 seconds; an empty sunrise means no reference value.
 func TestSunriseSunsetOnRequestedLocalDate(t *testing.T) {
 	tests := []struct {
 		name         string
 		lat, lng     float64
 		zone, date   string
-		sunrise, set string
+		sunrise, set string // a set before the sunrise is on the next date
 		tithiAtRise  int
 	}{
 		{"Hyderabad", 17.385, 78.4867, "Asia/Kolkata", "2026-06-21", "05:41", "18:54", 7},
@@ -35,6 +35,7 @@ func TestSunriseSunsetOnRequestedLocalDate(t *testing.T) {
 		{"Tokyo", 35.68, 139.69, "Asia/Tokyo", "2026-06-21", "04:24", "19:01", 7},
 		{"London", 51.5, -0.12, "Europe/London", "2026-06-21", "04:40", "21:23", 7},
 		{"Kiritimati", 1.87, -157.4, "Pacific/Kiritimati", "2026-06-21", "", "", 0},
+		{"Reykjavik", 64.1466, -21.9426, "Atlantic/Reykjavik", "2027-06-25", "02:57", "00:03", 0},
 	}
 	server := NewPanchangamServer()
 	for _, tc := range tests {
@@ -48,14 +49,18 @@ func TestSunriseSunsetOnRequestedLocalDate(t *testing.T) {
 			require.NoError(t, err)
 			rise, set := sun.Sunrise.In(zone), sun.Sunset.In(zone)
 			require.Equal(t, tc.date, rise.Format("2006-01-02"), "sunrise date")
-			require.Equal(t, tc.date, set.Format("2006-01-02"), "sunset date")
+			setDate := tc.date
+			if tc.set < tc.sunrise {
+				setDate = day.AddDate(0, 0, 1).Format("2006-01-02")
+			}
+			require.Equal(t, setDate, set.Format("2006-01-02"), "sunset date")
 			require.True(t, set.After(rise), "sunset after sunrise")
 			if tc.sunrise != "" {
 				for _, c := range []struct {
-					got  time.Time
-					want string
-				}{{rise, tc.sunrise}, {set, tc.set}} {
-					want, err := time.ParseInLocation("2006-01-02 15:04", tc.date+" "+c.want, zone)
+					got        time.Time
+					date, want string
+				}{{rise, tc.date, tc.sunrise}, {set, setDate, tc.set}} {
+					want, err := time.ParseInLocation("2006-01-02 15:04", c.date+" "+c.want, zone)
 					require.NoError(t, err)
 					require.InDelta(t, 0, c.got.Sub(want).Minutes(), 3.5, "got %s want %s", c.got, want)
 				}

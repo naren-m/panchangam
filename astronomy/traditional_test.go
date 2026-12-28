@@ -212,12 +212,15 @@ func TestCalculateMuhurtas(t *testing.T) {
 		day        string
 		dayMinutes float64 // expected day muhurta length, 0 to skip
 		eighth     string  // expected start of the 8th muhurta, "" to skip
+		noNight    bool    // the next day is polar day, so the night muhurtas are empty
 	}{
-		{"Hyderabad summer", Location{Latitude: 17.385, Longitude: 78.4867}, "Asia/Kolkata", "2026-08-28", 50, "11:52"},
-		{"Hyderabad winter", Location{Latitude: 17.385, Longitude: 78.4867}, "Asia/Kolkata", "2026-12-21", 0, ""},
-		{"London midsummer", Location{Latitude: 51.5074, Longitude: -0.1278}, "Europe/London", "2026-06-21", 0, ""},
-		{"Cape Town southern summer", Location{Latitude: -33.9249, Longitude: 18.4241}, "Africa/Johannesburg", "2026-12-21", 0, ""},
-		{"Cape Town southern winter", Location{Latitude: -33.9249, Longitude: 18.4241}, "Africa/Johannesburg", "2026-06-21", 0, ""},
+		{"Hyderabad summer", Location{Latitude: 17.385, Longitude: 78.4867}, "Asia/Kolkata", "2026-08-28", 50, "11:52", false},
+		{"Hyderabad winter", Location{Latitude: 17.385, Longitude: 78.4867}, "Asia/Kolkata", "2026-12-21", 0, "", false},
+		{"London midsummer", Location{Latitude: 51.5074, Longitude: -0.1278}, "Europe/London", "2026-06-21", 0, "", false},
+		{"Cape Town southern summer", Location{Latitude: -33.9249, Longitude: 18.4241}, "Africa/Johannesburg", "2026-12-21", 0, "", false},
+		{"Cape Town southern winter", Location{Latitude: -33.9249, Longitude: 18.4241}, "Africa/Johannesburg", "2026-06-21", 0, "", false},
+		{"Reykjavik sunset after midnight", Location{Latitude: 64.1466, Longitude: -21.9426}, "Atlantic/Reykjavik", "2027-06-17", 84, "12:46", false},
+		{"Rovaniemi last sunset before polar day", Location{Latitude: 66.5039, Longitude: 25.7294}, "Europe/Helsinki", "2027-06-06", 0, "", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -247,8 +250,15 @@ func TestCalculateMuhurtas(t *testing.T) {
 			if !ms[0].Start.Equal(sun.Sunrise) {
 				t.Errorf("muhurta 1 starts %v, want sunrise %v", ms[0].Start, sun.Sunrise)
 			}
-			if !ms[15].Start.Equal(sun.Sunset) {
-				t.Errorf("muhurta 16 starts %v, want sunset %v", ms[15].Start, sun.Sunset)
+			nightStart := sun.Sunset
+			if tc.noNight {
+				nightStart = next.Sunrise
+			}
+			if !ms[14].End.Equal(sun.Sunset) {
+				t.Errorf("muhurta 15 ends %v, want sunset %v", ms[14].End, sun.Sunset)
+			}
+			if !ms[15].Start.Equal(nightStart) {
+				t.Errorf("muhurta 16 starts %v, want %v", ms[15].Start, nightStart)
 			}
 			if !ms[29].End.Equal(next.Sunrise) {
 				t.Errorf("muhurta 30 ends %v, want next sunrise %v", ms[29].End, next.Sunrise)
@@ -262,10 +272,11 @@ func TestCalculateMuhurtas(t *testing.T) {
 					t.Errorf("name %q repeats", m.Name)
 				}
 				names[m.Name] = true
-				if !m.End.After(m.Start) {
-					t.Errorf("muhurta %d is empty", i+1)
+				empty := tc.noNight && m.Night
+				if m.End.Before(m.Start) || m.End.Equal(m.Start) != empty {
+					t.Errorf("muhurta %d runs %v to %v, want empty %v", i+1, m.Start, m.End, empty)
 				}
-				if i > 0 && !m.Start.Equal(ms[i-1].End) {
+				if i > 0 && !(tc.noNight && i == 15) && !m.Start.Equal(ms[i-1].End) {
 					t.Errorf("gap or overlap before muhurta %d", i+1)
 				}
 			}

@@ -7,7 +7,7 @@ import { fakeCaches } from '../../test/fakeCaches';
 import type { PanchangamData } from '../../types/panchangam';
 import type { GroundView } from './groundScene';
 import month from './skyMonthMilpitas.fixture.json';
-import { nakshatraIndex, tithiSlice } from './skyMath';
+import { PLACES, RASHIS, aimAt, altaz, dirE, frameAt, moonAndRashi, nakshatraIndex, rashiIndex, tithiSlice } from './skyMath';
 import { SkyWindow } from './SkyWindow';
 
 const webgl = vi.hoisted(() => ({ fake: true, views: [] as unknown[] }));
@@ -29,6 +29,7 @@ const snapshot = (ms: number) => ({
   timestamp: new Date(ms).toISOString(),
   ayanamsa: { name: 'Lahiri', degrees: 24.23 },
   local_sidereal_time: 273,
+  nodes: { rahu: { sidereal_longitude: 300 } },
   bodies: [
     { id: 'sun', ecliptic_coords: { longitude: 275, latitude: 0 } },
     { id: 'moon', ecliptic_coords: { longitude: 135, latitude: 1 } },
@@ -43,6 +44,29 @@ const range = () => ['min', 'max', 'step'].map(name => Number(slider().getAttrib
 const monthRequests = () => vi.mocked(fetchSkyViewSeries).mock.calls.map(([r]) => r).filter(r => r.count === 249);
 const reducedMotion = (matches: boolean) => vi.stubGlobal('matchMedia', () => ({ matches }));
 const button = (name: string) => screen.getByRole('button', { name });
+const standIn = (label: string) => {
+  const list = screen.getByLabelText('Standing in');
+  const option = [...list.querySelectorAll('option')].find(o => o.textContent === label)!;
+  fireEvent.change(list, { target: { value: option.value } });
+};
+/** Answers for the time and place asked, with a Moon and an Earth that move; `lost` says what fails or never comes. */
+const answerAsAsked = (lost: (request: { count?: number }) => Promise<never> | undefined = () => undefined) => {
+  vi.mocked(fetchSkyViewSeries).mockImplementation(async request => {
+    await lost(request);
+    const { start, count, stepMinutes, longitude } = request;
+    return Array.from({ length: count }, (_, i) => {
+      const ms = start.getTime() + i * stepMinutes * 60_000, hours = (ms - NOW) / HOUR, sky = snapshot(ms);
+      sky.bodies[1].ecliptic_coords.longitude += hours * .55;
+      return Object.assign(sky, { local_sidereal_time: 273 + 121.9066 + longitude + hours * 15.041 });
+    });
+  });
+  vi.mocked(panchangamApiClient.getPanchangam).mockImplementation(async ({ date }) => {
+    await lost({});
+    const start = Date.parse(`${date}T15:00:00Z`);
+    return { muhurtas: [{ start: new Date(start).toISOString(), end: new Date(start + 24 * HOUR).toISOString() }] } as PanchangamData;
+  });
+};
+const noNetwork = () => Promise.reject(new TypeError('Failed to fetch'));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW });
@@ -108,6 +132,8 @@ describe('SkyWindow', () => {
     expect(button('See through')).toHaveAttribute('aria-pressed', 'true');
     expect(view().see).toBe(true);
     expect(view().yaw).not.toBe(towardSun);
+    // the Moon is below the horizon, so stars will show: it looks between the Moon and its constellation
+    expect(view().yaw).toBeCloseTo(altaz(moonAndRashi(view().moment), frameAt(PLACES[0], view().moment.gast)).az, 6);
 
     fireEvent.click(button('See through'));
     expect(view().see).toBe(false);
@@ -159,6 +185,109 @@ describe('SkyWindow', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Still showing your location.');
   });
 
+  // The Sun, the Moon and the Earth's turn are the same everywhere at one instant.
+  it.each([
+    ['loads', false, () => new Promise<never>(() => {})],
+    ['cannot load', false, () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['cannot load, after opening on saved data', true, () => Promise.reject(new TypeError('Failed to fetch'))],
+  ])('stands on a new place at once while its sky %s', async (_, openedOffline, answer) => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const caches = fakeCaches();
+    vi.stubGlobal('caches', caches);
+    const away = () => {
+      vi.mocked(fetchSkyViewSeries).mockImplementation(answer);
+      vi.mocked(panchangamApiClient.getPanchangam).mockImplementation(answer);
+    };
+    let page = render(<SkyWindow />);
+    await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+    if (openedOffline) {
+      // of Sydney, only the panel's day is saved
+      vi.mocked(fetchSkyViewSeries).mockImplementation(answer);
+      standIn('Sydney, Australia');
+      await waitFor(() => expect([...caches.stores.get('panchangam-saved-sky-v1')!.keys()].join()).toMatch(/day%7C-33\.87/));
+      page.unmount();
+      away();
+      webgl.views = [];
+      page = render(<SkyWindow />);
+      await waitFor(() => expect(screen.getByText('Offline: saved data.')).toBeInTheDocument());
+      // the notice can come before the first picture is drawn
+      await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+    }
+    const { gast, sun, moon } = view().moment;
+    away();
+
+    standIn('Sydney, Australia');
+    expect(view().place.name).toBe('Sydney');
+    expect(view().moment).toMatchObject({ sun, moon });
+    expect(view().moment.gast).toBeCloseTo(gast, 6);
+    // the camera turns to the Moon of the new place, as it does with a loaded sky
+    const { yaw } = aimAt(altaz(dirE(moon, 1), frameAt(view().place, gast)), 390, 506);
+    expect(view().yaw).toBeCloseTo(yaw, 6);
+    // a saved sky says so, with the place it was computed for
+    const notice = screen.queryByText('Offline: saved data.')?.parentElement;
+    if (openedOffline) expect(notice).toHaveTextContent(/, at Milpitas \(37\.43/);
+    else expect(notice).toBeUndefined();
+    if (openedOffline) {
+      await waitFor(() => expect(screen.getAllByText('Offline: saved data.').map(e => e.parentElement!.textContent))
+        .toEqual([expect.stringContaining('at Sydney (-33.87'), expect.stringContaining('at Milpitas (37.43')]));
+    }
+
+    fireEvent.click(button('Pull back to space'));
+    standIn('London, England');
+    expect(view()).toMatchObject({ place: { name: 'London' }, zoom: 1 });
+  });
+
+  it('turns to the Moon again when it goes back to the last saved sky of a new place', async () => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('caches', fakeCaches());
+    const drawn = (place: string, ms: number) => waitFor(() => {
+      expect(view()?.place.name).toBe(place);
+      expect(Math.abs(view().moment.ms - ms)).toBeLessThan(HOUR);
+      expect(document.querySelector('#lit')).toBeInTheDocument();
+    });
+    const saved = NOW - 79 * HOUR;
+    answerAsAsked();
+    vi.setSystemTime(saved);
+    const page = render(<SkyWindow />);
+    await drawn('Milpitas', saved);
+    standIn('Sydney, Australia');
+    await drawn('Sydney', saved);
+    page.unmount();
+
+    vi.setSystemTime(NOW);
+    render(<SkyWindow />);
+    await drawn('Milpitas', NOW);
+    answerAsAsked(noNetwork);
+    standIn('Sydney, Australia');
+    await drawn('Sydney', saved);
+    const { moment, place, yaw } = view();
+    expect(yaw).toBeCloseTo(aimAt(altaz(dirE(moment.moon, 1), frameAt(place, moment.gast)), 390, 506).yaw, 6);
+  });
+
+  it('draws new places from a loaded month while their own months load', async () => {
+    reducedMotion(true);
+    const DAYS = 5 * 24 * 60;
+    answerAsAsked();
+    render(<SkyWindow />);
+    await waitFor(() => expect(view()).toBeDefined());
+    fireEvent.click(button('Pull back to space'));
+    await waitFor(() => expect(monthRequests()).toHaveLength(3));
+    slide(DAYS);
+    await waitFor(() => expect(view().moment.ms).toBe(NOW + DAYS * 60_000));
+    slide(0);
+
+    answerAsAsked(({ count }) => (count === 249 ? new Promise<never>(() => {}) : undefined));
+    standIn('London, England');
+    // the panel's numbers come only from London's own day
+    await waitFor(() => expect(screen.getByText(/face from London/)).toBeInTheDocument());
+    slide(DAYS);
+    expect(view()).toMatchObject({ place: { name: 'London' }, moment: { ms: NOW + DAYS * 60_000 } });
+    standIn('Sydney, Australia');
+    expect(view()).toMatchObject({ place: { name: 'Sydney' }, moment: { ms: NOW + DAYS * 60_000 } });
+  });
+
   // the first row also sees the first paint, before the sky window's code has arrived
   it.each(['', '#sky-window'])('is at "%s", and shows a message without WebGL', async hash => {
     webgl.fake = false;
@@ -198,9 +327,10 @@ describe('SkyWindow', () => {
     reducedMotion(false);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     let failing = false;
+    let fail: ((reason: Error) => void) | undefined;
     vi.mocked(fetchSkyViewSeries).mockImplementation(async ({ start, count, stepMinutes }) => {
       if (count !== 249) return [snapshot(NOW - HOUR), snapshot(NOW + HOUR)];
-      if (failing) throw new Error('offline');
+      if (failing) return new Promise((_, reject) => { fail = reject; });
       return Array.from({ length: count }, (_, i) => snapshot(start.getTime() + i * stepMinutes * 60_000));
     });
 
@@ -271,12 +401,17 @@ describe('SkyWindow', () => {
     expect(view()).toMatchObject({ zoom: 0, space: false });
 
     failing = true;
+    fireEvent.click(button('Now'));
     fireEvent.change(screen.getByLabelText('Standing in'), { target: { value: '1' } });
     await act(async () => { fireEvent.click(button('One month')); });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the sky numbers');
+    // the message alone, with the same sky, draws again, so that the names move off it
+    const drawn = webgl.views.length;
+    await act(async () => { fail!(new Error('offline')); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the sky numbers');
+    expect(webgl.views).toHaveLength(drawn + 1);
   });
 
-  it('shows the tithi slice and nakshatra of the day view at every hour of a month', async () => {
+  it('shows the tithi slice, nakshatra and rashi of the day view at every hour of a month', async () => {
     reducedMotion(true);
     const first = Date.parse(month.start);
     vi.mocked(fetchSkyViewSeries).mockImplementation(async ({ start, count }) => {
@@ -307,6 +442,11 @@ describe('SkyWindow', () => {
       expect(ms).toBe(NOW + minutes * 60_000);
       if (!dayView('tithi', ms).includes(tithiSlice(sun, moon) + 1)) wrong.push(`tithi ${new Date(ms).toISOString()}`);
       if (!dayView('nakshatra', ms).includes(nakshatraIndex(moon, ayanamsa) + 1)) wrong.push(`nakshatra ${new Date(ms).toISOString()}`);
+      // The day view has no rashi of its own: its nakshatra says which one or two it can be.
+      // The panel then has to name the one that the picture draws.
+      const named = screen.getByText("Moon's rashi").nextElementSibling!.textContent!;
+      const possible = dayView('nakshatra', ms).flatMap(n => [(n - 1) * 40 / 3, n * 40 / 3 - .001].map(x => RASHIS[Math.floor((x % 360) / 30)]));
+      if (named !== RASHIS[rashiIndex(moon, ayanamsa)] || !possible.includes(named)) wrong.push(`rashi ${new Date(ms).toISOString()}`);
     }
     expect(wrong).toEqual([]);
   }, 30_000);

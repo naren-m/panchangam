@@ -9,10 +9,11 @@ import {
 } from 'three';
 import { LAND } from '../../data/sky/land';
 import { STARS } from '../../data/sky/stars';
-import { ZLINES } from '../../data/sky/zodiacLines';
+import { ZLINES, ZODIAC_LINES } from '../../data/sky/zodiacLines';
 import { maria } from './maria';
 import {
-  NAKSHATRAS, R, TILT, altaz, clamp, dirE, frameAt, mix, nakshatraIndex, skyColours, smooth, type Hit, type Place, type SkyMoment,
+  NAKSHATRAS, R, RASHIS, TILT, altaz, constellationLines, constellationMiddle, constellationStars, dirE, frameAt, mix, nakshatraIndex,
+  precession, rashiIndex, placeLabels, skyColours, smooth, type Box, type Hit, type Label, type Place, type SkyMoment,
 } from './skyMath';
 import { createSpaceObjects, spaceNames, type Look } from './spaceScene';
 
@@ -111,8 +112,11 @@ export interface GroundScene {
   dispose(): void;
 }
 
-/** Throws when the browser has no WebGL. Body and compass names are written into `tags`. */
-export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement): GroundScene {
+/**
+ * Throws when the browser has no WebGL. Body and compass names are written into `tags`;
+ * `head` holds the title, which the names keep clear of.
+ */
+export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, head: HTMLElement): GroundScene {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   const colorManagement = ColorManagement.enabled;
   ColorManagement.enabled = false;
@@ -154,17 +158,24 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
   stars.renderOrder = -9;
   stars.frustumCulled = false;
   equator.add(stars);
-  const segments: number[] = [];
-  for (const l of ZLINES) {
-    for (let i = 0; i + 3 < l.length; i += 2) {
-      for (const j of [i, i + 2]) segments.push(...dirE(l[j], l[j + 1]).multiplyScalar(398).toArray());
+  const starLines = (indices: number[]) => {
+    const segments: number[] = [];
+    for (const l of indices.map(index => ZLINES[index])) {
+      for (let i = 0; i + 3 < l.length; i += 2) {
+        for (const j of [i, i + 2]) segments.push(...dirE(l[j], l[j + 1]).multiplyScalar(398).toArray());
+      }
     }
-  }
-  const lineMaterial = new LineBasicMaterial({ color: 0xaebfd6, transparent: true, opacity: .3, depthWrite: false });
-  const lines = new LineSegments(points(segments), lineMaterial);
-  lines.renderOrder = -8;
-  lines.frustumCulled = false;
-  equator.add(lines);
+    const mesh = new LineSegments(points(segments),
+      new LineBasicMaterial({ color: 0xaebfd6, transparent: true, opacity: .3, depthWrite: false }));
+    mesh.renderOrder = -8;
+    mesh.frustumCulled = false;
+    equator.add(mesh);
+    return mesh;
+  };
+  // one set for each rashi's constellation, so the Moon's can be brighter, and one for the rest
+  const rashiLines = ZODIAC_LINES.map(starLines);
+  rashiLines.forEach((mesh, i) => { mesh.name = RASHIS[i]; });
+  const otherLines = starLines(ZLINES.map((_, i) => i).filter(i => !ZODIAC_LINES.flat().includes(i)));
 
   // Earth and person
   const earthMap = earthTexture();
@@ -255,8 +266,11 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       renderer.setClearColor(0x05070c);
       const starsShown = Math.max(colours.night, 1 - domeShown, see ? .9 : 0);
       starMaterial.uniforms.o.value = starsShown;
-      lineMaterial.opacity = .26 * starsShown;
-      starGroup.rotation.y = .0139666 * (moment.ms - 946728e6) / 31557600000 * R;
+      const rashi = rashiIndex(moment.moon, moment.ayanamsa);
+      const bright = mix(.26, .8, 1 - smooth(0, .25, t));
+      rashiLines.forEach((mesh, i) => { mesh.material.opacity = (i === rashi ? bright : .26) * starsShown; });
+      otherLines.material.opacity = .26 * starsShown;
+      starGroup.rotation.y = precession(moment.ms) * R;
 
       earth.rotation.y = moment.gast * R;
       earthMaterial.uniforms.s.value.copy(sunDir);
@@ -323,15 +337,29 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       renderer.render(scene, camera);
 
       // names
-      const names: [number, number, string, string, string?][] = [];
+      interface Name {
+        /** Where to try it, the best first; the places may depend on its width. */
+        at: (width: number) => [number, number][];
+        avoid?: Label['avoid'];
+        text: string;
+        className: string;
+        rank: number;
+        /** The word whose meaning the whole name shows, or its parts that each show one. */
+        word?: string;
+        parts?: { text: string; word: string }[];
+        /** A tap reaches this even when there is no room to write the name. */
+        anchor?: [number, number];
+        verse?: Hit['verse'];
+      }
+      const names: Name[] = [];
       hits = [];
       const project = (v: Vector3): [number, number] | null => {
         const q = v.clone().project(camera);
         return q.z < 1 && q.z > -1 ? [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H] : null;
       };
-      const name = (v: Vector3, text: string, className: string, dy: number, word?: string) => {
+      const name = (v: Vector3, text: string, className: string, dy: number, more: Partial<Name> = {}) => {
         const q = project(v);
-        if (q) names.push([q[0], q[1] + dy, text, className, word]);
+        if (q) names.push({ at: () => [[q[0], q[1] + dy]], text, className, rank: 3, ...more });
       };
       /** Where a tap reaches `v`; a word's place is its own, not its name's. */
       const target = (v: Vector3, hit: Omit<Hit, 'x' | 'y'>) => {
@@ -343,14 +371,25 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       const moonRadius = radius(moon.scale.x, moonAt.distanceTo(camera.position));
       const sunRadius = radius(sun.scale.x, sunAt.distanceTo(camera.position));
       if (moonShown > .3 && (t < .08 || t > .92)) target(moonAt, { verse: 'moon' });
-      if (moonShown > .3) name(moonAt, 'Moon' + (t < .1 && moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12);
+      if (moonShown > .3) name(moonAt, 'Moon' + (t < .1 && moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12, { rank: 0 });
       if (sunShown > .3) name(sunAt, 'Sun' + (t < .1 && sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + (t > .5 ? 10 : 14));
+      /** A point, then places further and further from it, for a name that has to show. */
+      const around = (x: number, y: number): [number, number][] => [
+        [x, y], [x, y - 18], [x, y + 18], [x, y - 36], [x, y + 36],
+        ...[40, 70, 100, 140].flatMap(d => [[1, 0], [-1, 0], [1, -1], [-1, -1], [1, 1], [-1, 1], [0, -1], [0, 1]]
+          .map(([i, j]) => [x + i * d, y + j * d] as [number, number])),
+      ];
       // the ring names wait until the camera has all but arrived
       if (t > .92) {
         for (const spaceName of spaceNames(moment, W)) {
-          const { at, text, className, word, verse } = spaceName;
-          name(at, text, className, 0, word);
-          if (word || verse) target(at, { word, verse });
+          const { at, text, className, word, verse, rank = 3 } = spaceName;
+          const q = project(at);
+          if (!q) continue;
+          const [x, y] = q;
+          names.push({
+            at: () => (rank === 2 ? around(x, y) : [[x, y]]),
+            text, className, rank, word, verse, anchor: word || verse ? q : undefined,
+          });
         }
         target(new Vector3(), { verse: 'you' });
       }
@@ -359,52 +398,138 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
           name(up.clone().addScaledVector(north, Math.cos(a * R) * 300).addScaledVector(east, Math.sin(a * R) * 300), text, 'dim', 10);
         }
         target(up.clone().multiplyScalar(1.08), { verse: 'you' });
-        if (starsShown > .5 && moonShown > .3) {
+        const q = project(moonAt);
+        if (starsShown > .5 && moonShown > .3 && q) {
           const nakshatra = NAKSHATRAS[nakshatraIndex(moment.moon, moment.ayanamsa)];
-          name(moonAt, 'in ' + nakshatra, 'dim', moonRadius + 29, nakshatra);
-          const q = project(moonAt);
-          if (q) hits.push({ x: q[0], y: q[1] + moonRadius + 29, word: nakshatra });
+          const [x, y] = q, under = moonRadius + 29;
+          names.push({
+            // under the Moon; where something is in the way, above it, then beside it, then further off
+            at: width => {
+              const beside = moonRadius + width / 2 + 6;
+              return [under, under + 18, 12 - under, -under - 6, 0, under + 44, -under - 30, under + 80, under + 130, under + 170]
+                .flatMap(dy => [0, -beside, beside].map(dx => [x + dx, y + dy] as [number, number]));
+            },
+            text: `in ${nakshatra}, in ${RASHIS[rashi]}`, className: 'dim', rank: 1,
+            parts: [{ text: `in ${nakshatra},`, word: nakshatra }, { text: `in ${RASHIS[rashi]}`, word: RASHIS[rashi] }],
+          });
+        }
+        if (starsShown > .5) {
+          // with the Earth solid, what is below the horizon is hidden, and so is its name
+          const seen = (v: Vector3) => (see || altaz(v, frame).alt > -2 ? project(v.clone().multiplyScalar(398)) : null);
+          // nearer another constellation's lines, the name of the Moon's rashi would be read as theirs
+          const lines = RASHIS.flatMap((_, i) => constellationLines(i, moment.ms).map(seen)
+            .flatMap(at => (at && at[0] >= 0 && at[0] <= W && at[1] >= 0 && at[1] <= H ? [{ i, at }] : [])));
+          const wrong = (x: number, y: number) => {
+            let nearest = rashi, least = Infinity;
+            for (const { i, at } of lines) {
+              const away = Math.hypot(at[0] - x, at[1] - y);
+              if (away < least) [nearest, least] = [i, away];
+            }
+            return nearest !== rashi;
+          };
+          RASHIS.forEach((text, i) => {
+            const theMoons = i === rashi;
+            // the Moon's rashi may also go by one of its stars, when its middle is taken or off the picture
+            const places = [constellationMiddle(i, moment.ms), ...(theMoons ? constellationStars(i, moment.ms) : [])]
+              .flatMap((v, n) => {
+                const at = seen(v);
+                return at ? [[at[0], at[1] + (n ? 14 : 0)] as [number, number]] : [];
+              });
+            if (theMoons) {
+              // and where its stars are all covered, a little way off them
+              for (const [x, y] of constellationStars(i, moment.ms).map(seen).filter(at => at !== null)) {
+                for (const d of [25, 50, 75]) {
+                  places.push([x - d, y], [x + d, y], [x, y - d], [x, y + d], [x - d, y + d], [x + d, y + d], [x - d, y - d], [x + d, y - d]);
+                }
+              }
+            }
+            if (places.length) {
+              names.push({ at: () => places, avoid: theMoons ? wrong : undefined, text, className: theMoons ? '' : 'dim', rank: theMoons ? 2 : 4, word: text });
+            }
+          });
         }
       }
 
-      let n = 0;
-      const boxes: number[][] = [];
-      const feet = project(up.clone()), head = project(up.clone().multiplyScalar(1.2));
-      if (t < .08 && feet && head) boxes.push([head[0] - 34, head[1], head[0] + 34, feet[1]]);
-      for (const [x0, y, text, className, word] of names) {
-        let element = tagElements[n];
-        if (!element) {
-          element = tagElements[n] = document.createElement('span');
-          tags.append(element);
+      // names stay off the title, the buttons, the Moon, the Sun, the person and each other
+      // the title and the lines under it are as wide as their words
+      const titleRight = head.offsetLeft + Math.max(0, ...Array.from(head.children, line => (line as HTMLElement).offsetWidth));
+      const clear: Box[] = [
+        [-Infinity, -Infinity, titleRight, head.offsetTop + head.offsetHeight + 6],
+        [-Infinity, H - (W < 560 && !going ? 112 : 62), going ? 215 : 640, Infinity],
+      ];
+      const disc = (v: Vector3, r: number) => {
+        const q = project(v);
+        if (q) clear.push([q[0] - r, q[1] - r, q[0] + r, q[1] + r]);
+      };
+      if (moon.visible) disc(moonAt, moonRadius);
+      if (sun.visible) disc(sunAt, sunRadius);
+      if (t < .08) {
+        // the child grows with the picture, and raises one arm to the right
+        const feet = project(up.clone()), top = project(up.clone().multiplyScalar(1.2));
+        if (feet && top) clear.push([top[0] - (feet[1] - top[1]) * .16, top[1], top[0] + (feet[1] - top[1]) * .24, feet[1]]);
+      } else {
+        person.updateMatrixWorld();
+        const corners = [[-.25, -.03], [.25, -.03], [-.25, .97], [.25, .97]]
+          .map(([x, y]) => project(new Vector3(x, y, 0).applyMatrix4(person.matrixWorld)));
+        if (corners.every(c => c)) {
+          const xs = corners.map(c => c![0]), ys = corners.map(c => c![1]);
+          clear.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
         }
-        n++;
-        element.className = className;
-        element.textContent = text;
-        element.hidden = false;
-        // a name with a meaning can be reached with the keyboard
+      }
+
+      /** Makes a name with a meaning reachable with the keyboard, or takes that away. */
+      const reach = (element: HTMLElement, word?: string) => {
         if (word) {
           element.tabIndex = 0;
           element.dataset.w = word;
           element.setAttribute('role', 'button');
           element.setAttribute('aria-describedby', 'tip');
-          element.removeAttribute('aria-hidden');
         } else {
           for (const attribute of ['tabindex', 'data-w', 'role', 'aria-describedby']) element.removeAttribute(attribute);
-          element.setAttribute('aria-hidden', 'true');
         }
-        const w = element.offsetWidth, h = element.offsetHeight;
-        const left = clamp(x0 - w / 2, 4, W - w - 4), top = y - h / 2;
-        // keep names off the title, the buttons, the person and each other
-        if (x0 < -20 || x0 > W + 20 || y < 0 || y > H
-          || (top < 74 && left < 250) || (top + h > H - (W < 560 && !going ? 112 : 62) && left < (going ? 215 : 640))
-          || boxes.some(b => left < b[2] && left + w > b[0] && top < b[3] && top + h > b[1])) {
-          element.hidden = true;
-          continue;
+      };
+      const labels = names.map(({ text, className, word, parts }, n) => {
+        let element = tagElements[n];
+        if (!element) {
+          element = tagElements[n] = document.createElement('span');
+          tags.append(element);
         }
-        boxes.push([left - 3, top - 1, left + w + 3, top + h + 1]);
-        element.style.transform = `translate(${left}px,${top}px)`;
-      }
-      for (; n < tagElements.length; n++) tagElements[n].hidden = true;
+        element.className = className;
+        element.hidden = false;
+        // written again only when the words change, so a part keeps the keyboard's focus
+        if (element.textContent !== text || element.childElementCount !== (parts?.length ?? 0)) {
+          element.textContent = parts ? '' : text;
+          parts?.forEach((part, i) => {
+            const child = document.createElement('em');
+            child.textContent = part.text;
+            reach(child, part.word);
+            element.append(...(i ? [' ', child] : [child]));
+          });
+        }
+        reach(element, word);
+        if (word || parts) element.removeAttribute('aria-hidden');
+        else element.setAttribute('aria-hidden', 'true');
+        return element;
+      });
+      const places = placeLabels(labels.map((element, n) => {
+        const width = element.offsetWidth, height = element.offsetHeight;
+        return { width, height, at: names[n].at(width), avoid: names[n].avoid, rank: names[n].rank };
+      }), clear, W, H);
+      places.forEach((place, n) => {
+        const element = labels[n], { word, verse, anchor, parts } = names[n];
+        element.hidden = !place;
+        if (place) element.style.transform = `translate(${place.left}px,${place.top}px)`;
+        if (anchor) hits.push({ x: anchor[0], y: anchor[1], word, verse });
+        else if (place) {
+          const middle = place.top + element.offsetHeight / 2;
+          if (word) hits.push({ x: place.left + element.offsetWidth / 2, y: middle, word });
+          parts?.forEach((part, i) => {
+            const child = element.children[i] as HTMLElement;
+            hits.push({ x: place.left + child.offsetLeft + child.offsetWidth / 2, y: middle, word: part.word });
+          });
+        }
+      });
+      for (let n = names.length; n < tagElements.length; n++) tagElements[n].hidden = true;
     },
 
     dispose() {

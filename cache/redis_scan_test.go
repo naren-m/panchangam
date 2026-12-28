@@ -40,29 +40,29 @@ func TestRedisCacheBatchCleanupDeletesInvalidEntries(t *testing.T) {
 
 func TestRedisCacheGetReportsInvalidCachedJSON(t *testing.T) {
 	content := readRedisSource(t)
-	if !strings.Contains(content, "failed to decode cache key %s") {
+	if !strings.Contains(content, "failed to decode cached data") {
 		t.Fatal("single cache reads should return a clear error when cached JSON is invalid")
 	}
 }
 
 func TestRedisCacheBatchGetReportsCommandErrors(t *testing.T) {
 	content := readRedisSource(t)
-	if !strings.Contains(content, "failed to get batch cache key %s") {
-		t.Fatal("batch cache reads should return a clear keyed error for Redis command failures")
+	if !strings.Contains(content, "failed to get a batch cache entry: %w") {
+		t.Fatal("batch cache reads should return a clear error for Redis command failures")
 	}
 }
 
 func TestRedisCacheBatchGetReportsInvalidCachedJSON(t *testing.T) {
 	content := readRedisSource(t)
-	if !strings.Contains(content, "failed to decode batch cache key %s") {
-		t.Fatal("batch cache reads should return a clear keyed error when cached JSON is invalid")
+	if !strings.Contains(content, "failed to decode a batch cache entry: %w") {
+		t.Fatal("batch cache reads should return a clear error when cached JSON is invalid")
 	}
 }
 
 func TestRedisCacheBatchSetReportsMarshalErrors(t *testing.T) {
 	content := readRedisSource(t)
-	if !strings.Contains(content, "failed to marshal batch cache data for key %s") {
-		t.Fatal("batch cache writes should return a clear keyed error when marshaling fails")
+	if !strings.Contains(content, "failed to marshal batch cache data: %w") {
+		t.Fatal("batch cache writes should return a clear error when marshaling fails")
 	}
 }
 

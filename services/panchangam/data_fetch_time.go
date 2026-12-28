@@ -26,7 +26,7 @@ func parseRequestTime(ctx context.Context, req *ppb.GetPanchangamRequest, span t
 	logger.DebugContext(ctx, "Parsing date", "date", req.Date)
 	parsedDate, parsedDateTime, hasClockTime, err := parsePanchangamDateInput(req.Date)
 	if err != nil {
-		grpcErr := status.Error(codes.InvalidArgument, fmt.Sprintf("invalid date format: %v", err))
+		grpcErr := status.Error(codes.InvalidArgument, "invalid date format: must be YYYY-MM-DD or an RFC 3339 time")
 
 		observability.RecordError(ctx, grpcErr, observability.ErrorContext{
 			Severity:  observability.SeverityMedium,
@@ -106,11 +106,8 @@ func parseRequestTime(ctx context.Context, req *ppb.GetPanchangamRequest, span t
 
 	isValid, warning := tzParser.ValidateTimezoneForLocation(loc, req.Latitude, req.Longitude, date)
 	if !isValid {
-		logger.WarnContext(ctx, "Timezone validation warning",
-			"timezone", tzString,
-			"latitude", req.Latitude,
-			"longitude", req.Longitude,
-			"warning", warning)
+		// the warning repeats the zone and the coordinates, so the log only says that there was one
+		logger.WarnContext(ctx, "Timezone validation warning")
 		span.AddEvent("Timezone validation warning", traceAttributes(
 			"warning", warning,
 		)...)

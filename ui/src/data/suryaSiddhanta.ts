@@ -60,6 +60,7 @@ const REVISIONS: Record<string, number> = {
   'chapter-01.wiki': 39995,
   'chapter-02.wiki': 29437,
   'chapter-03.wiki': 29438,
+  'chapter-04.wiki': 29439,
   'chapter-10.wiki': 29445,
   'chapter-12.wiki': 29447,
   'chapter-13.wiki': 39996,
@@ -103,6 +104,19 @@ const DAY_WORDS: NumberWord[] = [
 ];
 
 export const VERSES: Verse[] = [
+  verse({
+    id: '1.28',
+    chapterFile: 'chapter-01.wiki',
+    topic: 'Degrees and rashis',
+    sanskrit: ['विकलानां कला षष्ट्या तत्षष्ट्या भाग उच्यते ।', 'तत्त्रिंशता भवेद्राशिर्भगणो द्वादशैव ते ॥'],
+    words: [
+      ['विकलानाम्', 'of seconds of arc'], ['षष्ट्या', 'by sixty'], ['कला', 'one minute of arc is made'], ['तत्-षष्ट्या', 'sixty of those'],
+      ['भागः उच्यते', 'are called a degree'], ['तत्-त्रिंशता', 'thirty of those'], ['भवेत् राशिः', 'make a rashi'],
+      ['भगणः', 'a full circle'], ['द्वादश एव ते', 'is just twelve of them'],
+    ],
+    meaning: 'Sixty seconds of arc make a minute, and sixty minutes are called a degree. Thirty degrees make a rashi, and twelve rashis make the full circle.',
+    computes: 'How the circle of the sky is divided: 12 rashis of 30 degrees each.',
+  }),
   verse({
     id: '1.29',
     chapterFile: 'chapter-01.wiki',
@@ -260,6 +274,21 @@ export const VERSES: Verse[] = [
     meaning: 'Turn the result into an arc, multiply by three and divide by ten. These degrees are called the ayana, the drift. Correct a planet\'s place by it before working out how far north or south the planet is, the shadow, half the change in the length of day, and the rest.',
     computes: 'The drift of the sky in degrees.',
     modernNote: DRIFT_NOTE,
+  }),
+  verse({
+    id: '4.06',
+    chapterFile: 'chapter-04.wiki',
+    topic: 'When there is an eclipse',
+    sanskrit: ['भानोर्भार्धे महीच्छाया तत्तुल्येऽर्कसमेऽपि ।', 'शशाङ्कपाते ग्रहणं कियद्भागाधिकोनके ।।'],
+    words: [
+      ['भानोः भार्धे', 'half the circle from the Sun'], ['मही-छाया', 'is the Earth\'s shadow'],
+      ['तत्-तुल्ये', 'level with that'], ['अर्क-समे अपि', 'or level with the Sun'],
+      ['शशाङ्क-पाते', 'when the Moon\'s node is'], ['ग्रहणम्', 'there is an eclipse'],
+      ['कियत्-भाग-अधिक-ऊनके', 'even a few degrees past or short'],
+    ],
+    meaning: 'The Earth\'s shadow is half the circle away from the Sun. When the Moon\'s node is level with the shadow or with the Sun, or a few degrees past or short of it, there is an eclipse.',
+    computes: 'Whether there can be an eclipse: how near the Moon\'s node is to the Sun or to the shadow.',
+    corrections: [avagraha('ये +अ', 'येऽ'), avagraha('मे +अ', 'मेऽ')],
   }),
   verse({
     id: '10.01',
