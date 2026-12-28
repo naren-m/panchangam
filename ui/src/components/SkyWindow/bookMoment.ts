@@ -8,6 +8,13 @@ export interface BookMoment {
   note?: string;
 }
 
+/**
+ * How near to Rahu or Ketu the Moon must be, in degrees. The verse says only "a few degrees".
+ * Rahu here is the mean node, so an eclipse can happen well over 1° from it. From 2025 to 2031,
+ * 10° finds 19 of the 26 eclipses and no other new or full Moon, and 12° finds 4 that are not eclipses.
+ */
+const NODE_LIMIT = 10;
+
 /** Degrees to the nearer of 0° and 180°. */
 const fromLine = (degrees: number) => Math.min(mod(degrees, 180), 180 - mod(degrees, 180));
 
@@ -15,7 +22,7 @@ const fromLine = (degrees: number) => Math.min(mod(degrees, 180), 180 - mod(degr
 export function bookMoment({ sun, moon, ayanamsa, rahu }: SkyMoment): BookMoment | null {
   const ahead = moonFromSun(sun, moon);
   // Ketu is opposite Rahu, so the distance to the line of the two is the distance to the nearer one.
-  if (fromLine(ahead) <= 1 && fromLine(moon - ayanamsa - rahu) <= 1) return { id: '4.06', words: 'An eclipse may be near' };
+  if (fromLine(ahead) <= 1 && fromLine(moon - ayanamsa - rahu) <= NODE_LIMIT) return { id: '4.06', words: 'An eclipse may be near' };
   // the first degree of sidereal Karka (90°) or Makara (270°)
   if (mod(sun - ayanamsa - 90, 180) < 1) {
     return {

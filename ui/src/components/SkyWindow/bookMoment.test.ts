@@ -18,11 +18,11 @@ const real = (time: string, sun: number, moon: number, ayanamsa: number, rahu: n
 describe('the verse that speaks about a moment', () => {
   it.each<[string, SkyMoment, string | undefined]>([
     ['Moon 1° past the Sun, on Rahu', sky({ ahead: 1, node: 0 }), '4.06'],
-    ['Moon 1° short of the Sun, 1° from Rahu', sky({ ahead: 359, node: 1 }), '4.06'],
+    ['Moon 1° short of the Sun, 10° from Rahu', sky({ ahead: 359, node: 10 }), '4.06'],
     ['Moon 1° short of the opposite point, on Ketu', sky({ ahead: 179, node: 180 }), '4.06'],
-    ['Moon 1° past the opposite point, 1° short of Ketu', sky({ ahead: 181, node: 179 }), '4.06'],
+    ['Moon 1° past the opposite point, 10° short of Ketu', sky({ ahead: 181, node: 170 }), '4.06'],
     ['Moon over 1° past the Sun, on Rahu', sky({ ahead: 1.01, node: 0 }), '10.01'],
-    ['Moon on the Sun, over 1° from Rahu', sky({ ahead: 0, node: 1.01 }), '10.01'],
+    ['Moon on the Sun, over 10° from Rahu', sky({ ahead: 0, node: 10.01 }), '10.01'],
     ['Moon over 1° from the opposite point, on Ketu', sky({ ahead: 181.01, node: 180 }), undefined],
     ['Sun entering Makara', sky({ sidSun: 270 }), '14.09'],
     ['Sun nearly 1° into Makara', sky({ sidSun: 270.99 }), '14.09'],
@@ -43,10 +43,13 @@ describe('the verse that speaks about a moment', () => {
     ['eclipse over the Sun\'s turn, the lost Moon and the paksha', sky({ sidSun: 270, ahead: 359.5, node: 0 }), '4.06'],
     ['the Sun\'s turn over the lost Moon', sky({ sidSun: 270, ahead: 355 }), '14.09'],
     ['the Sun\'s turn over the paksha', sky({ sidSun: 90, ahead: 175 }), '14.09'],
-    // The dates: the total solar eclipse of 2027-08-02 (astronomy/eclipse_test.go),
+    // The dates: the total solar eclipse of 2027-08-02 and the partial lunar one of
+    // 2028-07-06 (astronomy/eclipse_test.go), the full Moon of 2027-02-20 with no eclipse,
     // Makara Sankranti 2027-01-15 and Karka Sankranti 2027-07-17, the new Moon of
     // 2027-01-07 20:24 UTC and the full Moon of 2027-01-22 12:17 UTC.
-    ['2027-08-02, the eclipse', real('2027-08-02T11:30Z', 129.976, 130.812, 24.238, 287.298), '4.06'],
+    ['2027-08-02, the peak of the eclipse', real('2027-08-02T10:06Z', 129.921, 129.926, 24.238, 287.302), '4.06'],
+    ['2028-07-06, the peak of an eclipse 8° from Ketu', real('2028-07-06T18:20Z', 105.198, 285.266, 24.251, 269.319), '4.06'],
+    ['2027-02-20, a full Moon 11° from Ketu', real('2027-02-20T23:00Z', 332.078, 151.852, 24.232, 295.911), '14.14'],
     ['the day before the eclipse', real('2027-08-01T11:30Z', 129.020, 115.632, 24.238, 287.351), undefined],
     ['2027-01-15, Makara', real('2027-01-15T12:00Z', 295.101, 20.746, 24.230, 297.843), '14.09'],
     ['the day before Makara', real('2027-01-14T12:00Z', 294.083, 7.800, 24.230, 297.896), undefined],
