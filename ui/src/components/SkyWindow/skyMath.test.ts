@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NAKSHATRAS, RASHIS, aimAt, altaz, dirE, frameAt, momentAt, nakshatraIndex, rashiIndex, skyColours, sliderTime,
-  tithiSlice, type Rgb, type SkyMoment,
+  NAKSHATRAS, RASHIS, aimAt, altaz, constellationMiddle, dirE, frameAt, momentAt, nakshatraIndex, placeLabels, rashiIndex, skyColours,
+  sliderTime, tithiSlice, type Box, type Label, type Rgb, type SkyMoment,
 } from './skyMath';
 
 const milpitas = { name: 'Milpitas', latitude: 37.43, longitude: -121.9, timezone: 'America/Los_Angeles' };
@@ -70,7 +70,35 @@ describe('the edges of the slices, the rings and the slider', () => {
   const slid = (days: number, sameClock: boolean) =>
     iso(sliderTime('America/Los_Angeles', Date.parse('2027-03-13T20:00:00Z'), days * 1440, sameClock));
 
-  it.each([
+  // every third of a degree: 40 steps to a nakshatra, 90 to a rashi
+  const steps = Array.from({ length: 1080 }, (_, i) => (i + .5) / 3 + 24);
+  const nakshatrasInEachRashi = () => RASHIS.map((_, r) =>
+    steps.filter(x => rashiIndex(x, 24) === r).length / steps.filter(x => nakshatraIndex(x, 24) === 0).length);
+  // the rashis whose constellation is drawn far from their own 30°: none, when the lines are grouped rightly
+  const misplaced = () => RASHIS.filter((_, r) => {
+    const v = constellationMiddle(r, Date.parse('2026-12-26T00:00:00Z'));
+    const sidereal = Math.atan2(-v.z, v.x) * 180 / Math.PI - 24.2;
+    return Math.abs(((sidereal - (r * 30 + 15) + 900) % 360) - 180) > 20;
+  });
+  const label = (rank: number, ...at: [number, number][]): Label => ({ width: 40, height: 10, at, rank });
+  // where each label went, on a stage of 400 by 300
+  const placed = (keepClear: Box[], ...labels: Label[]) =>
+    placeLabels(labels, keepClear, 400, 300).map(p => p && [p.left, p.top]);
+
+  it.each<[string, () => unknown, unknown]>([
+    ...RASHIS.flatMap((name, i) => [
+      [`just before the end of ${name}`, () => rashi(i * 30 + 29.999), name],
+      [`just after the end of ${name}`, () => rashi(i * 30 + 30.001), RASHIS[(i + 1) % 12]],
+    ] as [string, () => unknown, unknown][]),
+    ['two and a quarter nakshatras in each rashi', nakshatrasInEachRashi, Array(12).fill(2.25)],
+    ['each constellation near its rashi', misplaced, []],
+    ['a faint name gives way, though listed first', () => placed([], label(4, [100, 100]), label(2, [110, 100])), [null, [90, 95]]],
+    ['a kept-clear place takes no name', () => placed([[80, 80, 120, 120]], label(2, [100, 100])), [null]],
+    ['a name moves to its next place', () => placed([[80, 80, 120, 120]], label(2, [100, 100], [100, 150])), [[80, 145]]],
+    ['a place off the stage is passed over', () => placed([], label(2, [500, 100], [200, 100])), [[180, 95]]],
+    ['a place to avoid gives way to a later one', () => placed([], { ...label(2, [100, 100], [200, 100]), avoid: x => x < 150 }), [[180, 95]]],
+    ['a place to avoid is still better than none', () => placed([[180, 80, 220, 120]], { ...label(2, [100, 100], [200, 100]), avoid: x => x < 150 }), [[80, 95]]],
+    ['a name at an edge is written whole', () => placed([], label(2, [100, 2]), label(2, [200, 299])), [[80, 4], [180, 286]]],
     ['just before 12°', () => tithiSlice(100, 111.999), 0],
     ['just after 12°', () => tithiSlice(100, 112.001), 1],
     ['just before full Moon', () => tithiSlice(10, 189.999), 14],
@@ -81,13 +109,9 @@ describe('the edges of the slices, the rings and the slider', () => {
     ['just after Ashwini', () => nakshatra(13.334), 'Bharani'],
     ['the end of Revati', () => nakshatra(359.999), 'Revati'],
     ['just after Revati', () => nakshatra(.001), 'Ashwini'],
-    ['just before Vrishabha', () => rashi(29.999), 'Mesha'],
-    ['just after Mesha', () => rashi(30.001), 'Vrishabha'],
-    ['the end of Meena', () => rashi(359.999), 'Meena'],
-    ['just after Meena', () => rashi(.001), 'Mesha'],
     ['a day later, the same clock time', () => slid(1, true), '2027-03-14T19:00:00.000Z'],
     ['a day later, 24 hours on', () => slid(1, false), '2027-03-14T20:00:00.000Z'],
   ])('%s', (_, found, expected) => {
-    expect(found()).toBe(expected);
+    expect(found()).toEqual(expected);
   });
 });

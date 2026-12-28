@@ -58,12 +58,37 @@ function Face({ diff, latitude }: { diff: number; latitude: number }) {
 }
 
 const verseById = (id: string) => VERSES.find(v => v.id === id)!;
+const RASHI_VERSE = verseById('1.28');
 
 /** The Book page's link to a verse: 3.09 is #book-3-9. */
 const bookHref = (id: string) => `#book-${id.split('.').map(Number).join('-')}`;
 
 /** The opening words of a verse, to know it by in a list. */
 const firstWords = (line: string) => line.split(' ').filter(word => !/^[।॥]+$/.test(word)).slice(0, 2).join(' ');
+
+/** Why the Moon's place has two names, a rashi and a nakshatra. */
+function TwoNames() {
+  return (
+    <details className="words" id="two-names">
+      <summary>Why two names: rashi and nakshatra</summary>
+      <p>
+        The same circle is cut in two ways: into 12 rashis of 30° each, or into 27 nakshatras of 13°20′ each.
+        So one rashi holds two and a quarter nakshatras.
+      </p>
+      <p>
+        A rashi is an equal 30° part of the sky. The constellation with the same name is a group of stars of its own
+        size. They sit close together but do not match exactly. For example, Ashlesha's main star is in Hydra, beside Karka.
+      </p>
+      <p className="sa" lang="sa">{RASHI_VERSE.sanskrit[0]}<br />{RASHI_VERSE.sanskrit[1]}</p>
+      <p className="mean">{RASHI_VERSE.meaning}</p>
+      <details className="words">
+        <summary>Word by word</summary>
+        {RASHI_VERSE.words.map(([word, means]) => <div key={word}><span lang="sa">{word}</span><span>{means}</span></div>)}
+      </details>
+      <p className="note">Verse {RASHI_VERSE.id}. Meaning not checked yet by a Sanskrit reader.</p>
+    </details>
+  );
+}
 
 interface SkyPanelProps {
   place: Place;
@@ -130,7 +155,7 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
         {list?.nakshatra && (
           <><dt>Nakshatra</dt><dd><Word word={list.nakshatra.name} tip={tip} />, {until(list.nakshatra.end)}</dd></>
         )}
-        {moment && <><dt>Moon's rashi</dt><dd>{RASHIS[rashiIndex(moment.moon, moment.ayanamsa)]}</dd></>}
+        {moment && <><dt>Moon's rashi</dt><dd><Word word={RASHIS[rashiIndex(moment.moon, moment.ayanamsa)]} tip={tip} /></dd></>}
         {list && (
           <>
             {list.yoga && <><dt>Yoga</dt><dd>{list.yoga.name}</dd></>}
@@ -140,6 +165,7 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
           </>
         )}
       </dl>
+      <TwoNames />
       <div id="book" ref={bookRef}>
         <h2>What the Surya Siddhanta says</h2>
         <div className="tabs">

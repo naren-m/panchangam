@@ -149,6 +149,10 @@ describe('the panel', () => {
       Nakshatra: 'Ashlesha, until Sun 5:05 AM', "Moon's rashi": 'Karka', Yoga: 'Variyana', Karana: 'Taitila',
       Vara: 'Shanivara', 'Tithi at sunrise': 'Krishna Paksha Tritiya',
     });
+    const why = document.getElementById('two-names')!;
+    expect(why).toHaveTextContent('So one rashi holds two and a quarter nakshatras.');
+    expect(why).toHaveTextContent('do not match exactly');
+    expect(why).toHaveTextContent('Verse 1.28. Meaning not checked yet');
 
     // 6:50 AM is before sunrise, so the sky day is still Friday's
     fireEvent.change(screen.getByRole('slider'), { target: { value: '-300' } });
@@ -197,11 +201,12 @@ describe('the panel', () => {
     ['finger', (word: HTMLElement) => fireEvent.click(word)],
   ])('shows a meaning by %s and closes it with Escape', async (_, reach) => {
     await open();
-    for (const name of ['Krishna', 'Paksha', 'Chaturthi', 'Ashlesha']) {
+    const meanings: Record<string, string> = { ...original.MEAN, Karka: 'Crab. Its constellation is Cancer.' };
+    for (const name of ['Krishna', 'Paksha', 'Chaturthi', 'Ashlesha', 'Karka'] as const) {
       expect(note()).not.toBeVisible();
       reach(button(name));
       expect(note()).toBeVisible();
-      expect(note()).toHaveTextContent(`${name}${original.MEAN[name]}`);
+      expect(note()).toHaveTextContent(`${name}${meanings[name]}`);
       expect(button(name)).toHaveAttribute('aria-describedby', 'tip');
       fireEvent.keyDown(document.body, { key: 'Escape' });
       expect(note()).not.toBeVisible();
