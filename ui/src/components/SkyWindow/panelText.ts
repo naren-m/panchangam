@@ -1,5 +1,6 @@
 // The panel's words and numbers, ported from docs/prototypes/204-sky-window/index.html.
 import { PAKSHA_EXPLANATIONS } from '../../data/nameExplanations';
+import { RASHI_TABLE } from '../../data/rashis';
 import type { PanchangamData } from '../../types/panchangam';
 import { intervalsFor, type LimbKind } from '../../utils/limbs';
 import { lookupNakshatra } from '../../utils/nameLookup';
@@ -23,12 +24,14 @@ export const tithiWhy = (i: number) =>
   : i < 15 ? `The Moon is growing toward full, and this is the ${ordinal(i + 1)} tithi on the way.`
   : `The Moon is shrinking toward new, and this is the ${ordinal(i - 14)} tithi on the way.`;
 
-/** The note shown for a paksha, tithi or nakshatra name. */
+/** The note shown for a paksha, tithi, nakshatra or rashi name. */
 export function wordMeaning(word: string): string {
   const paksha = PAKSHA_EXPLANATIONS.find(entry => entry.name === word);
   if (paksha) return `${paksha.meaning} ${paksha.sky}`;
   if (word === 'Purnima') return 'Full. The Moon is opposite the Sun, so we see all of its lit side.';
   if (word === 'Amavasya') return 'Dwelling together. The Sun and Moon are in the same direction, so the lit side faces away from us.';
+  const rashi = RASHI_TABLE.find(entry => entry.name === word);
+  if (rashi) return `${rashi.meaning}. Its constellation is ${rashi.constellation}.`;
   const i = TITHI.indexOf(word);
   if (i >= 0) return `The ${NUM[i]}. It is tithi number ${i + 1} of its paksha.`;
   const nakshatra = lookupNakshatra(word);
