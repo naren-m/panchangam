@@ -20,6 +20,13 @@ export const formatTimeRange = (timeRange: string | undefined, format: '12' | '2
   return `${formatTime(start, format)} - ${formatTime(end, format)}`;
 };
 
+/**
+ * ' next day' when the sunset falls after midnight, as it does in the far north in summer. The API's
+ * sunset is the first one after the sunrise, so an earlier clock time belongs to the next date.
+ */
+export const sunsetDayNote = (sunrise: string | undefined, sunset: string | undefined): string =>
+  sunrise && sunset && sunset < sunrise ? ' next day' : '';
+
 export const getCurrentMonthDates = (year: number, month: number): Date[] => {
   const firstDay = new Date(year, month, 1);
   const dates: Date[] = [];

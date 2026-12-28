@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { PanchangamData, Settings } from '../../types/panchangam';
 import { Download, Calendar, Sun, Moon, Star, Clock } from 'lucide-react';
-import { formatDateForApi, parseApiDate } from '../../utils/dateHelpers';
+import { formatDateForApi, parseApiDate, sunsetDayNote } from '../../utils/dateHelpers';
 
 interface TableViewProps {
   year: number;
@@ -218,7 +218,7 @@ export const TableView: React.FC<TableViewProps> = ({
                   <td className="px-4 py-3 whitespace-nowrap">
                     <div className="flex items-center gap-1 text-sm text-gray-900">
                       <Clock className="w-3 h-3 text-orange-500" />
-                      {formatTime(data.sunset_time)}
+                      {formatTime(data.sunset_time)}{sunsetDayNote(data.sunrise_time, data.sunset_time)}
                     </div>
                   </td>
                   <td className="px-4 py-3">

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Event, Settings } from '../../types/panchangam';
+import { sunsetDayNote } from '../../utils/dateHelpers';
 import { clockOnly, eventTimeLabel, type TimeLabel } from '../../utils/naazhikai';
 import { LocalizedName } from '../common/LocalizedName';
 import { LIMB_KINDS } from '../../utils/limbs';
@@ -24,6 +25,11 @@ export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLim
   const shown = events.filter(e =>
     !PERIOD_EVENT_TYPES.has(e.event_type) && !(hasLimbIntervals && LIMB_EVENT_TYPES.has(e.event_type))
   );
+  const sunrise = events.find(e => e.event_type === 'SUNRISE')?.time;
+  const timeLabel = ({ event_type, time }: Event) => {
+    const note = event_type === 'SUNSET' ? sunsetDayNote(sunrise, time) : '';
+    return eventTimeLabel(time, settings.time_format, (text, minutes) => label(text + note, minutes));
+  };
   // "Vara: Monday" keeps its English label; only the name after it is localized.
   const eventName = ({ name, event_type }: Event) => {
     const kind = ANGA_KINDS.find(k => k.toUpperCase() === event_type);
@@ -103,7 +109,7 @@ export const EventsList: React.FC<EventsListProps> = ({ events, settings, hasLim
                 <h4 className="font-semibold text-gray-800 break-words min-w-0">{eventName(event)}</h4>
                 {!UNTIMED_EVENT_TYPES.has(event.event_type) && (
                   <span className="text-sm text-gray-600 ml-2">
-                    {eventTimeLabel(event.time, settings.time_format, label)}
+                    {timeLabel(event)}
                   </span>
                 )}
               </div>
