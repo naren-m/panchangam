@@ -1,6 +1,6 @@
 import React from 'react';
 import { PanchangamData, Settings } from '../../types/panchangam';
-import { formatTime } from '../../utils/dateHelpers';
+import { formatTime, sunsetDayNote } from '../../utils/dateHelpers';
 import { getMoonPhase } from '../../utils/moonPhase';
 import { clockMinutes, clockOnly, type TimeLabel } from '../../utils/naazhikai';
 import { Moon, Star, Sunrise } from 'lucide-react';
@@ -39,7 +39,10 @@ export const LunarTimings: React.FC<LunarTimingsProps> = ({ data, settings, labe
             <div className="flex flex-wrap justify-between items-center gap-x-2 text-sm">
               <span className="text-gray-600">Sunset</span>
               <span className="font-mono text-gray-800">
-                {label(formatTime(data.sunset_time, settings.time_format), clockMinutes(data.sunset_time))}
+                {label(
+                  formatTime(data.sunset_time, settings.time_format) + sunsetDayNote(data.sunrise_time, data.sunset_time),
+                  clockMinutes(data.sunset_time),
+                )}
               </span>
             </div>
           </div>

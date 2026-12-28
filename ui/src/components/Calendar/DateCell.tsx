@@ -1,6 +1,6 @@
 import React from 'react';
 import { PanchangamData, Settings } from '../../types/panchangam';
-import { formatTime, isToday } from '../../utils/dateHelpers';
+import { formatTime, isToday, sunsetDayNote } from '../../utils/dateHelpers';
 import { getMoonPhase } from '../../utils/moonPhase';
 import { MoonShape } from './MoonShape';
 import { LocalizedName } from '../common/LocalizedName';
@@ -146,6 +146,7 @@ export const DateCell: React.FC<DateCellProps> = ({
               <Sunset className="w-3 h-3 text-orange-600" />
               <span className="text-orange-700">
                 {formatTime(data.sunset_time, settings.time_format)}
+                {sunsetDayNote(data.sunrise_time, data.sunset_time) && <abbr title="next day" className="no-underline"> +1</abbr>}
               </span>
             </div>
           </div>
