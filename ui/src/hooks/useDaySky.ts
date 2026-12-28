@@ -16,9 +16,9 @@ export interface DaySky {
 }
 
 async function loadDaySky(date: string, settings: Settings): Promise<DaySky> {
-  const { latitude, longitude, timezone } = settings.location;
+  const { latitude, longitude, timezone, personal } = settings.location;
   const { day, saved: savedDay } = await panchangamDay({
-    date, latitude, longitude, timezone,
+    date, latitude, longitude, timezone, personal,
     region: settings.region,
     calculation_method: settings.calculation_method,
     locale: settings.locale,
@@ -30,7 +30,7 @@ async function loadDaySky(date: string, settings: Settings): Promise<DaySky> {
     throw new Error('Could not load sunrise for this day. Check your connection and try again.');
   }
   const { snapshots, saved: savedSky } = await skySeries({
-    latitude, longitude, timezone,
+    latitude, longitude, timezone, personal,
     start: new Date(sunrise),
     ...seriesSteps(Date.parse(sunrise), Date.parse(nextSunrise)),
   });

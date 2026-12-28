@@ -395,3 +395,13 @@ export const KARANA_EXPLANATIONS: NameExplanation[] = [
   karana('Shakuni', false, means('a bird')), karana('Chatushpada', false, means('four-footed')),
   karana('Naga', false, means('a snake')), karana('Kintughna', false),
 ];
+
+// ---------- Padas ----------
+
+export const PADA_EXPLANATION: NameExplanation = {
+  name: 'Pada',
+  meaning: 'A quarter.',
+  sky: 'Each nakshatra is cut into four equal padas of 3°20′. The Moon crosses one in about six hours.',
+  sources: [],
+  reviewed: false,
+};

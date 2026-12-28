@@ -97,3 +97,35 @@ export function buildClock(data: { date: string; timezone?: string; limb_interva
     baseDate: data.date,
   };
 }
+
+/**
+ * How far the zone's clock is ahead of UTC at `ms`, in milliseconds. It counts seconds,
+ * because clocks of about 1900 kept local mean time: Kolkata was 5:21:10 ahead.
+ */
+export function zoneOffset(timeZone: string, ms: number): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
+    hour: 'numeric', minute: 'numeric', second: 'numeric',
+  }).formatToParts(ms);
+  const get = (type: string) => Number(parts.find(part => part.type === type)!.value);
+  return Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'))
+    - Math.floor(ms / 1000) * 1000;
+}
+
+/**
+ * The moments when the zone's clock read `clock` (HH:MM) on `date`, by the rules of that time.
+ * Most often one. Two when the clocks went back over it, none when they skipped it.
+ */
+export function instantsAt(timeZone: string, date: string, clock: string): number[] {
+  const wall = Date.parse(`${date}T${clock}:00Z`);
+  const offsets = new Set([-MS_PER_DAY, MS_PER_DAY].map(days => zoneOffset(timeZone, wall + days)));
+  return [...offsets].map(offset => wall - offset)
+    .filter(ms => ms + zoneOffset(timeZone, ms) === wall)
+    .sort((a, b) => a - b);
+}
+
+/** The first moment of a calendar date in the zone. Where the clocks skip midnight, that is when they do. */
+export function startOfDay(timeZone: string, date: string): number {
+  const wall = Date.parse(`${date}T00:00:00Z`);
+  return instantsAt(timeZone, date, '00:00')[0] ?? wall - zoneOffset(timeZone, wall - MS_PER_DAY);
+}

@@ -250,7 +250,8 @@ export class PanchangamApiClient {
       }
 
       // Create new request
-      const apiPromise = apiClient.get<ApiPanchangamData>(endpoint, requestParams);
+      const apiPromise = apiClient.get<ApiPanchangamData>(endpoint, requestParams,
+        ...(params.personal ? [{ cache: 'no-store' as const }] : []));
       requestCache.setPendingRequest(endpoint, requestParams, apiPromise.then(r => r.data));
 
       const response = await apiPromise;

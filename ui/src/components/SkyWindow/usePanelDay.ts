@@ -19,9 +19,9 @@ export function usePanelDay(place: Place, now: number) {
 
   useEffect(() => {
     let stale = false;
-    const { name, latitude, longitude, timezone } = place;
+    const { name, latitude, longitude, timezone, personal } = place;
     Promise.all([yesterday, today].map(date => panchangamDay({
-      date, latitude, longitude, timezone, region: name, calculation_method: 'Drik', locale: 'en',
+      date, latitude, longitude, timezone, personal, region: personal ? '' : name, calculation_method: 'Drik', locale: 'en',
     }))).then(
       found => {
         if (stale) return;
@@ -41,6 +41,6 @@ export function usePanelDay(place: Place, now: number) {
   // offline, the API client answers with a placeholder day that has no sunrise
   const failed = result.key === key && (result.failed || result.days.some(d => !d.muhurtas?.length));
   const saved = result.at === at ? result.saved : undefined;
-  useOnReconnect(Boolean(saved), retry);
+  useOnReconnect(Boolean(saved) || failed, retry);
   return { day, failed, saved };
 }

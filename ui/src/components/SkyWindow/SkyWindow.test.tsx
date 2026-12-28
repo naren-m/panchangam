@@ -2,22 +2,25 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../../Root';
 import { panchangamApiClient } from '../../services/api/panchangamApiClient';
+import { fetchComingEclipses, type ComingEclipse } from '../../services/eclipseApi';
 import { fetchSkyViewSeries, type SkySnapshot } from '../../services/skyViewApi';
 import { fakeCaches } from '../../test/fakeCaches';
 import type { PanchangamData } from '../../types/panchangam';
+import fixture from './eclipses.fixture.json';
 import type { GroundView } from './groundScene';
 import month from './skyMonthMilpitas.fixture.json';
-import { PLACES, RASHIS, aimAt, altaz, dirE, frameAt, moonAndRashi, nakshatraIndex, rashiIndex, tithiSlice } from './skyMath';
+import { PLACES, RASHIS, aimAt, altaz, dirE, frameAt, moonAndRashi, nakshatraIndex, rashiIndex, tithiSlice, type Hit } from './skyMath';
 import { SkyWindow } from './SkyWindow';
 
-const webgl = vi.hoisted(() => ({ fake: true, views: [] as unknown[] }));
+const webgl = vi.hoisted(() => ({ fake: true, views: [] as unknown[], hits: [] as unknown[] }));
 vi.mock('../../services/skyViewApi', () => ({ fetchSkyViewSeries: vi.fn() }));
+vi.mock('../../services/eclipseApi', () => ({ fetchComingEclipses: vi.fn() }));
 // jsdom has no WebGL. With `fake` off, the real renderer meets the missing context and throws.
 vi.mock('./groundScene', async importOriginal => {
   const real = await importOriginal<typeof import('./groundScene')>();
   return {
     createGroundScene: (...args: Parameters<typeof real.createGroundScene>) => (webgl.fake
-      ? { resize: () => {}, draw: (view: GroundView) => webgl.views.push(view), hits: () => [], dispose: () => {} }
+      ? { resize: () => {}, draw: (view: GroundView) => webgl.views.push(structuredClone(view)), hits: () => webgl.hits as Hit[], dispose: () => {} }
       : real.createGroundScene(...args)),
   };
 });
@@ -29,11 +32,11 @@ const snapshot = (ms: number) => ({
   timestamp: new Date(ms).toISOString(),
   ayanamsa: { name: 'Lahiri', degrees: 24.23 },
   local_sidereal_time: 273,
-  nodes: { rahu: { sidereal_longitude: 300 } },
   bodies: [
-    { id: 'sun', ecliptic_coords: { longitude: 275, latitude: 0 } },
-    { id: 'moon', ecliptic_coords: { longitude: 135, latitude: 1 } },
+    { id: 'sun', ecliptic_coords: { longitude: 275, latitude: 0, distance: .984 }, topocentric: { azimuth: 180, altitude: 29, distance: .984 } },
+    { id: 'moon', ecliptic_coords: { longitude: 135, latitude: 1, distance: .0025 }, topocentric: { azimuth: 300, altitude: -20, distance: .0025 } },
   ],
+  nodes: { rahu: { sidereal_longitude: 300, longitude: 320 } },
 }) as unknown as SkySnapshot;
 
 const view = () => webgl.views[webgl.views.length - 1] as GroundView;
@@ -76,6 +79,7 @@ beforeEach(() => {
   vi.spyOn(Element.prototype, 'clientHeight', 'get').mockReturnValue(506);
   webgl.fake = true;
   webgl.views = [];
+  webgl.hits = [];
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   vi.spyOn(panchangamApiClient, 'getPanchangam').mockResolvedValue({
     muhurtas: [{ start: '2026-12-26T07:20:00-08:00', end: '2026-12-27T07:20:00-08:00' }],
@@ -450,6 +454,542 @@ describe('SkyWindow', () => {
     }
     expect(wrong).toEqual([]);
   }, 30_000);
+
+  const [annular, total] = fixture.coming.Milpitas as ComingEclipse[];
+  const middle = Date.parse(annular.middle);
+  const MINUTE = 60_000;
+  // the fixture's annular eclipse reaches 183 minutes each side of its middle
+  const REACH = 183;
+
+  /** Frames and timers run only when the test says so. */
+  function clockwork() {
+    let clock = 0;
+    let frames = new Map<number, FrameRequestCallback>();
+    let ids = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    vi.stubGlobal('requestAnimationFrame', (frame: FrameRequestCallback) => { frames.set(++ids, frame); return ids; });
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => { frames.delete(id); });
+    return {
+      running: () => frames.size,
+      /** Moves the clock on by `ms`, and draws one frame. */
+      tick: (ms: number) => act(() => {
+        clock += ms;
+        vi.advanceTimersByTime(ms);
+        const due = [...frames.values()];
+        frames = new Map();
+        due.forEach(frame => frame(clock));
+      }),
+    };
+  }
+
+  /** Fakes the timeouts too. A second call to useFakeTimers alone keeps the first one's list. */
+  const fakeTimeouts = () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+  };
+
+  // home's list for Milpitas and Hyderabad; for another place, what Luxor sees of the total eclipse
+  const answer = async (after: number, { latitude }: { latitude: number }) => {
+    const list = (latitude > 30 ? fixture.coming.Milpitas : fixture.coming.Hyderabad) as ComingEclipse[];
+    if (latitude !== 25.69) return list;
+    const at = (minutes: number) => new Date(Date.parse(total.middle) + minutes * MINUTE).toISOString();
+    return [{ ...list.find(e => Date.parse(e.middle) > after)!, local: { visible: true, fraction: 1, start: at(-80), middle: at(0), end: at(76) } }];
+  };
+  const openSky = async () => {
+    vi.mocked(fetchSkyViewSeries).mockImplementation(async ({ start, count, stepMinutes }) =>
+      Array.from({ length: count }, (_, i) => snapshot(start.getTime() + i * stepMinutes * MINUTE)));
+    vi.mocked(fetchComingEclipses).mockReset().mockImplementation(answer);
+    const rendered = render(<SkyWindow />);
+    await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+    return rendered;
+  };
+  const press = async (name: string) => { await act(async () => { fireEvent.click(button(name)); }); };
+  /** The buttons on the picture. */
+  const names = () => [...document.querySelectorAll('#stage button')].map(b => b.getAttribute('aria-label') ?? b.textContent);
+  const title = () => screen.getByRole('heading', { level: 1 }).textContent;
+  const eclipseView = () => view().eclipse!;
+  const stage = () => screen.getAllByRole('img')[0];
+
+  it('with reduced motion goes straight to the middle of the eclipse, and each button works', async () => {
+    const clock = clockwork();
+    reducedMotion(true);
+    await openSky();
+    fireEvent.click(button('See through'));
+
+    await press('Next eclipse');
+    expect(fetchComingEclipses).toHaveBeenLastCalledWith(NOW - 60 * MINUTE, expect.objectContaining({ name: 'Milpitas' }));
+    // no race and no flight: no daily series, no frame, and close up at the middle
+    expect(vi.mocked(fetchSkyViewSeries).mock.calls.filter(([r]) => r.stepMinutes === 1440)).toHaveLength(0);
+    expect(clock.running()).toBe(0);
+    expect(view()).toMatchObject({ zoom: 1, see: false, moment: { ms: middle } });
+    expect(eclipseView()).toMatchObject({ eT: 1, cT: 1, body: 'sun', open: true });
+    expect(title()).toBe('Ring eclipse of the Sun');
+    expect(screen.getByText(/^Milpitas time, Sat, Feb 6, 2027/)).toBeInTheDocument();
+    expect(range()).toEqual([-REACH, REACH, 1]);
+    expect(screen.queryByRole('button', { name: 'Pull back to space' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Now' })).not.toBeInTheDocument();
+
+    await press('Whole picture');
+    expect(eclipseView().cT).toBe(0);
+    await press('Close up');
+    expect(eclipseView().cT).toBe(1);
+
+    slide(-REACH);
+    expect(view().moment.ms).toBe(middle - REACH * MINUTE);
+    await press('Play');
+    expect(view().moment.ms).toBe(middle + REACH * MINUTE);
+    expect(clock.running()).toBe(0);
+
+    await press('Zoom in');
+    expect(eclipseView().orbit.uz).toBeCloseTo(.35, 6);
+    await press('Zoom out');
+    await press('Zoom out');
+    expect(eclipseView().orbit.uz).toBeCloseTo(-.35, 6);
+
+    await press('Next one');
+    expect(title()).toBe('Total eclipse of the Sun');
+    expect(eclipseView().orbit).toEqual({ ua: 0, ue: 0, uz: 0 });
+
+    await press('Close');
+    expect(title()).toBe('The sky above Milpitas');
+    expect(screen.getByText(/11:50 AM \(now\)/)).toBeInTheDocument();
+    expect(view()).toMatchObject({ zoom: 0, space: false, moment: { ms: NOW } });
+    expect(view().eclipse).toMatchObject({ eT: 0, cT: 0, open: false });
+    expect(button('Next eclipse')).toBeInTheDocument();
+    expect(range()).toEqual([-720, 720, 5]);
+  });
+
+  it('races to the eclipse, waits on the whole picture, moves in and plays', async () => {
+    const clock = clockwork();
+    reducedMotion(false);
+    await openSky();
+    fakeTimeouts();
+
+    await press('Next eclipse');
+    expect(title()).toBe('When shadows line up');
+    expect(screen.getByText('December 2026')).toBeInTheDocument();
+    expect(slider()).toBeDisabled();
+    clock.tick(1300);
+    expect(view().zoom).toBeCloseTo(.5, 6);
+    clock.tick(1300);
+    expect(eclipseView()).toMatchObject({ eT: 1, cT: 0, body: null });
+
+    // the race: 41 days take the shortest race, 3.5 s
+    clock.tick(1750);
+    expect(view().moment.ms).toBeCloseTo((NOW + middle - REACH * MINUTE) / 2, -3);
+    expect(screen.getByText('January 2027')).toBeInTheDocument();
+    clock.tick(1750);
+    expect(view().moment.ms).toBe(middle - REACH * MINUTE);
+    expect(title()).toBe('Ring eclipse of the Sun');
+    expect(slider()).toBeEnabled();
+
+    // two seconds on the whole picture, then close in
+    clock.tick(1999);
+    expect(clock.running()).toBe(0);
+    clock.tick(1);
+    clock.tick(950);
+    expect(eclipseView().cT).toBeCloseTo(.5, 6);
+    clock.tick(950);
+    expect(eclipseView().cT).toBe(1);
+    expect(button('Pause')).toBeInTheDocument();
+    clock.tick(4000);
+    expect(view().moment.ms).toBeCloseTo(middle - REACH / 2 * MINUTE, -3);
+    await press('Pause');
+    expect(clock.running()).toBe(0);
+    await press('Play');
+    // the rest of the slider, at the slider's pace: 15 s for all of it
+    clock.tick(15_000 * .75);
+    expect(view().moment.ms).toBe(middle + REACH * MINUTE);
+    expect(button('Play')).toBeInTheDocument();
+    // at the end, Play starts over
+    await press('Play');
+    clock.tick(7500);
+    expect(view().moment.ms).toBeCloseTo(middle, -3);
+  });
+
+  // the second number is how far into the run of events the button is pressed
+  it.each([
+    ['the flight', 1000, 'Zoom in'], ['the race', 4000, 'Zoom in'], ['the race', 4000, 'Zoom out'], ['the race', 4000, 'Close'],
+    ['the pause', 6500, 'Play'], ['the pause', 6500, 'Whole picture'], ['the pause', 6500, 'Next one'], ['the pause', 6500, 'Close'],
+    ['the move in', 9000, 'Play'], ['the move in', 9000, 'Whole picture'], ['the move in', 9000, 'Zoom out'],
+    ['the move in', 9000, 'Next one'], ['the move in', 9000, 'Close'],
+  ])('during %s (at %s ms) a tap on "%s" does not break the view', async (_, after, name) => {
+    const clock = clockwork();
+    reducedMotion(false);
+    await openSky();
+    fakeTimeouts();
+    const through = (ms: number) => { for (let at = 0; at < ms; at += 100) clock.tick(100); };
+
+    await press('Next eclipse');
+    through(after);
+    if (after < 6100) expect(names()).toEqual(['Close', 'Zoom in', 'Zoom out']);
+    await press(name);
+    through(30_000);
+
+    expect(clock.running()).toBe(0);
+    if (name === 'Close') {
+      expect(title()).toBe('The sky above Milpitas');
+      expect(view()).toMatchObject({ zoom: 0, space: false });
+      // the present moment, as it was when the view was closed
+      expect(view().moment.ms).toBeGreaterThanOrEqual(NOW + after);
+      expect(view().moment.ms).toBeLessThanOrEqual(Date.now());
+      expect(view().eclipse).toMatchObject({ eT: 0, cT: 0, open: false });
+      return;
+    }
+    const [shown, reach] = name === 'Next one' ? [total, 157] : [annular, REACH];
+    expect(title()).toBe(shown === total ? 'Total eclipse of the Sun' : 'Ring eclipse of the Sun');
+    const whole = name === 'Whole picture';
+    expect(view().zoom).toBe(1);
+    expect(eclipseView()).toMatchObject({ eT: 1, cT: whole ? 0 : 1, body: 'sun', open: true });
+    // Play goes to the end; Whole picture stops the run at its start; the rest run it through to the middle
+    const ends = name === 'Play' ? reach : whole ? -reach : 0;
+    expect(view().moment.ms).toBe(Date.parse(shown.middle) + ends * MINUTE);
+    expect(button(whole ? 'Close up' : 'Whole picture')).toBeInTheDocument();
+  });
+
+  it('turns and zooms by one finger, two fingers, a mouse and the keys, and names Rahu when tapped', async () => {
+    reducedMotion(true);
+    await openSky();
+    await press('Next eclipse');
+    const canvas = stage();
+    canvas.setPointerCapture = () => {};
+    // jsdom has no PointerEvent: a mouse event that carries the pointer's number
+    const pointer = (type: string, pointerId: number, clientX: number, clientY: number) => fireEvent(canvas,
+      Object.assign(new MouseEvent(type, { bubbles: true, clientX, clientY }), { pointerId }));
+    const orbit = () => eclipseView().orbit;
+    expect(canvas).toHaveAttribute('tabindex', '0');
+    expect(screen.getByText('Drag to turn, pinch or scroll to zoom')).toBeInTheDocument();
+
+    // one finger, or a mouse button held down, turns
+    pointer('pointerdown', 1, 100, 100);
+    pointer('pointermove', 1, 130, 110);
+    pointer('pointerup', 1, 130, 110);
+    expect([orbit().ua, orbit().ue]).toEqual([12, 3]);
+    expect(screen.queryByText('Drag to turn, pinch or scroll to zoom')).not.toBeInTheDocument();
+
+    // two fingers zoom, and do not turn
+    pointer('pointerdown', 1, 100, 100);
+    pointer('pointerdown', 2, 200, 100);
+    pointer('pointermove', 2, 300, 100);
+    expect(orbit()).toMatchObject({ ua: 12, ue: 3, uz: expect.closeTo(Math.log(2), 6) });
+    pointer('pointerup', 2, 300, 100);
+    pointer('pointercancel', 1, 100, 100);
+
+    fireEvent.wheel(canvas, { deltaY: -100 });
+    expect(orbit().uz).toBeCloseTo(Math.log(2) + .25, 6);
+    // the wheel does not leave for the ground
+    expect(title()).toBe('Ring eclipse of the Sun');
+
+    for (const key of ['ArrowLeft', 'ArrowUp', 'ArrowUp', 'ArrowDown', '-', 'a']) fireEvent.keyDown(canvas, { key });
+    expect(orbit()).toMatchObject({ ua: 4, ue: 9, uz: expect.closeTo(Math.log(2), 6) });
+
+    webgl.hits = [{ x: 50, y: 60, word: 'Rahu' }];
+    pointer('pointerdown', 1, 50, 60);
+    pointer('pointerup', 1, 50, 60);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('crosses the Sun\'s path going north');
+    webgl.hits = [{ x: 50, y: 60, word: 'Ketu' }];
+    fireEvent(canvas, Object.assign(new MouseEvent('pointermove', { bubbles: true, clientX: 50, clientY: 60 }), { pointerType: 'mouse' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('always opposite Rahu');
+  });
+
+  it('says so when the eclipse cannot be loaded, and a later try works', async () => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await openSky();
+    vi.mocked(fetchComingEclipses).mockRejectedValueOnce(new Error('offline'));
+
+    await press('Next eclipse');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the eclipse');
+    expect(title()).toBe('The sky above Milpitas');
+
+    // the message goes with the next thing that is done
+    await press('Pull back to space');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+    await press('Next eclipse');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(title()).toBe('Ring eclipse of the Sun');
+  });
+
+  const text = (selector: string) => document.querySelector(selector)!.textContent;
+  const rows = () => [...document.querySelectorAll('#eList button')];
+  const pick = (date: string) => act(async () => { fireEvent.click(rows().find(r => r.textContent!.startsWith(date))!); });
+  const chooseHome = async (name: string) => {
+    const select = screen.getByLabelText<HTMLSelectElement>('Standing in');
+    const value = [...select.options].find(o => o.textContent!.startsWith(name))!.value;
+    await act(async () => { fireEvent.change(select, { target: { value } }); });
+  };
+  const totalMiddle = Date.parse(total.middle);
+
+  it('stands under the shadow in the place\'s own time, and goes back to space', async () => {
+    reducedMotion(true);
+    await openSky();
+    await press('Next eclipse');
+    await pick('Aug 2, 2027');
+    expect(title()).toBe('Total eclipse of the Sun');
+    expect(text('#when')).toBe('Milpitas time, Mon, Aug 2, 2027, 3:06 AM');
+    expect(text('#eCap')).toBe('Not over Milpitas. Stand under the shadow to see it.');
+
+    await press('Stand in Luxor');
+    expect(text('#when')).toBe('Luxor, Mon, Aug 2, 2027, 1:06 PM');
+    expect(text('#eCap')).toMatch(/^From Luxor: \d+% of the Sun is covered now\.$/);
+    expect(range()).toEqual([-84, 84, 1]);
+    expect(view()).toMatchObject({ zoom: 0, place: { name: 'Luxor' }, moment: { ms: totalMiddle } });
+    expect(eclipseView()).toMatchObject({ eT: 0, cT: 0, gE: 1, ground: true, open: true });
+    expect(names().slice(0, 4)).toEqual(['Close', 'See it from space', 'Next one', 'Play']);
+    expect(screen.queryByText('Drag to turn, pinch or scroll to zoom')).not.toBeInTheDocument();
+
+    // a drag looks around, and the wheel stays on the ground
+    const canvas = stage();
+    canvas.setPointerCapture = () => {};
+    const { yaw } = view();
+    for (const [type, x] of [['pointerdown', 100], ['pointermove', 160], ['pointerup', 160]] as const) {
+      fireEvent(canvas, Object.assign(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 100 }), { pointerId: 1 }));
+    }
+    expect(view().yaw).not.toBe(yaw);
+    fireEvent.wheel(canvas, { deltaY: 100 });
+    fireEvent.keyDown(canvas, { key: 'ArrowLeft' });
+    expect(eclipseView()).toMatchObject({ gE: 1, orbit: { ua: 0, ue: 0, uz: 0 } });
+
+    slide(20);
+    await press('See it from space');
+    expect(text('#when')).toBe('Milpitas time, Mon, Aug 2, 2027, 3:26 AM');
+    expect(eclipseView()).toMatchObject({ eT: 1, cT: 1, gE: 0, ground: false });
+    expect(Number((slider() as HTMLInputElement).value)).toBe(20);
+    expect(button('Whole picture')).toBeInTheDocument();
+  });
+
+  it('gives the panel of an eclipse: the list, the verses, and the first one for a tap on the Earth', async () => {
+    reducedMotion(true);
+    await openSky();
+    await press('Next eclipse');
+    expect(rows()).toHaveLength(8);
+    expect(rows()[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('heading', { name: 'What is what' })).toBeInTheDocument();
+    expect(screen.getByText(/Never look at the Sun without eclipse glasses/)).toBeInTheDocument();
+    expect(button('When it happens')).toHaveAttribute('aria-pressed', 'true');
+
+    webgl.hits = [{ x: 50, y: 60, verse: 'you' }];
+    const canvas = stage();
+    canvas.setPointerCapture = () => {};
+    for (const type of ['pointerdown', 'pointerup']) {
+      fireEvent(canvas, Object.assign(new MouseEvent(type, { bubbles: true, clientX: 50, clientY: 60 }), { pointerId: 1 }));
+    }
+    expect(button('Rahu')).toHaveAttribute('aria-pressed', 'true');
+    // the next eclipse opens the book where it says when they happen
+    await press('Next one');
+    expect(button('When it happens')).toHaveAttribute('aria-pressed', 'true');
+    // after the last one the list starts again
+    await pick('Jan 14, 2029');
+    await press('Next one');
+    expect(title()).toBe('Ring eclipse of the Sun');
+
+    await press('Close');
+    expect(screen.queryByText(/Never look at the Sun/)).not.toBeInTheDocument();
+  });
+
+  it('changes the list and the words with home, in space and on the ground', async () => {
+    reducedMotion(true);
+    await openSky();
+    await press('Next eclipse');
+    await pick('Aug 2, 2027');
+    expect(rows()[1].textContent).toContain('Best near Luxor');
+    await chooseHome('Hyderabad');
+    expect(rows()[1].textContent).toContain('Seen from Hyderabad');
+    expect(text('#when')).toMatch(/^Hyderabad time, Mon, Aug 2, 2027, 3:3\d PM$/);
+    expect(text('#eHome')).toMatch(/^You can see it from Hyderabad: \d+% covered at most, at \d+:\d\d PM\.$/);
+    expect(title()).toBe('Total eclipse of the Sun');
+
+    // on the ground the person stays where they stand
+    await press('Stand in Luxor');
+    await chooseHome('Milpitas');
+    expect(text('#when')).toMatch(/^Luxor, /);
+    expect(text('#eHome')).toBe('It cannot be seen from Milpitas. It can be seen from Luxor.');
+    await press('See it from space');
+    expect(text('#when')).toMatch(/^Milpitas time, /);
+    await press('Close');
+    expect(title()).toBe('The sky above Milpitas');
+  });
+
+  it.each([
+    ['stays down when left alone', [], 'Total eclipse of the Sun', { eT: 0, cT: 0, gE: 1, ground: true, open: true }],
+    ['finishes the way down before it plays', ['Play'], 'Total eclipse of the Sun', { eT: 0, cT: 0, gE: 1, ground: true, open: true }],
+    ['goes back up', ['See it from space'], 'Total eclipse of the Sun', { eT: 1, cT: 1, gE: 0, ground: false, open: true }],
+    ['goes all the way up to the whole picture', ['See it from space', 'Whole picture'], 'Total eclipse of the Sun',
+      { eT: 1, cT: 0, gE: 0, ground: false, open: true }],
+    ['goes on to the next one', ['Next one'], 'Partial eclipse of the Moon', { eT: 1, cT: 1, gE: 0, ground: false, open: true }],
+    ['closes', ['Close'], 'The sky above Milpitas', { eT: 0, cT: 0, gE: 0, open: false }],
+  ])('flies down to the place, and %s', async (_, taps, heading, ends) => {
+    const clock = clockwork();
+    reducedMotion(true);
+    await openSky();
+    await press('Next eclipse');
+    await pick('Aug 2, 2027');
+    slide(-60);
+    reducedMotion(false);
+    fakeTimeouts();
+    const through = (ms: number) => { for (let at = 0; at < ms; at += 100) clock.tick(100); };
+
+    await press('Stand in Luxor');
+    // from before the middle, the whole of it is played: from the first touch
+    expect(view().moment.ms).toBe(totalMiddle - 84 * MINUTE);
+    through(1300);
+    expect(eclipseView().gE).toBeCloseTo(.5, 1);
+    for (const name of taps) {
+      await press(name);
+      through(1300);
+    }
+    if (!taps.length) {
+      through(1300 + 4500);
+      expect(view().moment.ms).toBeCloseTo(totalMiddle - 42 * MINUTE, -5);
+      expect(button('Pause')).toBeInTheDocument();
+    }
+    through(40_000);
+    expect(clock.running()).toBe(0);
+    expect(title()).toBe(heading);
+    expect(view().eclipse).toMatchObject(ends);
+    expect(view().zoom).toBe(ends.eT);
+    if (!taps.length) expect(view().moment.ms).toBe(totalMiddle);
+  });
+
+  it('says so when the place or the new home cannot be loaded, and stays where it is', async () => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await openSky();
+    await press('Next eclipse');
+    await press('Next one');
+    vi.mocked(fetchComingEclipses).mockRejectedValueOnce(new Error('offline'));
+    await press('Stand in Luxor');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the eclipse');
+    expect(eclipseView()).toMatchObject({ eT: 1, cT: 1, gE: 0, ground: false });
+    await press('Stand in Luxor');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    vi.mocked(fetchComingEclipses).mockRejectedValueOnce(new Error('offline'));
+    await chooseHome('Hyderabad');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the eclipse');
+    expect(eclipseView().gE).toBe(1);
+  });
+
+  it('keeps looking at the eclipse when a new home has only an old saved sky', async () => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const caches = fakeCaches();
+    vi.stubGlobal('caches', caches);
+    answerAsAsked();
+    vi.setSystemTime(NOW - 79 * HOUR);
+    const earlier = await openSky();
+    await chooseHome('Sydney');
+    await waitFor(() => expect(screen.getByText(/face from Sydney/)).toBeInTheDocument());
+    earlier.unmount();
+
+    vi.setSystemTime(NOW);
+    await openSky();
+    await press('Next eclipse');
+    await press('Next one');
+    await press('Stand in Luxor');
+    const { yaw, pitch } = view();
+    vi.mocked(fetchSkyViewSeries).mockImplementation(noNetwork);
+    vi.mocked(panchangamApiClient.getPanchangam).mockImplementation(noNetwork);
+    await chooseHome('Sydney');
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(view()).toMatchObject({ yaw, pitch, place: { name: 'Luxor' } });
+    // closed, the sky window goes to that saved sky
+    await press('Close');
+    await waitFor(() => expect(view().moment.ms).toBe(NOW - 79 * HOUR));
+  });
+
+  it('races to an eclipse years away with the true sky of every day on the way', async () => {
+    const clock = clockwork();
+    reducedMotion(true);
+    await openSky();
+    await press('Next eclipse');
+    const moonAt = (ms: number) => (135 + (ms - NOW) / (24 * HOUR) * 13.18) % 360;
+    vi.mocked(fetchSkyViewSeries).mockImplementation(async ({ start, count, stepMinutes }) => {
+      if (count > 288) throw new Error('the API takes at most 288');
+      return Array.from({ length: count }, (_, i) => {
+        const ms = start.getTime() + i * stepMinutes * MINUTE, sky = snapshot(ms);
+        sky.bodies[1].ecliptic_coords.longitude = moonAt(ms);
+        return sky;
+      });
+    });
+    reducedMotion(false);
+    fakeTimeouts();
+
+    await pick('Dec 31, 2028');
+    clock.tick(900);
+    for (let second = 1; second <= 7; second += 1) {
+      clock.tick(1000);
+      const { ms, moon } = view().moment;
+      expect(Math.abs((moon - moonAt(ms) + 540) % 360 - 180)).toBeLessThan(.01);
+    }
+    expect(view().moment.ms).toBeGreaterThan(Date.parse('2028-11-01'));
+  });
+
+  /** Holds back the next answer of the eclipse service until the test gives it, or fails it. */
+  const holdAnswer = () => {
+    let give: (ok: boolean) => Promise<void> = async () => {};
+    vi.mocked(fetchComingEclipses).mockImplementationOnce((after, place) => new Promise((resolve, reject) => {
+      give = async ok => act(async () => { if (ok) resolve(await answer(after, place)); else reject(new Error('offline')); });
+    }));
+    return (ok: boolean) => give(ok);
+  };
+  const inSpaceOver = (home: string) => {
+    expect(text('#when')).toMatch(new RegExp(`^${home} time, `));
+    expect(text('#eList')).toContain(`Seen from ${home}`);
+    expect(eclipseView()).toMatchObject({ eT: 1, gE: 0, ground: false });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  };
+  it.each<[string, string, () => Promise<void>]>([
+    ['the place to stand, after another button', 'Milpitas', async () => {
+      const give = holdAnswer();
+      await press('Stand in Accra');
+      await press('Whole picture');
+      await give(true);
+    }],
+    ['a home that is no longer chosen', 'London', async () => {
+      const giveOld = holdAnswer();
+      await chooseHome('Hyderabad');
+      const giveNew = holdAnswer();
+      await chooseHome('London');
+      await giveOld(true);
+      await giveNew(true);
+    }],
+    ['the next eclipse, asked for the old home', 'Hyderabad', async () => {
+      const give = holdAnswer();
+      await press('Next one');
+      await chooseHome('Hyderabad');
+      await give(true);
+      expect(title()).toBe('Total eclipse of the Sun');
+    }],
+    ['a failed home, after the next eclipse came', 'London', async () => {
+      const give = holdAnswer();
+      await chooseHome('London');
+      await press('Next one');
+      await give(false);
+    }],
+    ['a failed home, before the next eclipse came', 'London', async () => {
+      const giveHome = holdAnswer();
+      await chooseHome('London');
+      const giveNext = holdAnswer();
+      await press('Next one');
+      await giveHome(false);
+      await giveNext(true);
+    }],
+    ['a failed home, and then the old home again', 'Milpitas', async () => {
+      const give = holdAnswer();
+      await chooseHome('London');
+      await give(false);
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      await chooseHome('Milpitas');
+    }],
+  ])('is not misled by a late or failed answer: %s', async (_, home, steps) => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    await openSky();
+    await press('Next eclipse');
+    await steps();
+    inSpaceOver(home);
+  });
 
   it('labels saved data with its time and place when the network is lost, until live data is back', async () => {
     reducedMotion(true);

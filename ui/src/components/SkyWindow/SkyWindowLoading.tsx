@@ -13,10 +13,17 @@ export function OtherPages() {
   );
 }
 
-/** The last note, with the credits. */
-export function Note() {
+/** The last note, with the credits. The eclipse view also says what it draws differently, and warns about the Sun. */
+export function Note({ eclipse = false }: { eclipse?: boolean }) {
   return (
     <p className="note">
+      {eclipse && (
+        <>
+          In the eclipse view the Moon's path is drawn much steeper than its real 5°, and distances are squeezed, but the
+          sizes of the Earth, the Moon and the shadows are right. Very faint eclipses, where the Moon only meets the edge
+          of the shadow, are left out. Never look at the Sun without eclipse glasses.{' '}
+        </>
+      )}
       Sun and Moon use modern positions, and nakshatras use the Lahiri ayanamsa. Sizes and distances are not to
       scale, and the Moon and Sun are drawn much bigger than they look. Sanskrit text:{' '}
       <a href="https://sa.wikisource.org/wiki/सूर्यसिद्धान्तः">Sanskrit Wikisource</a>, CC BY-SA 4.0. Stars and star lines: d3-celestial,

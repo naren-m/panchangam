@@ -75,6 +75,8 @@ export interface Location {
   timezone: string;
   region: string;
   country?: string;
+  /** A birth place in the sky window: nothing asked about it is kept on the device. */
+  personal?: boolean;
 }
 
 export interface Settings {
@@ -97,6 +99,8 @@ export interface GetPanchangamRequest {
   calculation_method?: Settings['calculation_method'];
   calendar_system?: string;
   locale?: Settings['locale'];
+  /** A birth sky: not sent, but the browser keeps no copy of the answer. */
+  personal?: boolean;
 }
 
 /** The lunar month, counted to the new moon (amanta) and, as in North India, to the full moon (purnimanta). */
