@@ -4,15 +4,19 @@ import { test, expect, type Page } from '@playwright/test';
 const NOW = Date.parse('2026-12-26T19:50:00Z');
 const HOUR = 3_600_000;
 
+const place = (longitude: number) => ({
+  sidereal_longitude: longitude, sign: Math.floor(longitude / 30) + 1, nakshatra: Math.floor(longitude / (360 / 27)) + 1, retrograde: false,
+});
+
 const snapshot = (ms: number) => ({
   timestamp: new Date(ms).toISOString(),
   ayanamsa: { name: 'Lahiri', degrees: 24.23 },
   local_sidereal_time: 273,
   bodies: [
-    { id: 'sun', ecliptic_coords: { longitude: 275, latitude: 0 } },
-    { id: 'moon', ecliptic_coords: { longitude: 135, latitude: 1 } },
+    { id: 'sun', ecliptic_coords: { longitude: 275, latitude: 0 }, horizontal_coords: { azimuth: 170, altitude: 28 }, is_visible: true, ...place(251) },
+    { id: 'moon', ecliptic_coords: { longitude: 135, latitude: 1 }, horizontal_coords: { azimuth: 300, altitude: -20 }, is_visible: false, ...place(111) },
   ],
-  nodes: {},
+  nodes: { rahu: place(300), ketu: place(120) },
 });
 
 /** Counts every call to the browser's location, and leaves the call to run. */
@@ -138,6 +142,8 @@ for (const how of ['mouse', 'keyboard'] as const) {
   for (const [view, heading] of PAGES) {
     test(`${view} opens from the first page by ${how}`, async ({ page }) => {
       await open(page);
+      // wait for the picture: a control that is focused while it loads can lose the focus
+      await expect(page.locator('#gl')).toBeVisible();
       const press = async (name: string, role: 'link' | 'button') => {
         const control = page.getByRole(role, { name, exact: true });
         if (how === 'mouse') return control.click();
@@ -152,8 +158,6 @@ for (const how of ['mouse', 'keyboard'] as const) {
 
       await press('Calendar and other pages', 'link');
       await expect(page.getByText('Hindu Calendar & Astronomical Almanac')).toBeVisible();
-      // Getting there is what is tested: the Planets page needs more of a sky than the one answered above.
-      await page.route('**/api/v1/sky-view*', route => route.fulfill({ status: 503, json: {} }));
       await press(`Switch to ${view} view`, 'button');
       await expect(page.getByRole('button', { name: `Switch to ${view} view` })).toHaveAttribute('aria-pressed', 'true');
       if (heading) await expect(page.getByRole('heading', { name: heading }).first()).toBeVisible();
