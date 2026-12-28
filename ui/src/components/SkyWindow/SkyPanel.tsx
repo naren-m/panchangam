@@ -88,10 +88,11 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
   const [more, setMore] = useState(false);
   const back = useRef<HTMLButtonElement>(null);
   const pressed = useRef<HTMLButtonElement>(null);
-  // The list is under the verse, so focus goes up to what changed, and the page scrolls with it.
+  // Focus goes to what changed. It only brings its own button on show, so the verse follows it.
   const pick = (id: string) => {
     flushSync(() => onRelated(id));
     back.current!.focus();
+    back.current!.parentElement!.scrollIntoView?.({ block: 'nearest' });
   };
   const goBack = () => {
     onRelated(undefined);

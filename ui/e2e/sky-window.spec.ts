@@ -8,19 +8,19 @@ const place = (longitude: number) => ({
   sidereal_longitude: longitude, sign: Math.floor(longitude / 30) + 1, nakshatra: Math.floor(longitude / (360 / 27)) + 1, retrograde: false,
 });
 
-const snapshot = (ms: number) => ({
+const snapshot = (ms: number, moon = 135) => ({
   timestamp: new Date(ms).toISOString(),
   ayanamsa: { name: 'Lahiri', degrees: 24.23 },
   local_sidereal_time: 273,
   bodies: [
     { id: 'sun', ecliptic_coords: { longitude: 275, latitude: 0 }, horizontal_coords: { azimuth: 170, altitude: 28 }, is_visible: true, ...place(251) },
-    { id: 'moon', ecliptic_coords: { longitude: 135, latitude: 1 }, horizontal_coords: { azimuth: 300, altitude: -20 }, is_visible: false, ...place(111) },
+    { id: 'moon', ecliptic_coords: { longitude: moon, latitude: 1 }, horizontal_coords: { azimuth: 300, altitude: -20 }, is_visible: false, ...place(moon - 24) },
   ],
   nodes: { rahu: place(300), ketu: place(120) },
 });
 
 /** Counts every call to the browser's location, and leaves the call to run. */
-async function open(page: Page) {
+async function open(page: Page, moon?: number) {
   await page.addInitScript(() => {
     const calls = window as unknown as { locationAsked: number };
     calls.locationAsked = 0;
@@ -31,7 +31,7 @@ async function open(page: Page) {
     const query = new URL(route.request().url()).searchParams;
     const start = Date.parse(`${query.get('date')}T${query.get('time')}Z`);
     const step = Number(query.get('step_minutes')) * 60_000;
-    return route.fulfill({ json: { snapshots: Array.from({ length: Number(query.get('count')) }, (_, i) => snapshot(start + i * step)) } });
+    return route.fulfill({ json: { snapshots: Array.from({ length: Number(query.get('count')) }, (_, i) => snapshot(start + i * step, moon)) } });
   });
   await page.route('**/api/v1/panchangam*', route => route.fulfill({ json: {
     date: new URL(route.request().url()).searchParams.get('date'),
@@ -96,6 +96,15 @@ test('a name has no transition, and is at its final place on the first frame', a
   expect(name.duration).toBe('0s');
   expect(name.first[0]).toBeCloseTo(name.later[0], 0);
   expect(name.first[1]).toBeCloseTo(name.later[1], 0);
+});
+
+test('the line about this moment opens its verse where it can be read', async ({ page }) => {
+  await open(page, 280);
+  await expect(page.locator('#speaks')).toContainText('The Moon is lost near the Sun.');
+  await page.getByRole('button', { name: 'Read verse 10.01' }).click();
+  await expect(page.getByRole('button', { name: 'Back to verse 12.53' })).toBeFocused();
+  await expect(page.locator('.verse .sa')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.verse .mean')).toBeInViewport({ ratio: 1 });
 });
 
 test.describe('use my location', () => {
