@@ -870,6 +870,34 @@ describe('SkyWindow', () => {
     expect(eclipseView().gE).toBe(1);
   });
 
+  it('keeps looking at the eclipse when a new home has only an old saved sky', async () => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const caches = fakeCaches();
+    vi.stubGlobal('caches', caches);
+    answerAsAsked();
+    vi.setSystemTime(NOW - 79 * HOUR);
+    const earlier = await openSky();
+    await chooseHome('Sydney');
+    await waitFor(() => expect(screen.getByText(/face from Sydney/)).toBeInTheDocument());
+    earlier.unmount();
+
+    vi.setSystemTime(NOW);
+    await openSky();
+    await press('Next eclipse');
+    await press('Next one');
+    await press('Stand in Luxor');
+    const { yaw, pitch } = view();
+    vi.mocked(fetchSkyViewSeries).mockImplementation(noNetwork);
+    vi.mocked(panchangamApiClient.getPanchangam).mockImplementation(noNetwork);
+    await chooseHome('Sydney');
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    expect(view()).toMatchObject({ yaw, pitch, place: { name: 'Luxor' } });
+    // closed, the sky window goes to that saved sky
+    await press('Close');
+    await waitFor(() => expect(view().moment.ms).toBe(NOW - 79 * HOUR));
+  });
+
   it('races to an eclipse years away with the true sky of every day on the way', async () => {
     const clock = clockwork();
     reducedMotion(true);

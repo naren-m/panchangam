@@ -331,7 +331,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       const starsShown = Math.max(colours.night, 1 - domeShown, .9 * seeing);
       starMaterial.uniforms.o.value = starsShown;
       const rashi = rashiIndex(moment.moon, moment.ayanamsa);
-      const bright = mix(.26, .8, 1 - smooth(0, .25, t));
+      const bright = mix(.26, .8, (1 - smooth(0, .25, t)) * (1 - gE));
       rashiLines.forEach((mesh, i) => { mesh.material.opacity = (i === rashi ? bright : .26) * starsShown; });
       otherLines.material.opacity = .26 * starsShown;
       starGroup.rotation.y = precession(moment.ms) * R;

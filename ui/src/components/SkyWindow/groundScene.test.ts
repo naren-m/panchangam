@@ -241,6 +241,11 @@ describe('the eclipse view', () => {
     const eclipsedTop = skyTop();
     const names = () => [...tags.querySelectorAll('span')].map(e => e.textContent).filter(Boolean);
     expect(names().includes('Moon')).toBe(wanted.names);
+    // so no rashi's lines stand out without a name either
+    const lines: number[] = [];
+    (drawn.scene as Scene).traverse(o => { if (RASHIS.includes(o.name)) lines.push(((o as Mesh).material as MeshBasicMaterial).opacity); });
+    expect(lines).toHaveLength(12);
+    expect(new Set(lines).size).toBe(1);
     // no compass, no nakshatras and no Sun's name over the eclipse
     expect(names().filter(n => n !== 'Moon')).toEqual([]);
     // the sky shows through the new Moon, and never through the Earth

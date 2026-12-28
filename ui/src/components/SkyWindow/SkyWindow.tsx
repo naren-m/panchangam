@@ -308,7 +308,7 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   }, [draw]);
 
   useEffect(() => {
-    if (moment && pendingAim.current) {
+    if (moment && pendingAim.current && !sky.current?.open) {
       const frame = frameAt(place, moment.gast);
       const up = (body: 'sun' | 'moon') => altaz(directionOf(body, moment), frame).alt >= 0;
       // The prototype aims on opening before its stage has a size, so phones open
