@@ -124,6 +124,10 @@ export interface GroundView {
   pitch: number;
   gfov: number;
   see: boolean;
+  /** While "See through" comes on by itself for a birth by day: how far it is, 0 to 1. */
+  through?: number;
+  /** The height of the buttons' part of the picture, where names must not go. */
+  buttons?: number;
   /** How far the camera has pulled back: 0 on the ground, 1 in space. */
   zoom: number;
   /** Where the camera is going or has arrived. */
@@ -301,9 +305,10 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       camera.aspect = W / H;
     },
 
-    draw({ place, moment, yaw, pitch, gfov, see, zoom: t, space: going, look: palette, eclipse }) {
+    draw({ place, moment, yaw, pitch, gfov, see, through = 1, buttons, zoom: t, space: going, look: palette, eclipse }) {
       if (W < 2) return;
       const frame = frameAt(place, moment.gast), { up, east, north } = frame;
+      const seeing = see ? through : 0;
       const sunDir = dirE(moment.sun), moonDir = dirE(moment.moon, moment.moonLatitude);
       const sunAlt = altaz(sunDir, frame).alt, moonAlt = altaz(moonDir, frame).alt;
 
@@ -321,9 +326,9 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       u.u.value.copy(up);
       u.s.value.copy(sunDir);
       u.glow.value = colours.glow;
-      u.a.value = domeShown * (see ? mix(1, .3, colours.day) : 1);
+      u.a.value = domeShown * mix(1, mix(1, .3, colours.day), seeing);
       renderer.setClearColor(0x05070c);
-      const starsShown = Math.max(colours.night, 1 - domeShown, see ? .9 : 0);
+      const starsShown = Math.max(colours.night, 1 - domeShown, .9 * seeing);
       starMaterial.uniforms.o.value = starsShown;
       const rashi = rashiIndex(moment.moon, moment.ayanamsa);
       const bright = mix(.26, .8, (1 - smooth(0, .25, t)) * (1 - gE));
@@ -333,13 +338,13 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
 
       earth.rotation.y = moment.gast * R;
       earthMaterial.uniforms.s.value.copy(sunDir);
-      earthMaterial.uniforms.o.value = see ? mix(.4, 1, t) : 1;
-      earthMaterial.depthWrite = !(see && t < .5);
+      earthMaterial.uniforms.o.value = mix(1, mix(.4, 1, t), seeing);
+      earthMaterial.depthWrite = !(seeing > 0 && t < .5);
 
       const centre = up.clone().multiplyScalar(1 - t), k = Math.pow(9, 1 - t);
       sky.position.copy(centre);
       const shown = (altitude: number) =>
-        Math.max(see ? .45 : 0, t > .02 ? smooth(.02, .3, t) : 0, smooth(-2, .5, altitude));
+        Math.max(.45 * seeing, t > .02 ? smooth(.02, .3, t) : 0, smooth(-2, .5, altitude));
       const moonShown = shown(moonAlt), sunShown = shown(sunAlt);
       moon.position.copy(moonDir).multiplyScalar(4.2 * k);
       moon.scale.setScalar(mix(.3, .52, t) * k);
@@ -626,7 +631,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       const titleRight = head.offsetLeft + Math.max(0, ...Array.from(head.children, line => (line as HTMLElement).offsetWidth));
       const clear: Box[] = [
         [-Infinity, -Infinity, titleRight, head.offsetTop + head.offsetHeight + 6],
-        [-Infinity, H - (W < 560 && (inEclipseSpace || !going) ? 112 : 62), going && !inEclipseSpace ? 215 : 640, Infinity],
+        [-Infinity, H - (buttons ?? (W < 560 && (inEclipseSpace || !going) ? 112 : 62)), going && !inEclipseSpace ? 215 : 640, Infinity],
       ];
       const disc = (v: Vector3, r: number) => {
         const q = project(v);

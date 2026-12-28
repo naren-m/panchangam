@@ -24,9 +24,9 @@ interface Month {
 }
 
 async function loadMonth(place: Place, start: number): Promise<Month> {
-  const { latitude, longitude, timezone } = place;
+  const { latitude, longitude, timezone, personal } = place;
   const parts = await Promise.all(Array.from({ length: REQUESTS }, (_, i) => skySeries({
-    latitude, longitude, timezone,
+    latitude, longitude, timezone, personal,
     start: new Date(start + i * COUNT * HOUR_MS),
     count: COUNT,
     stepMinutes: 60,

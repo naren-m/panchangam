@@ -1,6 +1,6 @@
 // The panel's words, ported from docs/prototypes/204-sky-window/index.html: the Moon's face and
 // the tithi, the day's list, and what the Surya Siddhanta says.
-import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent, type Ref } from 'react';
+import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { VERSES } from '../../data/suryaSiddhanta';
 import type { PanchangamData } from '../../types/panchangam';
@@ -8,19 +8,19 @@ import { bookMoment } from './bookMoment';
 import { maria } from './maria';
 import { clockText, panelDay, skyNumbers, tithiName, tithiWhy } from './panelText';
 import { MORE_VERSES, PANEL_VERSES, type VerseKey } from './panelVerses';
-import { R, RASHIS, rashiIndex, type Place, type SkyMoment } from './skyMath';
+import { NAKSHATRAS, R, RASHIS, rashiIndex, type Place, type SkyMoment } from './skyMath';
 import type { useTip } from './useTip';
 import { VerseText } from './VerseText';
 
 type Tip = ReturnType<typeof useTip>;
 
 /** A word that shows its meaning. */
-function Word({ word, tip }: { word: string; tip: Tip }) {
+export function Word({ word, tip, children = word }: { word: string; tip: Tip; children?: ReactNode }) {
   const show = (e: PointerEvent | FocusEvent | MouseEvent) => tip.showAt(e.currentTarget);
   return (
     <button type="button" className="w" data-w={word} aria-describedby="tip" onPointerOver={show} onFocus={show}
       onClick={show} onPointerOut={e => { if (e.pointerType === 'mouse') tip.hide(); }} onBlur={tip.hide}>
-      {word}
+      {children}
     </button>
   );
 }
@@ -103,9 +103,11 @@ interface SkyPanelProps {
   onRelated: (id: string | undefined) => void;
   bookRef: Ref<HTMLDivElement>;
   tip: Tip;
+  /** A birth sky: the names come from the very moment, with the pada and more meanings. */
+  birth?: boolean;
 }
 
-export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onRelated, bookRef, tip }: SkyPanelProps) {
+export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onRelated, bookRef, tip, birth = false }: SkyPanelProps) {
   const numbers = moment && skyNumbers(moment);
   const speaks = moment && bookMoment(moment);
   const list = day && panelDay(day, now);
@@ -125,7 +127,11 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
     pressed.current!.focus();
   };
   const until = (end: number) => `until ${clockText(place.timezone, end, now)}`;
-  const tithi = list?.tithi && list.tithi.number - 1;
+  const tithi = birth ? numbers?.tithi : list?.tithi && list.tithi.number - 1;
+  // the day's times are of whole seconds, so right at a change they can still name the one before
+  const tithiEnd = list?.tithi?.number === (tithi ?? -1) + 1 ? list.tithi.end : undefined;
+  const nakshatraEnd = list?.nakshatra?.number === (numbers?.nakshatra ?? -1) + 1 ? list.nakshatra.end : undefined;
+  const rashi = moment && RASHIS[rashiIndex(moment.moon, moment.ayanamsa)];
 
   // The note goes when its word does.
   const { hide } = tip;
@@ -141,7 +147,7 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
               <Fragment key={word}>{i > 0 && ' '}<Word word={word} tip={tip} /></Fragment>
             ))}
           </h2>
-          <p id="tEnd">{list?.tithi && until(list.tithi.end)}</p>
+          <p id="tEnd">{tithiEnd !== undefined && until(tithiEnd)}</p>
           {numbers && <p className="cap" id="lit">{Math.round(numbers.lit * 100)}% lit. This is its face from {place.name}.</p>}
         </div>
       </div>
@@ -153,15 +159,24 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
       )}
       <p id="why">{tithi !== undefined && tithiWhy(tithi)}</p>
       <dl id="facts">
-        {list?.nakshatra && (
+        {birth && numbers && (
+          <>
+            <dt>Nakshatra</dt>
+            <dd>
+              <Word word={NAKSHATRAS[numbers.nakshatra]} tip={tip} />, <Word word="Pada" tip={tip}>pada {numbers.pada} of 4</Word>
+              {nakshatraEnd !== undefined && <>, {until(nakshatraEnd)}</>}
+            </dd>
+          </>
+        )}
+        {!birth && list?.nakshatra && (
           <><dt>Nakshatra</dt><dd><Word word={list.nakshatra.name} tip={tip} />, {until(list.nakshatra.end)}</dd></>
         )}
-        {moment && <><dt>Moon's rashi</dt><dd><Word word={RASHIS[rashiIndex(moment.moon, moment.ayanamsa)]} tip={tip} /></dd></>}
+        {moment && <><dt>Moon's rashi</dt><dd><Word word={rashi!} tip={tip} /></dd></>}
         {list && (
           <>
             {list.yoga && <><dt>Yoga</dt><dd>{list.yoga.name}</dd></>}
             {list.karana && <><dt>Karana</dt><dd>{list.karana.name}</dd></>}
-            <dt>Vara</dt><dd>{list.vara}</dd>
+            <dt>Vara</dt><dd>{birth ? <Word word={list.vara} tip={tip} /> : list.vara}</dd>
             {list.sunriseTithi !== undefined && <><dt>Tithi at sunrise</dt><dd>{tithiName(list.sunriseTithi - 1)}</dd></>}
           </>
         )}

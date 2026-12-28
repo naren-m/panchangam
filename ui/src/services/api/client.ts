@@ -142,6 +142,7 @@ export class ApiClient {
       // Prepare fetch options
       const fetchOptions: RequestInit = {
         method: processedRequest.method,
+        cache: processedRequest.cache,
         headers: {
           ...this.config.headers,
           ...processedRequest.headers

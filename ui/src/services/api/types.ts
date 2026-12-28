@@ -14,6 +14,7 @@ export interface ApiRequest<T = unknown> {
   params?: Record<string, unknown>;
   headers?: Record<string, string>;
   timeout?: number;
+  cache?: RequestCache;
 }
 
 export interface ApiResponse<T = unknown> {

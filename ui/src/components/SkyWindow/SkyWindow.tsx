@@ -2,11 +2,15 @@
 // docs/prototypes/204-sky-window/index.html. The first page. The eclipse view (#237)
 // is ported from docs/prototypes/eclipse/index.html.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useSavedBirthdays } from '../../hooks/useBirthdays';
 import { useDaySky } from '../../hooks/useDaySky';
+import type { SavedPerson } from '../../services/birthdayStorage';
 import type { ComingEclipse } from '../../services/eclipseApi';
 import { lastSavedAt, mergeSpans, type SavedSpan } from '../../services/savedSky';
 import type { Settings } from '../../types/panchangam';
 import { SavedNotice } from '../common/SavedNotice/SavedNotice';
+import { BirthChooser, MoonThatDay } from './BirthPanel';
+import { birthBase, birthSky } from './birthSky';
 import { eclipseName } from './eclipseMath';
 import { EclipsePanel } from './EclipsePanel';
 import { eclipseClock } from './eclipseText';
@@ -14,8 +18,8 @@ import type { EclipseVerseKey } from './eclipseVerses';
 import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
 import {
-  PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, moonAndRashi, skyColours, sliderTime, toMoment, wordAt,
-  type Place, type SkyMoment,
+  NAKSHATRAS, PLACES, SUN_UP, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, moonAndRashi, nakshatraIndex, skyColours,
+  sliderTime, toMoment, wordAt, type Place, type SkyMoment,
 } from './skyMath';
 import { SkyPanel } from './SkyPanel';
 import { Note, OtherPages } from './SkyWindowLoading';
@@ -30,8 +34,13 @@ const HALF_DAY_MINUTES = 720;
 const LOCATE_TIMEOUT_MS = 10_000;
 /** The list's value for the person's own location. */
 const MINE = -1;
+/** The list's value for a birth place. */
+const BORN = -2;
 const HALF_MONTH_MINUTES = 21_600;
 const CAMERA_MOVE_MS = 2600;
+/** For a birth by day: how long the true sky shows, and how long its light takes to fade. */
+const REVEAL_WAIT_MS = 2500;
+const REVEAL_MS = 2600;
 const BACK_FROM_ECLIPSE_MS = 2400;
 const LEAVE_GROUND_MS = 900;
 /** What an arrow or a plus or minus key turns or zooms by. */
@@ -44,6 +53,10 @@ const FONTS = 'https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;
 
 const format = (place: Place, ms: number, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-US', { timeZone: place.timezone, ...options }).format(ms);
+const DATE: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' };
+const CLOCK: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
+
+const ease = (k: number) => k * k * k * (k * (k * 6 - 15) + 10);
 
 /**
  * The slider reaches 12 hours each way, and a sky day runs sunrise to sunrise,
@@ -51,7 +64,7 @@ const format = (place: Place, ms: number, options: Intl.DateTimeFormatOptions) =
  */
 function useSkyMoments(place: Place, base: number) {
   const settings: Settings = {
-    calculation_method: 'Drik', locale: 'en', region: place.name, time_format: '12',
+    calculation_method: 'Drik', locale: 'en', region: place.personal ? '' : place.name, time_format: '12',
     location: { ...place, region: place.name },
   };
   const before = useDaySky(dateAt(place.timezone, base, -1), settings);
@@ -81,16 +94,33 @@ interface LoadedSky {
 
 const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
   body === 'sun' ? dirE(m.sun) : dirE(m.moon, m.moonLatitude);
+const altitudeOf = (body: 'sun' | 'moon', m: SkyMoment, place: Place) =>
+  altaz(directionOf(body, m), frameAt(place, m.gast)).alt;
 
-export function SkyWindow() {
+interface SkyWindowProps {
+  /** The saved person whose birth sky shows on opening, by id. */
+  openBirth?: string;
+  /** Told whose birth sky is on show, so that coming back to this page finds it again. */
+  onBirth?: (id?: string) => void;
+}
+
+export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
+  const savedPeople = useSavedBirthdays();
+  const [birth, setBirth] = useState(() => {
+    const person = savedPeople.people.find(({ id }) => id === openBirth);
+    return person ? birthSky(person) : null;
+  });
+  // the clocks went back over the birth time, and the later of the two moments is chosen
+  const [second, setSecond] = useState(false);
+  const [editing, setEditing] = useState<SavedPerson | null>(null);
   const [placeIndex, setPlaceIndex] = useState(0);
   const [mine, setMine] = useState<Place | null>(null);
   const [locateFailed, setLocateFailed] = useState(false);
   // Counts choices of place, so a late answer does not undo a newer one.
   const choice = useRef(0);
-  const [base, setBase] = useState(() => Date.now());
+  const [base, setBase] = useState(() => (birth ? birthBase(birth) : Date.now()));
   const [offset, setOffset] = useState(0);
-  const [live, setLive] = useState(true);
+  const [live, setLive] = useState(!birth);
   const [see, setSee] = useState(false);
   const [space, setSpace] = useState(false);
   const [month, setMonth] = useState(false);
@@ -102,7 +132,9 @@ export function SkyWindow() {
   const tip = useTip();
   const book = useRef<HTMLDivElement>(null);
 
-  const place = placeIndex === MINE ? mine! : PLACES[placeIndex];
+  const place = birth?.place ?? (placeIndex === MINE ? mine! : PLACES[placeIndex]);
+  // no birth time, or one that the clocks skipped: there is no moment to show
+  const noMoment = Boolean(birth && !birth.moments.length);
   // In space the month goes by the hour; on the ground by the day, at the same clock time.
   const step = !month ? 5 : space ? 60 : 1440;
   const half = month ? HALF_MONTH_MINUTES : HALF_DAY_MINUTES;
@@ -112,11 +144,14 @@ export function SkyWindow() {
   const monthSky = useMonthSky(place, base, month);
   // The other set covers the moment while one is still loading.
   const loaded = useMemo(() => {
+    if (noMoment) return null;
     const [first, second] = month ? [monthSky.moments, day.moments] : [day.moments, monthSky.moments];
     return momentAt(first, now) ?? momentAt(second, now);
-  }, [month, monthSky.moments, day.moments, now]);
+  }, [noMoment, month, monthSky.moments, day.moments, now]);
+  const born = birth?.moments[second ? 1 : 0];
+  const atBirth = born !== undefined && now === born;
   const panel = usePanelDay(place, now);
-  const failed = (day.failed && !loaded) || (month && monthSky.failed) || panel.failed;
+  const failed = (day.failed && (!loaded || noMoment)) || (month && monthSky.failed) || panel.failed;
   // The Sun, the Moon and the Earth's turn are the same everywhere at one instant. So the last
   // day and month that loaded draw a new place until its own sky arrives, and still when it
   // cannot load. They do so only when they cover that time: an old sky is never drawn as now.
@@ -124,7 +159,7 @@ export function SkyWindow() {
   const last = useRef<{ day?: LoadedSky; month?: LoadedSky }>({});
   if (momentAt(day.moments, now)) last.current.day = { moments: day.moments, saved: day.saved, place };
   if (month && momentAt(monthSky.moments, now)) last.current.month = { ...monthSky, place };
-  const lent = loaded ? undefined
+  const lent = loaded || noMoment ? undefined
     : [last.current.day, last.current.month].find(sky => sky && momentAt(sky.moments, now));
   const moment = useMemo(() => loaded ?? (lent ? momentAt(lent.moments, now) : null), [loaded, lent, now]);
   const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
@@ -153,16 +188,24 @@ export function SkyWindow() {
   const scene = useRef<GroundScene | null>(null);
   // the scene that already has its one redraw for late fonts
   const redrawnForFonts = useRef<GroundScene | null>(null);
-  const camera = useRef<EclipseCamera & { yaw: number; pitch: number; gfov: number }>(
-    { yaw: 0, pitch: 14, gfov: 76, zoom: 0, eT: 0, cT: 0, gE: 0, orbit: { ua: 0, ue: 0, uz: 0 } });
+  const acts = useRef<HTMLDivElement>(null);
+  const titleLine = useRef<HTMLHeadingElement>(null);
+  const camera = useRef<EclipseCamera & { yaw: number; pitch: number; gfov: number; through: number }>(
+    { yaw: 0, pitch: 14, gfov: 76, through: 1, zoom: 0, eT: 0, cT: 0, gE: 0, orbit: { ua: 0, ue: 0, uz: 0 } });
   // the sky of the eclipse view, when there is one
   const sky = useRef<EclipseSky | null>(null);
   // Set at once by go(), so a second turn of the wheel does not start the move again.
   const going = useRef(false);
   const animation = useRef(0);
   // What to turn to when the sky arrives: on opening, whichever body is up; after a new place, the Moon.
-  const pendingAim = useRef<'open' | 'moon' | null>('open');
+  const pendingAim = useRef<'open' | 'moon' | null>(birth ? 'moon' : 'open');
+  // A birth sky decides by itself, once, whether "See through" comes on.
+  const revealDue = useRef(Boolean(birth));
+  const revealTimer = useRef(0);
+  const revealFrame = useRef(0);
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; far: number } | null>(null);
+  /** Whether the canvas holds a birth's sky. */
+  const drewBirth = useRef(false);
   // the fingers on the picture, for turning and pinching the eclipse view
   const fingers = useRef(new Map<number, [number, number]>());
   // how far apart two of them were last
@@ -179,8 +222,11 @@ export function SkyWindow() {
     const eclipsed = sky.current, { eT, cT, gE, orbit, ...view } = camera.current;
     const shown = eclipsed?.open ? eclipsed.moment : m;
     if (!shown) return;
+    drewBirth.current = !eclipsed?.open && Boolean(at.personal);
     scene.current?.draw({
       place: eclipsed?.open ? eclipsed.place : at, moment: shown, see: through, space: away, look: colours, ...view,
+      // a birth sky's buttons can have lines above them, so names keep off those too
+      buttons: drewBirth.current ? acts.current!.offsetHeight + 16 : undefined,
       eclipse: eclipsed ? { at: eclipsed.moment, body: eclipsed.body, turned: eclipsed.turned, open: eclipsed.open, ground: eclipsed.ground, eT, cT, gE, orbit } : undefined,
     });
   }, []);
@@ -213,7 +259,7 @@ export function SkyWindow() {
     const began = performance.now();
     const frame = (at: number) => {
       const k = clamp((at - began) / ms, 0, 1);
-      set(k === 1 ? 1 : k * k * k * (k * (k * 6 - 15) + 10));
+      set(k === 1 ? 1 : ease(k));
       if (k < 1) animation.current = requestAnimationFrame(frame);
       else done?.();
     };
@@ -283,6 +329,49 @@ export function SkyWindow() {
     // a message under the title takes room from the names, so it draws again too
   }, [moment, see, space, place, look, aim, draw, message]);
 
+  // From the Birthdays page, the button that had the focus is gone.
+  const openedOnBirth = useRef(Boolean(birth));
+  useEffect(() => {
+    if (openedOnBirth.current) titleLine.current?.focus({ preventScroll: true });
+  }, []);
+
+  /** Ends a reveal that is waiting or under way. What is already switched on stays on. */
+  const stopReveal = () => {
+    revealDue.current = false;
+    window.clearTimeout(revealTimer.current);
+    cancelAnimationFrame(revealFrame.current);
+    camera.current.through = 1;
+  };
+  useEffect(() => () => {
+    window.clearTimeout(revealTimer.current);
+    cancelAnimationFrame(revealFrame.current);
+  }, []);
+
+  // The true sky first. By day the light then fades, and the stars that were there all along appear.
+  useEffect(() => {
+    if (!moment || !revealDue.current) return;
+    revealDue.current = false;
+    const sun = altitudeOf('sun', moment, place);
+    if (sun < SUN_UP) {
+      // by night the stars show at once, also those that twilight hides, and so does a Moon under the ground
+      if (skyColours(sun).night <= .5 || altitudeOf('moon', moment, place) < 0) setSee(true);
+      return;
+    }
+    if (calm()) return;
+    revealTimer.current = window.setTimeout(() => {
+      const began = performance.now();
+      const frame = (at: number) => {
+        const k = clamp((at - began) / REVEAL_MS, 0, 1);
+        camera.current.through = ease(k);
+        draw();
+        if (k < 1) revealFrame.current = requestAnimationFrame(frame);
+      };
+      camera.current.through = 0;
+      setSee(true);
+      revealFrame.current = requestAnimationFrame(frame);
+    }, REVEAL_WAIT_MS);
+  }, [moment, place, draw]);
+
   useEffect(() => {
     const timer = setInterval(() => {
       if (live && !document.hidden) setBase(Date.now());
@@ -298,6 +387,8 @@ export function SkyWindow() {
   };
 
   const go = (away: boolean) => {
+    if (noMoment) return;
+    stopReveal();
     eclipse.cancel();
     going.current = away;
     setSpace(away);
@@ -372,7 +463,10 @@ export function SkyWindow() {
     if (body === 'moon' && (see || below || skyColours(altaz(dirE(moment.sun), frame).alt).night > .5)) {
       Object.assign(camera.current, aimAt(altaz(moonAndRashi(moment), frame), clientWidth, clientHeight));
     }
-    if (below) setSee(true);
+    if (below) {
+      stopReveal();
+      setSee(true);
+    }
     draw();
   };
 
@@ -457,7 +551,54 @@ export function SkyWindow() {
     eclipse.turn(...by);
   };
 
+  /** Shows the sky of a birth from its true daytime or night look, on the ground. */
+  const showBirth = (person: SavedPerson, later = false) => {
+    const next = birthSky(person);
+    stopReveal();
+    cancelAnimationFrame(animation.current);
+    // an eclipse may still be loading, or its camera still flying back
+    eclipse.cancel();
+    Object.assign(camera.current, { zoom: 0, eT: 0, cT: 0, gE: 0 });
+    going.current = false;
+    choice.current += 1;
+    pendingAim.current = 'moon';
+    revealDue.current = true;
+    setLocateFailed(false);
+    setBirth(next);
+    setSecond(later);
+    setSpace(false);
+    setMonth(false);
+    setSee(false);
+    setLive(false);
+    setBase(birthBase(next, later));
+    setOffset(0);
+    onBirth?.(person.id);
+  };
+  const chooseBirth = (person: SavedPerson) => {
+    showBirth(person);
+    // the list is at the end of the panel, and the sky is at the top
+    titleLine.current?.closest('main')?.querySelector('.panel')?.scrollTo?.(0, 0);
+    window.scrollTo?.(0, 0);
+    titleLine.current?.focus({ preventScroll: true });
+  };
+
+  const backToNow = () => {
+    if (birth) {
+      stopReveal();
+      setBirth(null);
+      setEditing(null);
+      setSee(false);
+      pendingAim.current = 'moon';
+      onBirth?.();
+    }
+    setLive(true);
+    setBase(Date.now());
+    setOffset(0);
+  };
+
   const choosePlace = (index: number) => {
+    if (index === BORN) return;
+    if (birth) backToNow();
     choice.current += 1;
     setLocateFailed(false);
     // with an eclipse open only home changes: its list, its words, and in space its clock
@@ -478,6 +619,7 @@ export function SkyWindow() {
       if (asked !== choice.current) return;
       // the device is where the person is, so its zone is the place's zone
       setMine({ name: 'your location', label: 'My location', latitude, longitude, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+      if (birth) backToNow();
       if (!sky.current?.open) pendingAim.current = 'moon';
       setPlaceIndex(MINE);
     }, failed, { timeout: LOCATE_TIMEOUT_MS });
@@ -490,12 +632,27 @@ export function SkyWindow() {
     ? format(eclipsed.place, eclipsed.middle + sign * eclipsed.reach * 60_000, { hour: 'numeric', minute: '2-digit' })
     : '');
   const title = eclipsed?.eclipse ? eclipseName(eclipsed.eclipse)
-    : eclipsed ? 'When shadows line up' : space ? 'Sun, Moon and tithi' : `The sky above ${place.name}`;
+    : eclipsed ? 'When shadows line up'
+      : birth && noMoment ? `The day ${birth.person.name} was born`
+        : space ? 'Sun, Moon and tithi'
+          : birth && atBirth ? `The sky when ${birth.person.name} was born` : `The sky above ${place.name}`;
   const when = !eclipsed
-    ? `${place.name}, ${format(place, now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}${live ? ' (now)' : ''}`
+    ? `${place.name}, ${format(place, now, noMoment ? DATE : { ...DATE, ...CLOCK })}${live ? ' (now)' : ''}`
     : racing ? format(eclipsed.place, eclipsed.moment.ms, { month: 'long', year: 'numeric' })
       : eclipseClock(eclipsed.place, eclipsed.ground, eclipsed.moment.ms);
   const eclipseSpace = eclipsed !== null && !eclipsed.ground;
+
+  // What the picture shows, in words: only at the birth moment, and only once it is on show.
+  const byDay = moment && altitudeOf('sun', moment, place) >= SUN_UP;
+  const birthLines = atBirth && moment && !space && (see || !byDay) ? [
+    byDay && 'The stars were there all along. The Sun was too bright to see them.',
+    altitudeOf('moon', moment, place) < 0
+      && `The Moon was below your feet, in ${NAKSHATRAS[nakshatraIndex(moment.moon, moment.ayanamsa)]}.`,
+  ].filter(Boolean) : [];
+  // While a birth's sky loads the canvas still holds another sky, and after it that birth's: neither fits the title.
+  const noPictureYet = !moment && (Boolean(birth) || drewBirth.current);
+  const birthClock = birth?.person.birthTime
+    && new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...CLOCK }).format(Date.parse(`2000-01-01T${birth.person.birthTime}Z`));
 
   return (
     <main className={eclipsed ? 'sky-window eclipsing' : 'sky-window'} data-look={look}>
@@ -503,25 +660,37 @@ export function SkyWindow() {
       <section id="stage" ref={stage} aria-label="Sky picture">
         <canvas id="gl" ref={canvas} role="img"
           aria-label={eclipseSpace ? 'The Sun, Earth and Moon in space. Arrow keys turn, plus and minus zoom.' : 'You on top of the globe, with the Sun, Moon and stars'}
+          style={noPictureYet ? { visibility: 'hidden' } : undefined}
           tabIndex={eclipseSpace ? 0 : undefined} onKeyDown={keyTurn}
           onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
         {/* the names are clickable through the canvas; focus is how a keyboard reaches them */}
-        <div id="tags" ref={tags} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
-        <div className="head" ref={head}>
-          <h1>{title}</h1>
+        <div id="tags" ref={tags} hidden={noPictureYet} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
+        <div className={birth ? 'head born' : 'head'} ref={head}>
+          <h1 ref={titleLine} tabIndex={-1}>{title}</h1>
           <p id="when">{when}</p>
           {!eclipsed && <SavedNotice saved={saved} place={place} className="saved" />}
           {!eclipsed && lent && <SavedNotice saved={lent.saved} place={lent.place} className="saved" />}
           {failed && !eclipsed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
-          {eclipse.failed && <p role="alert">Could not load the eclipse. Check your connection.</p>}
+          {eclipse.failed && !birth && <p role="alert">Could not load the eclipse. Check your connection.</p>}
         </div>
-        {noPicture && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
+        {birth && noMoment && (
+          <p id="err">
+            {birthClock
+              ? `The clocks went forward that day and skipped ${birthClock}, so that time never came. Check the birth time to see the sky.`
+              : `To see the sky when ${birth.person.name} was born, add the birth time.`}
+          </p>
+        )}
+        {noPicture && !noMoment && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
         {eclipsed && <button type="button" id="done" onClick={closeEclipse}>Close</button>}
         {eclipseSpace && !eclipsed.turned && <p id="hint">Drag to turn, pinch or scroll to zoom</p>}
-        <div className="acts">
+        <div className="acts" ref={acts}>
+          {birth && <div role="status" className="said">{birthLines.map(line => <p key={String(line)}>{line}</p>)}</div>}
+          {birth && noMoment
+            ? <button type="button" id="zoom" onClick={() => setEditing({ ...birth.person })}>{birthClock ? 'Change the birth time' : 'Add the birth time'}</button>
+            : !eclipsed && <button type="button" id="zoom" onClick={() => go(!space)}>{space ? 'Back to the ground' : 'Pull back to space'}</button>}
           {eclipsed?.ground && <button type="button" id="zoom" onClick={eclipse.toSpace}>See it from space</button>}
-          {!eclipsed && <button type="button" id="zoom" onClick={() => go(!space)}>{space ? 'Back to the ground' : 'Pull back to space'}</button>}
-          {!racing && <button type="button" onClick={nextEclipse}>{eclipsed ? 'Next one' : 'Next eclipse'}</button>}
+          {/* an eclipse starts from the sky of now, so a birth sky has no button for it */}
+          {!birth && !racing && <button type="button" onClick={nextEclipse}>{eclipsed ? 'Next one' : 'Next eclipse'}</button>}
           {eclipsed?.eclipse && (
             <>
               <button type="button" onClick={eclipse.togglePlay}>{eclipsed.playing ? 'Pause' : 'Play'}</button>
@@ -529,11 +698,11 @@ export function SkyWindow() {
               {eclipseSpace && eclipsed.stand && <button type="button" onClick={() => void eclipse.standThere()}>Stand in {eclipsed.stand.name}</button>}
             </>
           )}
-          {!space && !eclipsed && (
+          {!space && !eclipsed && !noMoment && (
             <>
               <button type="button" onClick={() => find('moon')}>Find the Moon</button>
               <button type="button" onClick={() => find('sun')}>Find the Sun</button>
-              <button type="button" aria-pressed={see} onClick={() => setSee(on => !on)}>See through</button>
+              <button type="button" aria-pressed={see} onClick={() => { stopReveal(); setSee(on => !on); }}>See through</button>
             </>
           )}
           {eclipseSpace && (
@@ -547,34 +716,46 @@ export function SkyWindow() {
       <section className="panel">
         {!eclipsed && (
           <div className="row">
-            <div className="seg" role="group" aria-label="Slider length">
+            <div className="seg" role="group" aria-label="Slider length" hidden={noMoment}>
               <button type="button" aria-pressed={!month} onClick={() => restartSlider(false)}>One day</button>
               <button type="button" aria-pressed={month} onClick={() => restartSlider(true)}>One month</button>
             </div>
             <button type="button" id="now" disabled={live}
-              onClick={() => { setLive(true); setBase(Date.now()); setOffset(0); }}>Now</button>
+              onClick={() => { backToNow(); if (birth) titleLine.current?.focus({ preventScroll: true }); }}>{birth ? 'Back to now' : 'Now'}</button>
           </div>
         )}
-        <input type="range" id="time" aria-label="Slide time" disabled={racing}
-          min={eclipsed ? -eclipsed.reach : -half} max={eclipsed ? eclipsed.reach : half} step={eclipsed ? 1 : step}
-          value={eclipsed ? eclipsed.offset : offset}
-          onChange={e => {
-            const minutes = Number(e.target.value);
-            if (eclipsed) return eclipse.slide(minutes);
-            setOffset(minutes);
-            setLive(false);
-          }} />
-        <div className="ends">
-          <span>{eclipsed ? eclipseEnd(-1) : end(-half)}</span><span>{eclipsed ? eclipseEnd(1) : end(half)}</span>
-        </div>
-        {eclipsed ? (
-          <EclipsePanel view={eclipsed} verse={eclipseVerse} onVerse={setEclipseVerse} onEclipse={pickEclipse} bookRef={book} />
-        ) : (
-          <SkyPanel place={place} moment={loaded} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
+        {birth && noMoment ? <MoonThatDay birth={birth} moments={day.moments} tip={tip} /> : (
+          <>
+            <input type="range" id="time" aria-label="Slide time" disabled={racing}
+              min={eclipsed ? -eclipsed.reach : -half} max={eclipsed ? eclipsed.reach : half} step={eclipsed ? 1 : step}
+              value={eclipsed ? eclipsed.offset : offset}
+              onChange={e => {
+                const minutes = Number(e.target.value);
+                if (eclipsed) return eclipse.slide(minutes);
+                stopReveal();
+                setOffset(minutes);
+                setLive(false);
+              }} />
+            <div className="ends">
+              <span>{eclipsed ? eclipseEnd(-1) : end(-half)}</span><span>{eclipsed ? eclipseEnd(1) : end(half)}</span>
+            </div>
+            {birth && birth.moments.length > 1 && (
+              <p className="twice">
+                The clocks went back that day, so {birthClock} came twice. This is the {second ? 'second' : 'first'} one.{' '}
+                <button type="button" onClick={() => showBirth(birth.person, !second)}>Show the {second ? 'first' : 'second'}</button>
+              </p>
+            )}
+            {eclipsed ? (
+              <EclipsePanel view={eclipsed} verse={eclipseVerse} onVerse={setEclipseVerse} onEclipse={pickEclipse} bookRef={book} />
+            ) : (
+              <SkyPanel place={place} moment={loaded} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} birth={Boolean(birth)} />
+            )}
+          </>
         )}
         <div className="row place">
           <label htmlFor="place">Standing in</label>
-          <select id="place" value={placeIndex} onChange={e => choosePlace(Number(e.target.value))}>
+          <select id="place" value={birth ? BORN : placeIndex} onChange={e => choosePlace(Number(e.target.value))}>
+            {birth && <option value={BORN}>{birth.place.label}</option>}
             {mine && <option value={MINE}>{mine.label}</option>}
             {PLACES.map((p, i) => <option key={p.label} value={i}>{p.label}</option>)}
           </select>
@@ -582,6 +763,7 @@ export function SkyWindow() {
           <button type="button" onClick={toggle}>{light ? 'Dark mode' : 'Light mode'}</button>
         </div>
         {locateFailed && <p role="status">Could not get your location. Still showing {place.name}.</p>}
+        {!eclipsed && <BirthChooser saved={savedPeople} editing={editing} onEditingDone={() => setEditing(null)} onChoose={chooseBirth} />}
         <OtherPages />
         <Note eclipse={eclipsed !== null} />
       </section>

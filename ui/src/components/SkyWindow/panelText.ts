@@ -1,11 +1,11 @@
 // The panel's words and numbers, ported from docs/prototypes/204-sky-window/index.html.
-import { PAKSHA_EXPLANATIONS } from '../../data/nameExplanations';
+import { PADA_EXPLANATION, PAKSHA_EXPLANATIONS } from '../../data/nameExplanations';
 import { RASHI_TABLE } from '../../data/rashis';
 import type { PanchangamData } from '../../types/panchangam';
 import { intervalsFor, type LimbKind } from '../../utils/limbs';
-import { lookupNakshatra } from '../../utils/nameLookup';
+import { lookupNakshatra, lookupVara } from '../../utils/nameLookup';
 import { buildClock } from '../../utils/placeTime';
-import { R, dateAt, mod, moonFromSun, nakshatraIndex, type SkyMoment } from './skyMath';
+import { R, dateAt, mod, moonFromSun, nakshatraIndex, padaOf, type SkyMoment } from './skyMath';
 
 const TITHI = 'Pratipada,Dvitiya,Tritiya,Chaturthi,Panchami,Shashthi,Saptami,Ashtami,Navami,Dashami,Ekadashi,Dvadashi,Trayodashi,Chaturdashi'.split(',');
 const NUM = 'first,second,third,fourth,fifth,sixth,seventh,eighth,ninth,tenth,eleventh,twelfth,thirteenth,fourteenth'.split(',');
@@ -24,6 +24,14 @@ export const tithiWhy = (i: number) =>
   : i < 15 ? `The Moon is growing toward full, and this is the ${ordinal(i + 1)} tithi on the way.`
   : `The Moon is shrinking toward new, and this is the ${ordinal(i - 14)} tithi on the way.`;
 
+/** The note for the words that only a birth sky explains: a weekday and "Pada". */
+function birthWordMeaning(word: string): string {
+  const vara = lookupVara(word);
+  const entry = vara ? { ...vara.entry, sky: 'In the panchangam a day runs from sunrise to sunrise.' }
+    : word === PADA_EXPLANATION.name ? PADA_EXPLANATION : undefined;
+  return entry ? `${entry.meaning} ${entry.sky}${entry.reviewed ? '' : ' Meaning not checked yet by a Sanskrit reader.'}` : '';
+}
+
 /** The note shown for a paksha, tithi, nakshatra or rashi name. */
 export function wordMeaning(word: string): string {
   const paksha = PAKSHA_EXPLANATIONS.find(entry => entry.name === word);
@@ -37,7 +45,7 @@ export function wordMeaning(word: string): string {
   const i = TITHI.indexOf(word);
   if (i >= 0) return `The ${NUM[i]}. It is tithi number ${i + 1} of its paksha.`;
   const nakshatra = lookupNakshatra(word);
-  if (!nakshatra) return '';
+  if (!nakshatra) return birthWordMeaning(word);
   // the entry's own caution about the stars, said the prototype's shorter way
   const stars = nakshatra.stars.split(' Traditions differ')[0];
   return `${nakshatra.meaning} Its stars: ${stars[0].toLowerCase()}${stars.slice(1)} Traditions differ on the stars.`;
@@ -61,6 +69,7 @@ export function skyNumbers({ sun, moon, moonLatitude, ayanamsa }: SkyMoment) {
     tithi: Math.floor(diff / 12),
     sidereal: mod(moon - ayanamsa, 360),
     nakshatra: nakshatraIndex(moon, ayanamsa),
+    pada: padaOf(moon, ayanamsa),
     lit: (1 - Math.cos(diff * R) * Math.cos(moonLatitude * R)) / 2,
   };
 }

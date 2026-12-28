@@ -51,9 +51,11 @@ interface BirthdaysPageProps {
   saved: SavedBirthdays;
   /** Where the person lives now; birthdays are dated for this place. */
   residence: Location;
+  /** Opens the sky window at this person's birth. */
+  onBirthSky?: (id: string) => void;
 }
 
-export const BirthdaysPage: React.FC<BirthdaysPageProps> = ({ saved, residence }) => {
+export const BirthdaysPage: React.FC<BirthdaysPageProps> = ({ saved, residence, onBirthSky }) => {
   const { people, loadError, save, clear } = saved;
   const { results, retry } = useBirthdayResults(people, residence, 5);
   const [editing, setEditing] = useState<SavedPerson | null>(null);
@@ -118,7 +120,7 @@ export const BirthdaysPage: React.FC<BirthdaysPageProps> = ({ saved, residence }
         <h2 className="text-2xl font-bold text-gray-800">Birthdays</h2>
         <p className="text-sm font-medium text-gray-700">Saved on this device only.</p>
         <p className="text-xs text-gray-600">
-          Names stay here. Birth date, time and place are sent to the server only to calculate the dates.
+          Names stay here. Birth date, time and place are sent to the server only to calculate the dates and the sky.
           Clearing your browser data deletes this list, so export a copy.
         </p>
       </div>
@@ -147,7 +149,9 @@ export const BirthdaysPage: React.FC<BirthdaysPageProps> = ({ saved, residence }
                   {person.birthDate} {person.birthTime ?? '(time unknown)'}, {person.place.name}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={BUTTON} aria-label={`See the birth sky of ${person.name}`}
+                  onClick={() => onBirthSky?.(person.id)}>See the birth sky</button>
                 <button type="button" className={BUTTON} aria-label={`Edit ${person.name}`}
                   onClick={() => setEditing(person)}>Edit</button>
                 <button type="button" className={BUTTON} aria-label={`Delete ${person.name}`}

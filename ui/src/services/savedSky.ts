@@ -10,6 +10,8 @@ export interface SavedPlace {
   latitude: number;
   longitude: number;
   timezone: string;
+  /** Set for a birth sky: it is never saved, so deleting the person leaves nothing behind. */
+  personal?: boolean;
 }
 
 /** Where and when a saved answer came from. */
@@ -77,6 +79,7 @@ export async function liveOrSaved<T>(
   live: () => Promise<T>,
   usable: (data: T) => boolean = () => true,
 ): Promise<Kept<T>> {
+  if (place.personal) return { data: await live() };
   const key = [kind, placePart(place), ...request].join('|');
   const saved = async (): Promise<Kept<T> | null> => {
     const entry = await read<T>(address(key));
