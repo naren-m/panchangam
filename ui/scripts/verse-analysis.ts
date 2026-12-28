@@ -2,6 +2,8 @@
 // which numbers are spelled in words, and where the splits differ from our own. A program made that file and nobody has
 // checked it, so all of this is a draft too. The app never loads the file, only src/data/verseTerms.json made from it.
 
+// @ts-expect-error The app's type check has no Node types, and only scripts and tests run this file.
+import { createHash } from 'node:crypto';
 import type { BookVerse } from './surya-siddhanta-parser.ts';
 
 /** A piece as it stands in the verse, and its dictionary form. */
@@ -147,12 +149,10 @@ export function spelledNumbers(pieces: Piece[]): SpelledNumber[] {
 }
 
 /** Ids of the verses whose text is no longer the text that the pieces were made from. */
-export async function staleVerses({ verses }: Analysis, book: Pick<BookVerse, 'id' | 'lines'>[]): Promise<string[]> {
+export function staleVerses({ verses }: Analysis, book: Pick<BookVerse, 'id' | 'lines'>[]): string[] {
   const made = new Map(verses.map(({ id, text }) => [id, text]));
-  const hashes = await Promise.all(book.map(({ lines }) =>
-    crypto.subtle.digest('SHA-256', new TextEncoder().encode(lines.join('\n')))));
-  const hex = (hash: ArrayBuffer) => [...new Uint8Array(hash, 0, 8)].map(byte => byte.toString(16).padStart(2, '0')).join('');
-  return book.filter(({ id }, i) => made.get(id) !== hex(hashes[i])).map(({ id }) => id);
+  const hash = (lines: string[]): string => createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
+  return book.filter(({ id, lines }) => made.get(id) !== hash(lines)).map(({ id }) => id);
 }
 
 /** The verses that use a word for each term. A word that is part of a spelled number does not count. */

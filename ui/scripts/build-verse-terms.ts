@@ -4,7 +4,7 @@ import { findTerms, staleVerses } from './verse-analysis.ts';
 
 const read = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), 'utf8'));
 const analysis = read('../../texts/surya-siddhanta/analysis.json');
-const stale = await staleVerses(analysis, read('../src/data/suryaSiddhantaBook.json'));
+const stale = staleVerses(analysis, read('../src/data/suryaSiddhantaBook.json'));
 if (stale.length > 0) throw new Error(`The text has changed since the word splits were made: ${stale.join(', ')}`);
 
 const terms = findTerms(analysis);

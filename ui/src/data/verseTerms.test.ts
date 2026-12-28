@@ -24,10 +24,10 @@ describe('the draft word splits', () => {
     }
   });
 
-  it('were made from the text we have, and a changed verse is found', async () => {
-    expect(await staleVerses(analysis, book)).toEqual([]);
+  it('were made from the text we have, and a changed verse is found', () => {
+    expect(staleVerses(analysis, book)).toEqual([]);
     const changed = book.map(verse => verse.id === '1.30' ? { ...verse, lines: [verse.lines[0], `${verse.lines[1]} `] } : verse);
-    expect(await staleVerses(analysis, changed)).toEqual(['1.30']);
+    expect(staleVerses(analysis, changed)).toEqual(['1.30']);
   });
 });
 
