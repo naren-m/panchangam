@@ -48,10 +48,17 @@ export const starDirection = (ra: number, dec: number, ms: number) => dirE(ra, d
 /** How far the equinox has moved since J2000, degrees. */
 export const precession = (ms: number) => .0139666 * (ms - 946728e6) / 31557600000;
 
-/** The corners of the star lines of a rashi's constellation, as directions. */
-export const constellationStars = (rashi: number, ms: number) => ZODIAC_LINES[rashi].flatMap(line => {
+/** The stars along one of the star lines, as directions. */
+const lineStars = (line: number, ms: number) => {
   const flat = ZLINES[line];
   return Array.from({ length: flat.length / 2 }, (_, i) => starDirection(flat[2 * i], flat[2 * i + 1], ms));
+};
+/** The corners of the star lines of a rashi's constellation, as directions. */
+export const constellationStars = (rashi: number, ms: number) => ZODIAC_LINES[rashi].flatMap(line => lineStars(line, ms));
+/** Directions along the lines of a rashi's constellation, close enough together to measure from. */
+export const constellationLines = (rashi: number, ms: number) => ZODIAC_LINES[rashi].flatMap(line => {
+  const stars = lineStars(line, ms);
+  return stars.slice(1).flatMap((star, i) => [0, .25, .5, .75, 1].map(part => stars[i].clone().lerp(star, part)));
 });
 /** The middle of a rashi's constellation. */
 export const constellationMiddle = (rashi: number, ms: number) =>
@@ -200,6 +207,8 @@ export interface Label {
   height: number;
   /** The centres to try, the best first. */
   at: [number, number][];
+  /** Whether a centre is one to use only when no other has room. */
+  avoid?: (x: number, y: number) => boolean;
   /** A lower rank is placed first, so a higher one gives way when there is no room. */
   rank: number;
 }
@@ -212,16 +221,21 @@ export function placeLabels(
   const placed: ({ left: number; top: number } | null)[] = labels.map(() => null);
   for (const i of labels.map((_, n) => n).sort((a, b) => labels[a].rank - labels[b].rank)) {
     const label = labels[i];
+    let spare: { left: number; top: number } | null = null;
     for (const [x, y] of label.at) {
       if (x < -20 || x > width + 20 || y < 0 || y > height) continue;
       const left = clamp(x - label.width / 2, 4, width - label.width - 4);
       const top = clamp(y - label.height / 2, 4, height - label.height - 4);
       const right = left + label.width, bottom = top + label.height;
       if (taken.some(b => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) continue;
-      taken.push([left - 3, top - 1, right + 3, bottom + 1]);
+      spare ??= { left, top };
+      if (label.avoid?.(left + label.width / 2, top + label.height / 2)) continue;
       placed[i] = { left, top };
       break;
     }
+    placed[i] ??= spare;
+    const spot = placed[i];
+    if (spot) taken.push([spot.left - 3, spot.top - 1, spot.left + label.width + 3, spot.top + label.height + 1]);
   }
   return placed;
 }

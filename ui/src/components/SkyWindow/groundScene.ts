@@ -12,8 +12,8 @@ import { STARS } from '../../data/sky/stars';
 import { ZLINES, ZODIAC_LINES } from '../../data/sky/zodiacLines';
 import { maria } from './maria';
 import {
-  NAKSHATRAS, R, RASHIS, TILT, altaz, constellationMiddle, constellationStars, dirE, frameAt, mix, nakshatraIndex, precession,
-  rashiIndex, placeLabels, skyColours, smooth, type Box, type Hit, type Place, type SkyMoment,
+  NAKSHATRAS, R, RASHIS, TILT, altaz, constellationLines, constellationMiddle, constellationStars, dirE, frameAt, mix, nakshatraIndex,
+  precession, rashiIndex, placeLabels, skyColours, smooth, type Box, type Hit, type Label, type Place, type SkyMoment,
 } from './skyMath';
 import { createSpaceObjects, spaceNames, type Look } from './spaceScene';
 
@@ -340,6 +340,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       interface Name {
         /** Where to try it, the best first; the places may depend on its width. */
         at: (width: number) => [number, number][];
+        avoid?: Label['avoid'];
         text: string;
         className: string;
         rank: number;
@@ -415,6 +416,17 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
         if (starsShown > .5) {
           // with the Earth solid, what is below the horizon is hidden, and so is its name
           const seen = (v: Vector3) => (see || altaz(v, frame).alt > -2 ? project(v.clone().multiplyScalar(398)) : null);
+          // nearer another constellation's lines, the name of the Moon's rashi would be read as theirs
+          const lines = RASHIS.flatMap((_, i) => constellationLines(i, moment.ms).map(seen)
+            .flatMap(at => (at && at[0] >= 0 && at[0] <= W && at[1] >= 0 && at[1] <= H ? [{ i, at }] : [])));
+          const wrong = (x: number, y: number) => {
+            let nearest = rashi, least = Infinity;
+            for (const { i, at } of lines) {
+              const away = Math.hypot(at[0] - x, at[1] - y);
+              if (away < least) [nearest, least] = [i, away];
+            }
+            return nearest !== rashi;
+          };
           RASHIS.forEach((text, i) => {
             const theMoons = i === rashi;
             // the Moon's rashi may also go by one of its stars, when its middle is taken or off the picture
@@ -423,16 +435,16 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
                 const at = seen(v);
                 return at ? [[at[0], at[1] + (n ? 14 : 0)] as [number, number]] : [];
               });
-            const middle = places[0];
-            // and where its stars are all covered, a little way off them
-            if (theMoons && middle) {
-              const [x, y] = middle;
-              for (const d of [30, 60, 90, 120]) {
-                places.push([x - d, y], [x + d, y], [x, y - d], [x, y + d], [x - d, y + d], [x + d, y + d], [x - d, y - d], [x + d, y - d]);
+            if (theMoons) {
+              // and where its stars are all covered, a little way off them
+              for (const [x, y] of constellationStars(i, moment.ms).map(seen).filter(at => at !== null)) {
+                for (const d of [25, 50, 75]) {
+                  places.push([x - d, y], [x + d, y], [x, y - d], [x, y + d], [x - d, y + d], [x + d, y + d], [x - d, y - d], [x + d, y - d]);
+                }
               }
             }
             if (places.length) {
-              names.push({ at: () => places, text, className: theMoons ? '' : 'dim', rank: theMoons ? 2 : 4, word: text });
+              names.push({ at: () => places, avoid: theMoons ? wrong : undefined, text, className: theMoons ? '' : 'dim', rank: theMoons ? 2 : 4, word: text });
             }
           });
         }
@@ -501,7 +513,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       });
       const places = placeLabels(labels.map((element, n) => {
         const width = element.offsetWidth, height = element.offsetHeight;
-        return { width, height, at: names[n].at(width), rank: names[n].rank };
+        return { width, height, at: names[n].at(width), avoid: names[n].avoid, rank: names[n].rank };
       }), clear, W, H);
       places.forEach((place, n) => {
         const element = labels[n], { word, verse, anchor, parts } = names[n];

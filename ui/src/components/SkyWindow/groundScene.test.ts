@@ -152,18 +152,19 @@ describe('the constellations from the ground', () => {
   });
 
   // jsdom measures nothing, so the names get the size of small text, and the title its width and lower edge
-  it.each<[string, { width: number; height: number; zoom: number; title: number; bottom?: number; opening?: boolean }]>([
+  // noRoom: when the Moon and the title leave no free place by its rashi's own stars
+  it.each<[string, { width: number; height: number; zoom: number; title: number; bottom?: number; opening?: boolean; noRoom?: string[] }]>([
     ['the ground on a phone', { width: 375, height: 506, zoom: 0, title: 270 }],
     ['the ground on a wide screen, under a long title', { width: 1200, height: 760, zoom: 0, title: 620 }],
-    ['the ground on a phone, on opening', { width: 375, height: 487, zoom: 0, title: 276, opening: true }],
+    ['the ground on a phone, on opening', { width: 375, height: 487, zoom: 0, title: 276, opening: true, noRoom: ['221 Mesha', '222 Mesha'] }],
     ['the ground on a wide screen, on opening', { width: 1000, height: 900, zoom: 0, title: 430, bottom: 76, opening: true }],
     ['the ground on a tall screen', { width: 458, height: 1024, zoom: 0, title: 283 }],
     ['space on a phone', { width: 375, height: 506, zoom: 1, title: 270 }],
     ['space on a phone, with a message under the title', { width: 375, height: 487, zoom: 1, title: 343, bottom: 155 }],
     ['space on a short phone', { width: 375, height: 400, zoom: 1, title: 270 }],
-  ])('keeps names off what is kept clear, and always writes the Moon\'s rashi: %s', (_, { width, height, zoom, title, bottom: titleBottom = 60, opening = false }) => {
+  ])('keeps names off what is kept clear, and always writes the Moon\'s rashi: %s', (_, { width, height, zoom, title, bottom: titleBottom = 60, opening = false, noRoom = [] }) => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.textContent!.length * 7;
+      return this.textContent!.length * (this.className === 'dim' ? 6 : 7.5);
     });
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(15);
     const { tags, head, picture } = open(width, height);
@@ -171,11 +172,14 @@ describe('the constellations from the ground', () => {
     Object.defineProperty(heading, 'offsetWidth', { value: title });
     for (const [name, value] of Object.entries({ offsetLeft: 16, offsetTop: 10, offsetHeight: titleBottom - 10 })) Object.defineProperty(head, name, { value });
     const space = zoom === 1;
-    const covered: string[] = [], lost: string[] = [];
-    month.hours.filter((_, i) => i % 2 === 0).forEach(([sun, moon, ayanamsa], n) => {
-      const ms = Date.parse(month.start) + n * 2 * 3_600_000;
-      const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, gast: (95 + n * 2 * 15.041) % 360 };
+    const covered: string[] = [], lost: string[] = [], misplaced: string[] = [];
+    month.hours.forEach(([sun, moon, ayanamsa], n) => {
+      const ms = Date.parse(month.start) + n * 3_600_000;
+      const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, gast: (64.7 + n * 15.04107) % 360 };
+      const rashi = RASHIS[rashiIndex(moon, ayanamsa)];
       const moonAt = altaz(dirE(moon), frameAt(PLACES[0], moment.gast));
+      // the camera does not tilt far enough down to show a Moon deep under the horizon
+      const inView = !space && moonAt.alt >= -12;
       // the page opens on a Moon that is up, with the wide framing
       if (opening && moonAt.alt < 0) return;
       picture.draw({ ...found(moment, true, width, height), ...(opening && aimAt(moonAt, 1, 1)), zoom, space });
@@ -203,20 +207,36 @@ describe('the constellations from the ground', () => {
         const [x, y] = project(at);
         clear.push([x - r, y - r, x + r, y + r]);
       });
+      // how far a point is from the lines of the nearest constellation, and whose they are
+      const nearest = (x: number, y: number) => {
+        const found: [number, string][] = [];
+        (drawn.scene as Scene).traverse(o => {
+          if (!RASHIS.includes(o.name)) return;
+          const corners = (o as LineSegments).geometry.attributes.position;
+          const corner = (i: number) => o.localToWorld(new Vector3().fromBufferAttribute(corners, i));
+          for (let i = 0; i < corners.count; i += 2) {
+            for (let part = 0; part <= 1; part += .05) {
+              const [px, py] = project(corner(i).lerp(corner(i + 1), part));
+              if (px >= 0 && px <= width && py >= 0 && py <= height) found.push([Math.hypot(px - x, py - y), o.name]);
+            }
+          }
+        });
+        return found.reduce((a, b) => (b[0] < a[0] ? b : a))[1];
+      };
       for (const element of written(tags)) {
         const [left, top] = element.style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
         const right = left + element.offsetWidth, bottom = top + 15;
         if (clear.some(b => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) covered.push(`${n} ${element.textContent}`);
         if (left < 0 || top < 0 || right > width || bottom > height) covered.push(`${n} ${element.textContent} is cut off`);
+        // the Moon's rashi goes by its own stars, not by another constellation's
+        if (inView && element.textContent === rashi && nearest((left + right) / 2, (top + bottom) / 2) !== rashi) misplaced.push(`${n} ${rashi}`);
       }
-      // the camera does not tilt far enough down to show a Moon deep under the horizon
-      if (!space && moonAt.alt < -12) return;
-      const rashi = RASHIS[rashiIndex(moon, ayanamsa)], names = written(tags).map(e => e.textContent);
+      if (!space && !inView) return;
+      const names = written(tags).map(e => e.textContent);
       // on opening on a phone, the line under the Moon may find no room
       const line = `in ${NAKSHATRAS[nakshatraIndex(moon, ayanamsa)]}, in ${rashi}`;
       if (!names.includes(rashi) || (!space && !opening && !names.includes(line))) lost.push(`${n} ${rashi}`);
     });
-    expect(covered).toEqual([]);
-    expect(lost).toEqual([]);
+    expect({ covered, lost, misplaced }).toEqual({ covered: [], lost: [], misplaced: noRoom });
   }, 30_000);
 });
