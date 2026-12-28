@@ -96,6 +96,7 @@ export function SkyWindow() {
   const panel = usePanelDay(place, now);
   const failed = (day.failed && !moment) || (month && monthSky.failed) || panel.failed;
   const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
+  const message = failed || Boolean(saved);
 
   // With no network and nothing for this moment, go to the time of the last saved sky.
   const stranded = live && !moment && day.failed && day.settled;
@@ -188,7 +189,8 @@ export function SkyWindow() {
       redrawnForFonts.current = drawn;
       document.fonts?.ready.then(() => { if (scene.current === drawn) draw(); });
     }
-  }, [moment, see, space, place, look, aim, draw]);
+    // a message under the title takes room from the names, so it draws again too
+  }, [moment, see, space, place, look, aim, draw, message]);
 
   useEffect(() => {
     const timer = setInterval(() => {

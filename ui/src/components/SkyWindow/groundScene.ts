@@ -426,8 +426,9 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
             const middle = places[0];
             // and where its stars are all covered, a little way off them
             if (theMoons && middle) {
+              const [x, y] = middle;
               for (const d of [30, 60, 90, 120]) {
-                places.push([middle[0] - d, middle[1]], [middle[0] + d, middle[1]], [middle[0], middle[1] - d], [middle[0], middle[1] + d]);
+                places.push([x - d, y], [x + d, y], [x, y - d], [x, y + d], [x - d, y + d], [x + d, y + d], [x - d, y - d], [x + d, y - d]);
               }
             }
             if (places.length) {
@@ -441,7 +442,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       // the title and the lines under it are as wide as their words
       const titleRight = head.offsetLeft + Math.max(0, ...Array.from(head.children, line => (line as HTMLElement).offsetWidth));
       const clear: Box[] = [
-        [-Infinity, -Infinity, titleRight, 74],
+        [-Infinity, -Infinity, titleRight, head.offsetTop + head.offsetHeight + 6],
         [-Infinity, H - (W < 560 && !going ? 112 : 62), going ? 215 : 640, Infinity],
       ];
       const disc = (v: Vector3, r: number) => {
@@ -451,8 +452,9 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       if (moon.visible) disc(moonAt, moonRadius);
       if (sun.visible) disc(sunAt, sunRadius);
       if (t < .08) {
-        const feet = project(up.clone()), head = project(up.clone().multiplyScalar(1.2));
-        if (feet && head) clear.push([head[0] - 34, head[1], head[0] + 34, feet[1]]);
+        // the child grows with the picture, and raises one arm to the right
+        const feet = project(up.clone()), top = project(up.clone().multiplyScalar(1.2));
+        if (feet && top) clear.push([top[0] - (feet[1] - top[1]) * .16, top[1], top[0] + (feet[1] - top[1]) * .24, feet[1]]);
       } else {
         person.updateMatrixWorld();
         const corners = [[-.25, -.03], [.25, -.03], [-.25, .97], [.25, .97]]

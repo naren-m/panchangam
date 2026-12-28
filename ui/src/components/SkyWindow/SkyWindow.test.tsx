@@ -200,9 +200,10 @@ describe('SkyWindow', () => {
     reducedMotion(false);
     vi.spyOn(console, 'error').mockImplementation(() => {});
     let failing = false;
+    let fail: ((reason: Error) => void) | undefined;
     vi.mocked(fetchSkyViewSeries).mockImplementation(async ({ start, count, stepMinutes }) => {
       if (count !== 249) return [snapshot(NOW - HOUR), snapshot(NOW + HOUR)];
-      if (failing) throw new Error('offline');
+      if (failing) return new Promise((_, reject) => { fail = reject; });
       return Array.from({ length: count }, (_, i) => snapshot(start.getTime() + i * stepMinutes * 60_000));
     });
 
@@ -273,9 +274,14 @@ describe('SkyWindow', () => {
     expect(view()).toMatchObject({ zoom: 0, space: false });
 
     failing = true;
+    fireEvent.click(button('Now'));
     fireEvent.change(screen.getByLabelText('Standing in'), { target: { value: '1' } });
     await act(async () => { fireEvent.click(button('One month')); });
-    expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the sky numbers');
+    // the message alone, with the same sky, draws again, so that the names move off it
+    const drawn = webgl.views.length;
+    await act(async () => { fail!(new Error('offline')); });
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not load the sky numbers');
+    expect(webgl.views).toHaveLength(drawn + 1);
   });
 
   it('shows the tithi slice, nakshatra and rashi of the day view at every hour of a month', async () => {

@@ -214,7 +214,8 @@ export function placeLabels(
     const label = labels[i];
     for (const [x, y] of label.at) {
       if (x < -20 || x > width + 20 || y < 0 || y > height) continue;
-      const left = clamp(x - label.width / 2, 4, width - label.width - 4), top = y - label.height / 2;
+      const left = clamp(x - label.width / 2, 4, width - label.width - 4);
+      const top = clamp(y - label.height / 2, 4, height - label.height - 4);
       const right = left + label.width, bottom = top + label.height;
       if (taken.some(b => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) continue;
       taken.push([left - 3, top - 1, right + 3, bottom + 1]);
