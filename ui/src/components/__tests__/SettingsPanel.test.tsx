@@ -53,12 +53,13 @@ describe('SettingsPanel Component', () => {
     expect(screen.getByText('API Connection')).toBeInTheDocument();
   });
 
-  it('displays calculation method options', () => {
+  it('names the one calculation method, with nothing to choose', () => {
     render(<SettingsPanel {...defaultProps} />);
 
     expect(screen.getByText('Calculation Method')).toBeInTheDocument();
     expect(screen.getByText('Drik (Modern)')).toBeInTheDocument();
-    expect(screen.getByText('Vakya (Traditional)')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Drik|Vakya/ })).toBeNull();
+    expect(screen.queryByText(/Vakya/)).toBeNull();
   });
 
   it('displays language selector', () => {
@@ -125,15 +126,6 @@ describe('SettingsPanel Component', () => {
     fireEvent.click(saveButton);
 
     expect(mockOnClose).toHaveBeenCalledTimes(1);
-  });
-
-  it('does not let Vakya be chosen', () => {
-    render(<SettingsPanel {...defaultProps} />);
-
-    const vakyaRadio = screen.getByLabelText(/Vakya \(Traditional\)/i);
-
-    expect(vakyaRadio).toBeDisabled();
-    expect(vakyaRadio).toHaveAccessibleName(/Not available yet/);
   });
 
   it('calls onSettingsChange when time format is changed', () => {

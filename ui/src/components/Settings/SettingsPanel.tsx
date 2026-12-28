@@ -42,40 +42,14 @@ export const SettingsPanel: React.FC<SettingsPanelProps> = ({
           {/* API Health Check */}
           <ApiHealthCheck />
           
-          {/* Calculation Method */}
+          {/* Calculation Method: Drik is the only one, so there is nothing to choose */}
           <div>
-            <label className="flex items-center space-x-2 text-sm font-medium text-gray-700 mb-3">
+            <div className="flex items-center space-x-2 text-sm font-medium text-gray-700 mb-3">
               <Calculator className="w-4 h-4" />
               <span>Calculation Method</span>
-            </label>
-            <div className="space-y-2">
-              <label className="flex items-center space-x-3">
-                <input
-                  type="radio"
-                  name="calculation_method"
-                  value="Drik"
-                  checked={settings.calculation_method === 'Drik'}
-                  onChange={(e) => handleChange('calculation_method', e.target.value as Settings['calculation_method'])}
-                  className="text-orange-500 focus:ring-orange-500"
-                />
-                <div>
-                  <div className="font-medium">Drik (Modern)</div>
-                  <div className="text-xs text-gray-500">Based on astronomical calculations</div>
-                </div>
-              </label>
-              <label className="flex items-center space-x-3 opacity-50 cursor-not-allowed">
-                <input
-                  type="radio"
-                  name="calculation_method"
-                  value="Vakya"
-                  disabled
-                />
-                <div>
-                  <div className="font-medium">Vakya (Traditional)</div>
-                  <div className="text-xs text-gray-500">Not available yet</div>
-                </div>
-              </label>
             </div>
+            <div className="font-medium">Drik (Modern)</div>
+            <div className="text-xs text-gray-500">Based on astronomical calculations</div>
           </div>
 
           {/* Language */}
