@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { useDaySky } from '../../hooks/useDaySky';
 import type { ComingEclipse } from '../../services/eclipseApi';
-import { lastSavedAt, mergeSpans } from '../../services/savedSky';
+import { lastSavedAt, mergeSpans, type SavedSpan } from '../../services/savedSky';
 import type { Settings } from '../../types/panchangam';
 import { SavedNotice } from '../common/SavedNotice/SavedNotice';
 import { eclipseName } from './eclipseMath';
@@ -13,7 +13,10 @@ import { eclipseClock } from './eclipseText';
 import type { EclipseVerseKey } from './eclipseVerses';
 import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
-import { PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, sliderTime, toMoment, wordAt, type Place, type SkyMoment } from './skyMath';
+import {
+  PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, moonAndRashi, skyColours, sliderTime, toMoment, wordAt,
+  type Place, type SkyMoment,
+} from './skyMath';
 import { SkyPanel } from './SkyPanel';
 import { Note, OtherPages } from './SkyWindowLoading';
 import { calm, useEclipse, type EclipseCamera, type EclipseSky, type Flight } from './useEclipse';
@@ -69,6 +72,13 @@ function useSkyMoments(place: Place, base: number) {
   };
 }
 
+/** A sky that loaded, and the place it was asked for. */
+interface LoadedSky {
+  moments: SkyMoment[];
+  saved?: SavedSpan;
+  place: Place;
+}
+
 const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
   body === 'sun' ? dirE(m.sun) : dirE(m.moon, m.moonLatitude);
 
@@ -101,21 +111,34 @@ export function SkyWindow() {
   const day = useSkyMoments(place, base);
   const monthSky = useMonthSky(place, base, month);
   // The other set covers the moment while one is still loading.
-  const moment = useMemo(() => {
+  const loaded = useMemo(() => {
     const [first, second] = month ? [monthSky.moments, day.moments] : [day.moments, monthSky.moments];
     return momentAt(first, now) ?? momentAt(second, now);
   }, [month, monthSky.moments, day.moments, now]);
   const panel = usePanelDay(place, now);
-  const failed = (day.failed && !moment) || (month && monthSky.failed) || panel.failed;
+  const failed = (day.failed && !loaded) || (month && monthSky.failed) || panel.failed;
+  // The Sun, the Moon and the Earth's turn are the same everywhere at one instant. So the last
+  // day and month that loaded draw a new place until its own sky arrives, and still when it
+  // cannot load. They do so only when they cover that time: an old sky is never drawn as now.
+  // Written while rendering, which is safe: any loaded sky is true, whichever render kept it.
+  const last = useRef<{ day?: LoadedSky; month?: LoadedSky }>({});
+  if (momentAt(day.moments, now)) last.current.day = { moments: day.moments, saved: day.saved, place };
+  if (month && momentAt(monthSky.moments, now)) last.current.month = { ...monthSky, place };
+  const lent = loaded ? undefined
+    : [last.current.day, last.current.month].find(sky => sky && momentAt(sky.moments, now));
+  const moment = useMemo(() => loaded ?? (lent ? momentAt(lent.moments, now) : null), [loaded, lent, now]);
   const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
+  const message = failed || Boolean(saved);
 
   // With no network and nothing for this moment, go to the time of the last saved sky.
-  const stranded = live && !moment && day.failed && day.settled;
+  const stranded = live && !loaded && day.failed && day.settled;
   useEffect(() => {
     if (!stranded) return;
     let stale = false;
     lastSavedAt(place).then(at => {
       if (stale || at === null) return;
+      // the sky of another place may have aimed the camera already, at today's Moon
+      pendingAim.current ??= 'moon';
       setLive(false);
       setBase(at);
       setOffset(0);
@@ -126,6 +149,7 @@ export function SkyWindow() {
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const tags = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   const scene = useRef<GroundScene | null>(null);
   // the scene that already has its one redraw for late fonts
   const redrawnForFonts = useRef<GroundScene | null>(null);
@@ -216,7 +240,7 @@ export function SkyWindow() {
   useEffect(() => {
     let created: GroundScene;
     try {
-      created = createGroundScene(canvas.current!, tags.current!);
+      created = createGroundScene(canvas.current!, tags.current!, head.current!);
     } catch (error) {
       console.error(error);
       setNoPicture(true);
@@ -256,7 +280,8 @@ export function SkyWindow() {
       redrawnForFonts.current = drawn;
       document.fonts?.ready.then(() => { if (scene.current === drawn) draw(); });
     }
-  }, [moment, see, space, place, look, aim, draw]);
+    // a message under the title takes room from the names, so it draws again too
+  }, [moment, see, space, place, look, aim, draw, message]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -339,8 +364,15 @@ export function SkyWindow() {
 
   const find = (body: 'sun' | 'moon') => {
     if (!moment) return;
-    aim(body, moment, place, stage.current!.clientWidth, stage.current!.clientHeight);
-    if (altaz(directionOf(body, moment), frameAt(place, moment.gast)).alt < 0) setSee(true);
+    const { clientWidth, clientHeight } = stage.current!;
+    const frame = frameAt(place, moment.gast);
+    const below = altaz(directionOf(body, moment), frame).alt < 0;
+    aim(body, moment, place, clientWidth, clientHeight);
+    // with stars showing, the Moon's constellation comes into view with it
+    if (body === 'moon' && (see || below || skyColours(altaz(dirE(moment.sun), frame).alt).night > .5)) {
+      Object.assign(camera.current, aimAt(altaz(moonAndRashi(moment), frame), clientWidth, clientHeight));
+    }
+    if (below) setSee(true);
     draw();
   };
 
@@ -475,10 +507,11 @@ export function SkyWindow() {
           onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
         {/* the names are clickable through the canvas; focus is how a keyboard reaches them */}
         <div id="tags" ref={tags} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
-        <div className="head">
+        <div className="head" ref={head}>
           <h1>{title}</h1>
           <p id="when">{when}</p>
           {!eclipsed && <SavedNotice saved={saved} place={place} className="saved" />}
+          {!eclipsed && lent && <SavedNotice saved={lent.saved} place={lent.place} className="saved" />}
           {failed && !eclipsed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
           {eclipse.failed && <p role="alert">Could not load the eclipse. Check your connection.</p>}
         </div>
@@ -537,7 +570,7 @@ export function SkyWindow() {
         {eclipsed ? (
           <EclipsePanel view={eclipsed} verse={eclipseVerse} onVerse={setEclipseVerse} onEclipse={pickEclipse} bookRef={book} />
         ) : (
-          <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
+          <SkyPanel place={place} moment={loaded} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
         )}
         <div className="row place">
           <label htmlFor="place">Standing in</label>

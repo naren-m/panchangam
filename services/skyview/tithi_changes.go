@@ -2,6 +2,7 @@ package skyview
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -82,7 +83,7 @@ func sunriseDay(ctx context.Context, observer Observer, t time.Time) (from, to t
 		}
 		// A polar day or night comes back as one placeholder time for both.
 		if sun.Sunrise.Equal(sun.Sunset) {
-			return time.Time{}, fmt.Errorf("no sunrise on %s", date.Format("2006-01-02"))
+			return time.Time{}, errors.New("no sunrise on this date at this place")
 		}
 		return sun.Sunrise, nil
 	}

@@ -106,6 +106,19 @@ const DAY_WORDS: NumberWord[] = [
 
 export const VERSES: Verse[] = [
   verse({
+    id: '1.28',
+    chapterFile: 'chapter-01.wiki',
+    topic: 'Degrees and rashis',
+    sanskrit: ['विकलानां कला षष्ट्या तत्षष्ट्या भाग उच्यते ।', 'तत्त्रिंशता भवेद्राशिर्भगणो द्वादशैव ते ॥'],
+    words: [
+      ['विकलानाम्', 'of seconds of arc'], ['षष्ट्या', 'by sixty'], ['कला', 'one minute of arc is made'], ['तत्-षष्ट्या', 'sixty of those'],
+      ['भागः उच्यते', 'are called a degree'], ['तत्-त्रिंशता', 'thirty of those'], ['भवेत् राशिः', 'make a rashi'],
+      ['भगणः', 'a full circle'], ['द्वादश एव ते', 'is just twelve of them'],
+    ],
+    meaning: 'Sixty seconds of arc make a minute, and sixty minutes are called a degree. Thirty degrees make a rashi, and twelve rashis make the full circle.',
+    computes: 'How the circle of the sky is divided: 12 rashis of 30 degrees each.',
+  }),
+  verse({
     id: '1.29',
     chapterFile: 'chapter-01.wiki',
     topic: 'Trips in a great age',
@@ -284,17 +297,17 @@ export const VERSES: Verse[] = [
   verse({
     id: '4.06',
     chapterFile: 'chapter-04.wiki',
-    topic: 'When an eclipse happens',
+    topic: 'When there is an eclipse',
     sanskrit: ['भानोर्भार्धे महीच्छाया तत्तुल्येऽर्कसमेऽपि ।', 'शशाङ्कपाते ग्रहणं कियद्भागाधिकोनके ।।'],
     words: [
-      ['भानोः भ-अर्धे', 'at half the circle from the Sun'], ['मही-छाया', 'is the Earth\'s shadow'],
-      ['तत्-तुल्ये', 'when equal to that'], ['अर्क-समे अपि', 'or equal to the Sun'],
+      ['भानोः भार्धे', 'half the circle from the Sun'], ['मही-छाया', 'is the Earth\'s shadow'],
+      ['तत्-तुल्ये', 'level with that'], ['अर्क-समे अपि', 'or level with the Sun'],
       ['शशाङ्क-पाते', 'when the Moon\'s node is'], ['ग्रहणम्', 'there is an eclipse'],
-      ['कियत्-भाग-अधिक-ऊनके', 'with some degrees more or less'],
+      ['कियत्-भाग-अधिक-ऊनके', 'even a few degrees past or short'],
     ],
-    meaning: 'The Earth\'s shadow is half the circle away from the Sun. When the Moon\'s node is at the same place as the shadow, or as the Sun, there is an eclipse. It can also be a few degrees more or less.',
-    computes: 'When an eclipse can happen.',
-    corrections: [avagraha('तत्तुल्ये +अर्कसमे +अपि', 'तत्तुल्येऽर्कसमेऽपि')],
+    meaning: 'The Earth\'s shadow is half the circle away from the Sun. When the Moon\'s node is level with the shadow or with the Sun, or a few degrees past or short of it, there is an eclipse.',
+    computes: 'Whether there can be an eclipse: how near the Moon\'s node is to the Sun or to the shadow.',
+    corrections: [avagraha('ये +अ', 'येऽ'), avagraha('मे +अ', 'मेऽ')],
   }),
   verse({
     id: '4.09',

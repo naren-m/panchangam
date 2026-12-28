@@ -3,16 +3,43 @@ package log
 import (
 	"context"
 	"fmt"
-	"github.com/naren-m/panchangam/observability"
-	"go.opentelemetry.io/otel/attribute"
+	"io"
 	"log/slog"
 	"os"
+
+	"github.com/naren-m/panchangam/observability"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 var logger *slog.Logger
 
 func init() {
-	logger = slog.New(NewHandler(slog.NewTextHandler(os.Stdout, nil)))
+	logger = newLogger(os.Stdout)
+}
+
+// privateKeys hold what somebody asked for, or what follows from it. A sky can be
+// the one somebody was born under, so the date and place of a request stay out of
+// the logs, always: hiding them only for births would mark the births.
+var privateKeys = map[string]bool{
+	"date": true, "adjusted_date": true, "calculation_time": true,
+	"latitude": true, "longitude": true, "location": true, "timezone": true, "region": true,
+	"tithi": true, "nakshatra": true, "raasi": true, "yoga": true, "karana": true, "vara": true, "month": true,
+	"sunrise": true, "sunset": true, "utc_sunrise": true, "utc_sunset": true, "local_sunrise": true, "local_sunset": true,
+	"key": true, // a cache key is made of the date and the coordinates
+}
+
+func newLogger(w io.Writer) *slog.Logger {
+	return slog.New(NewHandler(slog.NewTextHandler(w, &slog.HandlerOptions{
+		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
+			if privateKeys[a.Key] {
+				a.Value = slog.StringValue("[redacted]")
+			}
+			if err, ok := a.Value.Any().(error); ok {
+				a.Value = slog.StringValue(observability.ErrorForLog(err))
+			}
+			return a
+		},
+	})))
 }
 
 func Logger() *slog.Logger {

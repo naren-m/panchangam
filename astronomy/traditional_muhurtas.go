@@ -47,9 +47,17 @@ type Muhurta struct {
 // SplitMuhurtas divides sunrise to sunset into 15 equal muhurtas and sunset to
 // nextSunrise into 15 equal muhurtas. Boundaries are computed from the span
 // start, so consecutive muhurtas share an exact instant.
+//
+// The last sunset before polar day can fall after midnight. The next day then has
+// a placeholder sunrise at midnight, which is before that sunset. There is no night
+// between them, so the night muhurtas have no length and stand at nextSunrise.
 func SplitMuhurtas(sunrise, sunset, nextSunrise time.Time) []Muhurta {
+	nightStart := sunset
+	if nextSunrise.Before(sunset) {
+		nightStart = nextSunrise
+	}
 	out := make([]Muhurta, 0, 2*MuhurtasPerHalf)
-	for half, span := range [2][2]time.Time{{sunrise, sunset}, {sunset, nextSunrise}} {
+	for half, span := range [2][2]time.Time{{sunrise, sunset}, {nightStart, nextSunrise}} {
 		length := span[1].Sub(span[0])
 		for i := 0; i < MuhurtasPerHalf; i++ {
 			n := half*MuhurtasPerHalf + i

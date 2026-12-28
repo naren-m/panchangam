@@ -2,7 +2,6 @@ package cache
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 )
@@ -17,8 +16,8 @@ func TestRedisCacheSetBatchRejectsNilEntry(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected nil batch entry to return an error")
 	}
-	if !strings.Contains(err.Error(), "nil cache data for key nil-entry") {
-		t.Fatalf("expected keyed nil-entry error, got %v", err)
+	if err != errNilData { // no key: it holds a date and a place
+		t.Fatalf("expected %v, got %v", errNilData, err)
 	}
 }
 
