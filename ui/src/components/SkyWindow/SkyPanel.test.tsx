@@ -186,6 +186,8 @@ describe('the panel', () => {
     expect(lines[0].textContent).toBe(`The book speaks about this moment: ${words} Read verse ${id}`);
     fireEvent.click(button(`Read verse ${id}`));
     expect(document.querySelector('.verse .mean')).toHaveTextContent(VERSES.find(v => v.id === id)!.meaning);
+    // two corrections of one kind have one note
+    expect(document.querySelector('.verse .note')!.textContent!.match(/The copy writes/g) ?? []).toHaveLength(id === '4.06' ? 1 : 0);
     expect(button('Back to verse 12.53')).toHaveFocus();
   });
 

@@ -161,7 +161,7 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
           </details>
           <p className="note">
             Verse {text.id}. Meaning not checked yet by a Sanskrit reader.
-            {related ? text.corrections?.map(c => ` ${c.note}`) : shown.note && ` ${shown.note}`}
+            {related ? [...new Set(text.corrections?.map(c => ` ${c.note}`))] : shown.note && ` ${shown.note}`}
           </p>
           {/* the button's own verse is credited at the foot of the page */}
           {related && (
