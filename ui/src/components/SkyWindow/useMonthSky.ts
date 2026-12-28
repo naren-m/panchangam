@@ -1,6 +1,8 @@
 // The month the slider covers in "One month" mode: hourly moments, loaded once, so dragging asks for nothing.
-import { useEffect, useRef, useState } from 'react';
-import { fetchSkyViewSeries } from '../../services/skyViewApi';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useOnReconnect } from '../../hooks/useOnReconnect';
+import { mergeSpans, type SavedSpan } from '../../services/savedSky';
+import { skySeries } from '../../services/savedSkyRequests';
 import { placeKey, toMoment, type Place, type SkyMoment } from './skyMath';
 
 const HOUR_MS = 3_600_000;
@@ -16,15 +18,23 @@ const COUNT = 249;
  */
 const monthStart = (ms: number) => Math.floor(ms / DAY_MS) * DAY_MS - 361 * HOUR_MS;
 
-async function loadMonth(place: Place, start: number): Promise<SkyMoment[]> {
+interface Month {
+  moments: SkyMoment[];
+  saved?: SavedSpan;
+}
+
+async function loadMonth(place: Place, start: number): Promise<Month> {
   const { latitude, longitude, timezone } = place;
-  const parts = await Promise.all(Array.from({ length: REQUESTS }, (_, i) => fetchSkyViewSeries({
+  const parts = await Promise.all(Array.from({ length: REQUESTS }, (_, i) => skySeries({
     latitude, longitude, timezone,
     start: new Date(start + i * COUNT * HOUR_MS),
     count: COUNT,
     stepMinutes: 60,
   })));
-  return parts.flat().map(snapshot => toMoment(snapshot, longitude));
+  return {
+    moments: parts.flatMap(part => part.snapshots).map(snapshot => toMoment(snapshot, longitude)),
+    saved: mergeSpans(parts.map(part => part.saved)),
+  };
 }
 
 const NONE: SkyMoment[] = [];
@@ -33,8 +43,13 @@ export function useMonthSky(place: Place, base: number, wanted: boolean) {
   const start = monthStart(base);
   const at = placeKey(place);
   const key = `${at}|${start}`;
-  const cache = useRef(new Map<string, Promise<SkyMoment[]>>());
-  const [result, setResult] = useState({ key: '', at: '', moments: NONE, failed: false });
+  const cache = useRef(new Map<string, Promise<Month>>());
+  const [result, setResult] = useState<Month & { key: string; at: string; failed: boolean }>(
+    { key: '', at: '', moments: NONE, failed: false },
+  );
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt(n => n + 1), []);
+  useOnReconnect(wanted && Boolean(result.saved || result.failed), retry);
 
   useEffect(() => {
     if (!wanted) return;
@@ -42,7 +57,11 @@ export function useMonthSky(place: Place, base: number, wanted: boolean) {
     const loading = cache.current.get(key) ?? loadMonth(place, start);
     cache.current.set(key, loading);
     loading.then(
-      moments => { if (!stale) setResult({ key, at: placeKey(place), moments, failed: false }); },
+      month => {
+        // a saved month is asked for again next time, in case the network is back
+        if (month.saved) cache.current.delete(key);
+        if (!stale) setResult({ key, at: placeKey(place), ...month, failed: false });
+      },
       (error: Error) => {
         console.error(error);
         cache.current.delete(key);
@@ -50,11 +69,12 @@ export function useMonthSky(place: Place, base: number, wanted: boolean) {
       },
     );
     return () => { stale = true; };
-  }, [wanted, key, place, start]);
+  }, [wanted, key, place, start, attempt]);
 
   return {
     // Yesterday's month still covers most of today's while that loads; another place's does not.
     moments: result.at === at ? result.moments : NONE,
     failed: result.key === key && result.failed,
+    saved: wanted && result.at === at ? result.saved : undefined,
   };
 }

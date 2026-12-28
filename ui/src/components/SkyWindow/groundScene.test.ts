@@ -27,9 +27,10 @@ function open(width: number, height: number) {
   const paint: object = new Proxy({}, { get: () => () => ({ addColorStop: () => {} }), set: () => true });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(paint as never);
   const tags = document.createElement('div');
-  const picture = createGroundScene(document.createElement('canvas'), tags);
+  const head = document.createElement('div');
+  const picture = createGroundScene(document.createElement('canvas'), tags, head);
   picture.resize(width, height);
-  return { tags, picture };
+  return { tags, head, picture };
 }
 
 describe('the picture from space', () => {
@@ -147,47 +148,60 @@ describe('the constellations from the ground', () => {
     expect(tags.querySelector('em[data-w="Karka"]')).toBe(part);
   });
 
-  // jsdom measures nothing, so the names get the size of small text
-  it('keeps every name off the Moon, the Sun and the child, and keeps the Moon\'s rashi and nakshatra, all month', () => {
+  // jsdom measures nothing, so the names get the size of small text and the title a width
+  it.each([
+    ['the ground on a phone', { width: 375, height: 506, zoom: 0, title: 270 }],
+    ['the ground on a wide screen, under a long title', { width: 1200, height: 760, zoom: 0, title: 620 }],
+    ['space on a phone', { width: 375, height: 506, zoom: 1, title: 270 }],
+    ['space on a short phone', { width: 375, height: 400, zoom: 1, title: 270 }],
+  ])('keeps names off what is kept clear, and always writes the Moon\'s rashi: %s', (_, { width, height, zoom, title }) => {
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
       return this.textContent!.length * 7;
     });
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(15);
-    const { tags, picture } = open(375, 506);
+    const { tags, head, picture } = open(width, height);
+    const heading = head.appendChild(document.createElement('h1'));
+    Object.defineProperty(heading, 'offsetWidth', { value: title });
+    Object.defineProperty(head, 'offsetLeft', { value: 16 });
+    const space = zoom === 1;
     const covered: string[] = [], lost: string[] = [];
-    month.hours.filter((_, i) => i % 7 === 0).forEach(([sun, moon, ayanamsa], n) => {
-      const ms = Date.parse(month.start) + n * 7 * 3_600_000;
-      const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, gast: (n * 105) % 360 };
-      picture.draw(found(moment, true, 375, 506));
+    month.hours.filter((_, i) => i % 6 === 0).forEach(([sun, moon, ayanamsa], n) => {
+      const ms = Date.parse(month.start) + n * 6 * 3_600_000;
+      const moment: SkyMoment = { ms, sun, moon, moonLatitude: 0, ayanamsa, gast: (n * 90) % 360 };
+      picture.draw({ ...found(moment, true, width, height), zoom, space });
       const camera = drawn.camera as PerspectiveCamera;
+      // behind the camera is nowhere on the picture
       const project = (v: ReturnType<typeof dirE>) => {
         const q = v.project(camera);
-        // behind the camera is nowhere on the picture
-        return q.z < 1 && q.z > -1 ? [(q.x + 1) / 2 * 375, (1 - q.y) / 2 * 506] : [NaN, NaN];
+        return q.z < 1 && q.z > -1 ? [(q.x + 1) / 2 * width, (1 - q.y) / 2 * height] : [NaN, NaN];
       };
-      const discs: number[][] = [];
+      // the title, and in space the button back to the ground
+      const clear: number[][] = [[0, 0, 16 + title, 74]];
+      if (space) clear.push([0, height - 56, 200, height]);
       (drawn.scene as Scene).traverse(o => {
         const mesh = o as Mesh, material = mesh.material as ShaderMaterial & MeshBasicMaterial;
         const isBody = material?.uniforms?.soft?.value === .05 || material?.color?.getHex() === 0xfff6e2;
         if (!mesh.isMesh || !isBody || !mesh.visible) return;
         const at = mesh.getWorldPosition(dirE(0));
-        const r = mesh.scale.x / at.distanceTo(camera.position) / Math.tan(camera.fov * Math.PI / 360) * 506 / 2;
+        const r = mesh.scale.x / at.distanceTo(camera.position) / Math.tan(camera.fov * Math.PI / 360) * height / 2;
         const [x, y] = project(at);
-        discs.push([x - r, y - r, x + r, y + r]);
+        clear.push([x - r, y - r, x + r, y + r]);
       });
       const { up } = frameAt(PLACES[0], moment.gast);
-      const feet = project(up.clone()), head = project(up.clone().multiplyScalar(1.2));
-      discs.push([head[0] - 34, head[1], head[0] + 34, feet[1]]);
+      if (!space) {
+        const feet = project(up.clone()), top = project(up.clone().multiplyScalar(1.2));
+        clear.push([top[0] - 34, top[1], top[0] + 34, feet[1]]);
+      }
       for (const element of written(tags)) {
         const [left, top] = element.style.transform.match(/-?[\d.]+(?=px)/g)!.map(Number);
         const right = left + element.offsetWidth, bottom = top + 15;
-        if (discs.some(b => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) covered.push(`${n} ${element.textContent}`);
+        if (clear.some(b => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) covered.push(`${n} ${element.textContent}`);
       }
       // the camera does not tilt far enough down to show a Moon deep under the horizon
-      if (altaz(dirE(moon), frameAt(PLACES[0], moment.gast)).alt < -12) return;
+      if (!space && altaz(dirE(moon), frameAt(PLACES[0], moment.gast)).alt < -12) return;
       const rashi = RASHIS[rashiIndex(moon, ayanamsa)], names = written(tags).map(e => e.textContent);
       const line = `in ${NAKSHATRAS[nakshatraIndex(moon, ayanamsa)]}, in ${rashi}`;
-      if (!names.includes(rashi) || !names.includes(line)) lost.push(`${n} ${rashi}`);
+      if (!names.includes(rashi) || (!space && !names.includes(line))) lost.push(`${n} ${rashi}`);
     });
     expect(covered).toEqual([]);
     expect(lost).toEqual([]);

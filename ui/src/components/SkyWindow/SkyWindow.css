@@ -20,8 +20,11 @@
 .sky-window #tags .big{font:400 24px/1.1 Spectral,Georgia,serif}
 .sky-window #tags .dim{opacity:.75;font-weight:500;font-size:13px}
 .sky-window .head{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));pointer-events:none;text-shadow:0 1px 6px #0008}
+/* each line only as wide as its words, so the picture's names can tell where the title ends */
+.sky-window .head>*{width:fit-content}
 .sky-window h1{font-size:clamp(27px,3.6vw,42px);line-height:1.08}
 .sky-window #when{font-size:15px;opacity:.88}
+.sky-window .saved{margin-top:6px;width:fit-content;max-width:100%;background:#7a4b00e6;border-radius:8px;padding:6px 10px;font-size:14px;line-height:1.35}
 .sky-window .acts{position:absolute;bottom:12px;left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));display:flex;gap:8px;flex-wrap:wrap;align-items:center;pointer-events:none}
 .sky-window .acts button{pointer-events:auto;background:#0b0f16b8;border-color:#ffffff40;color:#fff}
 .sky-window .acts #zoom{background:#fff;border-color:#fff;color:#0b0f16;padding-inline:18px}
@@ -72,6 +75,12 @@
 .sky-window .words div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px;padding:4px 0;font-size:16px}
 .sky-window .words div span:first-child{font-family:"Tiro Devanagari Sanskrit",serif}
 .sky-window a{color:var(--sa);text-decoration:underline}
+.sky-window .back{margin-bottom:12px}
+.sky-window .more{margin-top:12px}
+.sky-window .more ul{margin:8px 0;display:grid;gap:6px}
+.sky-window .more li button{width:100%;text-align:left}
+.sky-window .more [aria-current]{border-color:var(--acc)}
+.sky-window .more a{display:inline-flex;align-items:center;min-height:44px}
 .sky-window .pages{margin-top:12px}
 .sky-window .pages a{display:inline-flex;align-items:center;min-height:44px}
 .sky-window .note{font-size:14px;line-height:1.45;margin-top:12px;color:var(--soft)}

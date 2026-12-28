@@ -11,6 +11,7 @@ import { exportToCSV, exportToJSON } from './utils/exportHelpers';
 import { useBirthdayResults, useSavedBirthdays } from './hooks/useBirthdays';
 import { SelectedTimeProvider } from './hooks/useSelectedTime';
 import { loadCalendarSystem, saveCalendarSystem } from './services/calendarSystemStorage';
+import { loadSettings, saveSettings } from './services/settingsStorage';
 
 // Lazy load heavy components to improve initial load performance
 const DayDetailModal = lazy(() => import('./components/DayDetail/DayDetailModal').then(module => ({ default: module.DayDetailModal })));
@@ -38,7 +39,7 @@ function App() {
     window.addEventListener('hashchange', follow);
     return () => window.removeEventListener('hashchange', follow);
   }, []);
-  const [settingsState, setSettingsState] = useState<Settings>(() => ({
+  const [initialSettings] = useState<Settings>(() => loadSettings({
     calculation_method: 'Drik',
     calendar_system: loadCalendarSystem(),
     locale: 'en',
@@ -52,8 +53,12 @@ function App() {
       region: 'California'
     }
   }));
+  const [settings, setSettings] = useState(initialSettings);
 
-  const settings = settingsState;
+  // Save only what the user has changed, so a first visit does not pin today's defaults.
+  useEffect(() => {
+    if (settings !== initialSettings) saveSettings(settings);
+  }, [settings, initialSettings]);
 
   useEffect(() => {
     if (settings.calendar_system) saveCalendarSystem(settings.calendar_system);
@@ -107,7 +112,7 @@ function App() {
   };
 
   const handleLocationSelect = (location: Location) => {
-    setSettingsState(prev => ({
+    setSettings(prev => ({
       ...prev,
       location,
       region: location.region
@@ -314,7 +319,7 @@ function App() {
         {showSettings && (
           <SettingsPanel
             settings={settings}
-            onSettingsChange={setSettingsState}
+            onSettingsChange={setSettings}
             onClose={() => setShowSettings(false)}
           />
         )}

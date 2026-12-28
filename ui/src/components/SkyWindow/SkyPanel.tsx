@@ -1,11 +1,12 @@
 // The panel's words, ported from docs/prototypes/204-sky-window/index.html: the Moon's face and
 // the tithi, the day's list, and what the Surya Siddhanta says.
-import { Fragment, useEffect, useRef, type FocusEvent, type MouseEvent, type PointerEvent, type Ref } from 'react';
-import type { PanchangamData } from '../../types/panchangam';
+import { Fragment, useEffect, useRef, useState, type FocusEvent, type MouseEvent, type PointerEvent, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { VERSES } from '../../data/suryaSiddhanta';
+import type { PanchangamData } from '../../types/panchangam';
 import { maria } from './maria';
 import { clockText, panelDay, skyNumbers, tithiName, tithiWhy } from './panelText';
-import { PANEL_VERSES, type VerseKey } from './panelVerses';
+import { MORE_VERSES, PANEL_VERSES, type VerseKey } from './panelVerses';
 import { R, RASHIS, rashiIndex, type Place, type SkyMoment } from './skyMath';
 import type { useTip } from './useTip';
 
@@ -55,7 +56,14 @@ function Face({ diff, latitude }: { diff: number; latitude: number }) {
   return <canvas id="face" ref={canvas} width="312" height="312" role="img" aria-label="The Moon's face" />;
 }
 
-const RASHI_VERSE = VERSES.find(v => v.id === '1.28')!;
+const verseById = (id: string) => VERSES.find(v => v.id === id)!;
+const RASHI_VERSE = verseById('1.28');
+
+/** The Book page's link to a verse: 3.09 is #book-3-9. */
+const bookHref = (id: string) => `#book-${id.split('.').map(Number).join('-')}`;
+
+/** The opening words of a verse, to know it by in a list. */
+const firstWords = (line: string) => line.split(' ').filter(word => !/^[।॥]+$/.test(word)).slice(0, 2).join(' ');
 
 /** Why the Moon's place has two names, a rashi and a nakshatra. */
 function TwoNames() {
@@ -88,14 +96,30 @@ interface SkyPanelProps {
   now: number;
   verse: VerseKey;
   onVerse: (verse: VerseKey) => void;
+  /** The verse picked from "More from the book"; without one, the button's own verse is shown. */
+  related: string | undefined;
+  onRelated: (id: string | undefined) => void;
   bookRef: Ref<HTMLDivElement>;
   tip: Tip;
 }
 
-export function SkyPanel({ place, moment, day, now, verse, onVerse, bookRef, tip }: SkyPanelProps) {
+export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onRelated, bookRef, tip }: SkyPanelProps) {
   const numbers = moment && skyNumbers(moment);
   const list = day && panelDay(day, now);
   const shown = PANEL_VERSES.find(v => v.key === verse)!;
+  const text = related ? verseById(related) : shown.verse;
+  const [more, setMore] = useState(false);
+  const back = useRef<HTMLButtonElement>(null);
+  const pressed = useRef<HTMLButtonElement>(null);
+  // The list is under the verse, so focus goes up to what changed, and the page scrolls with it.
+  const pick = (id: string) => {
+    flushSync(() => onRelated(id));
+    back.current!.focus();
+  };
+  const goBack = () => {
+    onRelated(undefined);
+    pressed.current!.focus();
+  };
   const until = (end: number) => `until ${clockText(place.timezone, end, now)}`;
   const tithi = list?.tithi && list.tithi.number - 1;
 
@@ -137,20 +161,44 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, bookRef, tip
         <h2>What the Surya Siddhanta says</h2>
         <div className="tabs">
           {PANEL_VERSES.map(v => (
-            <button key={v.key} type="button" aria-pressed={v.key === verse} onClick={() => onVerse(v.key)}>{v.tab}</button>
+            <button key={v.key} ref={v.key === verse ? pressed : undefined} type="button" aria-pressed={v.key === verse}
+              onClick={() => onVerse(v.key)}>{v.tab}</button>
           ))}
         </div>
         <div className="verse">
-          <p className="sa" lang="sa">{shown.verse.sanskrit[0]}<br />{shown.verse.sanskrit[1]}</p>
-          <p className="mean">{shown.verse.meaning}</p>
-          {numbers && <p className="sum">{shown.sum(numbers, place.name)}</p>}
+          {related && (
+            <button ref={back} type="button" className="back" onClick={goBack}>Back to verse {shown.id}</button>
+          )}
+          <p className="sa" lang="sa">{text.sanskrit[0]}<br />{text.sanskrit[1]}</p>
+          <p className="mean">{text.meaning}</p>
+          {!related && numbers && <p className="sum">{shown.sum(numbers, place.name)}</p>}
           <details className="words">
             <summary>Word by word</summary>
-            {shown.verse.words.map(([word, means]) => <div key={word}><span lang="sa">{word}</span><span>{means}</span></div>)}
+            {text.words.map(([word, means], i) => <div key={i}><span lang="sa">{word}</span><span>{means}</span></div>)}
           </details>
           <p className="note">
-            Verse {shown.id}. Meaning not checked yet by a Sanskrit reader.{shown.note ? ` ${shown.note}` : ''}
+            Verse {text.id}. Meaning not checked yet by a Sanskrit reader.
+            {related ? text.corrections?.map(c => ` ${c.note}`) : shown.note && ` ${shown.note}`}
           </p>
+          {/* the button's own verse is credited at the foot of the page */}
+          {related && (
+            <p className="note">Sanskrit text: <a href={text.source.url}>Sanskrit Wikisource</a>, CC BY-SA 4.0.</p>
+          )}
+        </div>
+        <div className="more">
+          <button type="button" aria-expanded={more} aria-controls="more" onClick={() => setMore(!more)}>More from the book</button>
+          <div id="more" hidden={!more}>
+            <ul>
+              {MORE_VERSES[verse].map(id => (
+                <li key={id}>
+                  <button type="button" aria-current={id === related || undefined} onClick={() => pick(id)}>
+                    <b>{id}</b> <span lang="sa">{firstWords(verseById(id).sanskrit[0])}…</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <a href={bookHref(text.id)}>Read verse {text.id} in its chapter</a>
+          </div>
         </div>
       </div>
     </>

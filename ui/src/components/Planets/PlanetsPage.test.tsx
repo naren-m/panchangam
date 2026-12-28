@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Mesh, MeshBasicMaterial } from 'three';
 import App from '../../App';
@@ -8,6 +8,8 @@ import { skyObjects } from '../SkyVisualization/skyScene';
 import { HYDERABAD_DAY } from '../SkyVisualization/skyViewHyderabad.fixture';
 import { GRAHAS, SIGNS, nakshatraName } from '../../utils/jyotishaChart';
 import { CHART_STYLE_KEY, PlanetsPage } from './PlanetsPage';
+import { MoonCompare } from '../Book/MoonCompare';
+import { fakeCaches } from '../../test/fakeCaches';
 import { SelectedTimeProvider } from '../../hooks/useSelectedTime';
 import { panchangamApiClient } from '../../services/api/panchangamApiClient';
 import type { PanchangamData, Settings } from '../../types/panchangam';
@@ -221,6 +223,31 @@ describe('PlanetsPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/Too far north/)).toHaveTextContent('North Indian chart cannot be drawn');
+  });
+
+  it.each([['Planets', PlanetsPage], ['the two Moons', MoonCompare]])('labels saved data on %s until the network is back', async (_, Page) => {
+    vi.stubGlobal('caches', fakeCaches());
+    const series = fetchMock.getMockImplementation()!;
+    // the two Moons also need the book's numbers
+    const online = async (url: string) => {
+      const { snapshots } = await (await series(url)).json();
+      const book = { sun_longitude: 0, moon_longitude: 0, mean_sun_longitude: 0, mean_moon_longitude: 0 };
+      return { ok: true, json: async () => ({ snapshots: snapshots.map((s: object) => ({ ...s, surya_siddhanta: book })) }) };
+    };
+    fetchMock.mockImplementation(online);
+    const page = <SelectedTimeProvider><Page settings={settings} /></SelectedTimeProvider>;
+    const view = render(page);
+    expect(await screen.findByRole('slider')).toBeInTheDocument();
+    expect(screen.queryByText('Offline: saved data.')).not.toBeInTheDocument();
+    view.unmount();
+
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    render(page);
+    expect((await screen.findByText('Offline: saved data.')).parentElement).toHaveTextContent('at Hyderabad (17.39, 78.49)');
+
+    fetchMock.mockImplementation(online);
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    await waitFor(() => expect(screen.queryByText('Offline: saved data.')).not.toBeInTheDocument());
   });
 
   it('says so when WebGL is missing, and the chart still works', async () => {

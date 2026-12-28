@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import prototype from '../../../../docs/prototypes/204-sky-window/index.html?raw';
 import { NAKSHATRA_EXPLANATIONS } from '../../data/nameExplanations';
+import { VERSES } from '../../data/suryaSiddhanta';
 import { panchangamApiClient } from '../../services/api/panchangamApiClient';
 import { fetchSkyViewSeries, type SkySnapshot } from '../../services/skyViewApi';
 import type { PanchangamData } from '../../types/panchangam';
@@ -207,6 +208,12 @@ describe('the panel', () => {
       expect(verseShown()).toBe(`Verse ${id}`);
     }
     expect(scrolled).toHaveBeenCalledTimes(4);
+    // on a verse from the list, a tap in the picture goes back to the button's own
+    fireEvent.click(button('More from the book'));
+    fireEvent.click(screen.getByRole('button', { name: /^13\.15/ }));
+    expect(verseShown()).toBe('Verse 13.15');
+    tap({ x: 110, y: 100, verse: 'you' });
+    expect(verseShown()).toBe('Verse 12.53');
     // too far from anything, and a drag, open nothing
     tap({ x: 400, y: 100, verse: 'moon' });
     pointer('pointerdown', 'mouse');
@@ -240,6 +247,60 @@ describe('the panel', () => {
     expect(note()).toBeVisible();
     fireEvent.scroll(document);
     expect(note()).not.toBeVisible();
+  });
+
+  it.each([
+    ['You on top', '12.53', [
+      '13.15', '13.03', '12.54', '12.32', '12.38', '12.39', '12.40', '12.41', '12.55', '12.70', '12.71', '12.72',
+    ]],
+    ['Tithi', '2.66', ['14.12', '14.14', '2.69']],
+    ['Nakshatra', '2.64', ['2.65', '3.09', '3.10', '14.09']],
+    ['The Moon\'s face', '10.09', ['10.01', '10.15']],
+  ])('"%s" opens its own list of verses, each with a way back and to its chapter', async (tab, first, ids) => {
+    await open();
+    fireEvent.click(button(tab));
+    const toggle = button('More from the book');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const items = () => [...screen.getByRole('list').querySelectorAll('button')];
+    expect(items().map(item => item.querySelector('b')!.textContent)).toEqual(ids);
+
+    const verse = () => document.querySelector<HTMLElement>('.verse')!;
+    const href = (id: string) => `#book-${id.split('.').map(Number).join('-')}`;
+    const link = () => screen.getByRole('link', { name: /in its chapter$/ });
+    expect(link()).toHaveAttribute('href', href(first));
+    ids.forEach((id, i) => {
+      const entry = VERSES.find(v => v.id === id)!;
+      expect(entry, id).toBeDefined();
+      expect(items()[i]).toHaveTextContent(entry.sanskrit[0].split(' ')[0]);
+      fireEvent.click(items()[i]);
+      expect(verse().querySelector('.sa')).toHaveTextContent(entry.sanskrit[0]);
+      expect(verse().querySelector('.mean')).toHaveTextContent(entry.meaning);
+      expect(verse().querySelector('.words')).toHaveTextContent(entry.words[0][1]);
+      expect(verse().querySelector('.sum')).not.toBeInTheDocument();
+      expect(verse()).toHaveTextContent(`Verse ${id}. Meaning not checked yet by a Sanskrit reader.`);
+      for (const { note: corrected } of entry.corrections ?? []) expect(verse()).toHaveTextContent(corrected);
+      expect(verse()).toHaveTextContent('CC BY-SA 4.0');
+      expect(within(verse()).getByRole('link', { name: 'Sanskrit Wikisource' })).toHaveAttribute('href', entry.source.url);
+      expect(link()).toHaveAttribute('href', href(id));
+      expect(button(`Back to verse ${first}`)).toHaveFocus();
+    });
+
+    fireEvent.click(button(`Back to verse ${first}`));
+    expect(verse()).toHaveTextContent(`Verse ${first}.`);
+    expect(verse().querySelector('.sum')).toBeInTheDocument();
+    expect(button(tab)).toHaveFocus();
+
+    // pressing a button again, or another one, starts at its own verse
+    for (const [again, id] of [[tab, first], tab === 'Tithi' ? ['Nakshatra', '2.64'] : ['Tithi', '2.66']]) {
+      fireEvent.click(button(tab));
+      fireEvent.click(items()[0]);
+      fireEvent.click(button(again));
+      expect(verse()).toHaveTextContent(`Verse ${id}.`);
+      expect(screen.queryByRole('button', { name: /^Back to verse/ })).not.toBeInTheDocument();
+    }
   });
 
   it('follows the device until the button is used, and remembers the choice after a reload', async () => {

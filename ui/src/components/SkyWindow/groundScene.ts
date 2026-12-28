@@ -112,8 +112,11 @@ export interface GroundScene {
   dispose(): void;
 }
 
-/** Throws when the browser has no WebGL. Body and compass names are written into `tags`. */
-export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement): GroundScene {
+/**
+ * Throws when the browser has no WebGL. Body and compass names are written into `tags`;
+ * `head` holds the title, which the names keep clear of.
+ */
+export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, head: HTMLElement): GroundScene {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   const colorManagement = ColorManagement.enabled;
   ColorManagement.enabled = false;
@@ -369,6 +372,12 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       if (moonShown > .3 && (t < .08 || t > .92)) target(moonAt, { verse: 'moon' });
       if (moonShown > .3) name(moonAt, 'Moon' + (t < .1 && moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12, { rank: 0 });
       if (sunShown > .3) name(sunAt, 'Sun' + (t < .1 && sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + (t > .5 ? 10 : 14));
+      /** A point, then places further and further from it, for a name that has to show. */
+      const around = (x: number, y: number): [number, number][] => [
+        [x, y], [x, y - 18], [x, y + 18], [x, y - 36], [x, y + 36],
+        ...[40, 70, 100, 140].flatMap(d => [[1, 0], [-1, 0], [1, -1], [-1, -1], [1, 1], [-1, 1], [0, -1], [0, 1]]
+          .map(([i, j]) => [x + i * d, y + j * d] as [number, number])),
+      ];
       // the ring names wait until the camera has all but arrived
       if (t > .92) {
         for (const spaceName of spaceNames(moment, W)) {
@@ -377,7 +386,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
           if (!q) continue;
           const [x, y] = q;
           names.push({
-            at: () => (rank === 2 ? [[x, y], [x, y - 18], [x, y + 18], [x, y - 36], [x, y + 36]] : [[x, y]]),
+            at: () => (rank === 2 ? around(x, y) : [[x, y]]),
             text, className, rank, word, verse, anchor: word || verse ? q : undefined,
           });
         }
@@ -429,8 +438,10 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement):
       }
 
       // names stay off the title, the buttons, the Moon, the Sun, the person and each other
+      // the title and the lines under it are as wide as their words
+      const titleRight = head.offsetLeft + Math.max(0, ...Array.from(head.children, line => (line as HTMLElement).offsetWidth));
       const clear: Box[] = [
-        [-Infinity, -Infinity, 250, 74],
+        [-Infinity, -Infinity, titleRight, 74],
         [-Infinity, H - (W < 560 && !going ? 112 : 62), going ? 215 : 640, Infinity],
       ];
       const disc = (v: Vector3, r: number) => {

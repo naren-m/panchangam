@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Root } from '../../Root';
 import { panchangamApiClient } from '../../services/api/panchangamApiClient';
 import { fetchSkyViewSeries, type SkySnapshot } from '../../services/skyViewApi';
+import { fakeCaches } from '../../test/fakeCaches';
 import type { PanchangamData } from '../../types/panchangam';
 import type { GroundView } from './groundScene';
 import month from './skyMonthMilpitas.fixture.json';
@@ -316,4 +317,69 @@ describe('SkyWindow', () => {
     }
     expect(wrong).toEqual([]);
   }, 30_000);
+
+  it('labels saved data with its time and place when the network is lost, until live data is back', async () => {
+    reducedMotion(true);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const caches = fakeCaches();
+    vi.stubGlobal('caches', caches);
+    const day = await panchangamApiClient.getPanchangam({} as never);
+    let lost = { sky: false, month: false, days: false };
+    vi.mocked(fetchSkyViewSeries).mockImplementation(async ({ count }) => {
+      if (count === 249 ? lost.month : lost.sky) throw new TypeError('Failed to fetch');
+      return [snapshot(NOW - HOUR), snapshot(NOW + HOUR)];
+    });
+    // offline, the API client answers with a placeholder day
+    vi.mocked(panchangamApiClient.getPanchangam).mockImplementation(async () => (lost.days ? {} as PanchangamData : day));
+    const notice = () => screen.queryByText('Offline: saved data.')?.parentElement;
+    const offline = { sky: true, month: true, days: true };
+    const open = async () => {
+      webgl.views = [];
+      const view = render(<SkyWindow />);
+      await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+      return view;
+    };
+    const reconnect = async () => {
+      lost = { sky: false, month: false, days: false };
+      await act(async () => { window.dispatchEvent(new Event('online')); });
+      await waitFor(() => expect(notice()).toBeUndefined());
+    };
+
+    let view = await open();
+    await act(async () => { fireEvent.click(button('One month')); });
+    // three days, their series (one sunrise in this fixture) and the three parts of the month
+    await waitFor(() => expect(caches.stores.get('panchangam-saved-sky-v1')?.size).toBe(7));
+    expect(notice()).toBeUndefined();
+    view.unmount();
+
+    // the same day, offline
+    lost = offline;
+    view = await open();
+    await waitFor(() => expect(notice()).toHaveTextContent(
+      /Computed for Dec 26, 2026, 7:20\sAM PST to Dec 27, 2026, 7:20\sAM PST, at Milpitas \(37\.43, -121\.9\d\)\. Saved Dec 26, 2026, 11:50\sAM PST\./,
+    ));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await reconnect();
+    view.unmount();
+
+    // only the month is out of reach
+    lost = { sky: false, month: true, days: false };
+    view = await open();
+    expect(notice()).toBeUndefined();
+    await act(async () => { fireEvent.click(button('One month')); });
+    await waitFor(() => expect(notice()).toBeDefined());
+    await reconnect();
+    view.unmount();
+
+    // days later, offline: the view goes back to the last saved sky and says so
+    vi.setSystemTime(NOW + 5 * 24 * HOUR);
+    lost = offline;
+    view = await open();
+    await waitFor(() => expect(notice()).toHaveTextContent(/Saved Dec 26, 2026/));
+    expect(screen.getByText(/^Milpitas, Sat, Dec 26, 2026/)).not.toHaveTextContent('(now)');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    lost = { sky: false, month: false, days: false };
+    await act(async () => { fireEvent.click(button('Now')); });
+    await waitFor(() => expect(notice()).toBeUndefined());
+  });
 });

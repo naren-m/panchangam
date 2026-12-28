@@ -2,7 +2,9 @@
 // docs/prototypes/204-sky-window/index.html. The first page.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { useDaySky } from '../../hooks/useDaySky';
+import { lastSavedAt, mergeSpans } from '../../services/savedSky';
 import type { Settings } from '../../types/panchangam';
+import { SavedNotice } from '../common/SavedNotice/SavedNotice';
 import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
 import {
@@ -48,7 +50,12 @@ function useSkyMoments(place: Place, base: number) {
       .sort((a, b) => a.ms - b.ms),
     [before.data, today.data, after.data, place.longitude],
   );
-  return { moments, failed: Boolean(before.error || today.error || after.error) };
+  return {
+    moments,
+    failed: Boolean(before.error || today.error || after.error),
+    settled: [before, today, after].every(({ data, error }) => data || error),
+    saved: mergeSpans([before.data?.saved, today.data?.saved, after.data?.saved]),
+  };
 }
 
 const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
@@ -68,6 +75,7 @@ export function SkyWindow() {
   const [month, setMonth] = useState(false);
   const [noPicture, setNoPicture] = useState(false);
   const [verse, setVerse] = useState<VerseKey>('you');
+  const [related, setRelated] = useState<string>();
   const { light, look, toggle } = useLook();
   const tip = useTip();
   const book = useRef<HTMLDivElement>(null);
@@ -87,10 +95,26 @@ export function SkyWindow() {
   }, [month, monthSky.moments, day.moments, now]);
   const panel = usePanelDay(place, now);
   const failed = (day.failed && !moment) || (month && monthSky.failed) || panel.failed;
+  const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
+
+  // With no network and nothing for this moment, go to the time of the last saved sky.
+  const stranded = live && !moment && day.failed && day.settled;
+  useEffect(() => {
+    if (!stranded) return;
+    let stale = false;
+    lastSavedAt(place).then(at => {
+      if (stale || at === null) return;
+      setLive(false);
+      setBase(at);
+      setOffset(0);
+    });
+    return () => { stale = true; };
+  }, [stranded, place]);
 
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const tags = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   const scene = useRef<GroundScene | null>(null);
   // the scene that already has its one redraw for late fonts
   const redrawnForFonts = useRef<GroundScene | null>(null);
@@ -124,7 +148,7 @@ export function SkyWindow() {
   useEffect(() => {
     let created: GroundScene;
     try {
-      created = createGroundScene(canvas.current!, tags.current!);
+      created = createGroundScene(canvas.current!, tags.current!, head.current!);
     } catch (error) {
       console.error(error);
       setNoPicture(true);
@@ -238,8 +262,13 @@ export function SkyWindow() {
     const box = e.currentTarget.getBoundingClientRect();
     return { box, x: e.clientX - box.left, y: e.clientY - box.top };
   };
-  const openVerse = (key: VerseKey) => {
+  // a button, on the panel or in the picture, always starts at its own verse
+  const chooseVerse = (key: VerseKey) => {
     setVerse(key);
+    setRelated(undefined);
+  };
+  const openVerse = (key: VerseKey) => {
+    chooseVerse(key);
     const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     book.current?.scrollIntoView?.({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
   };
@@ -311,12 +340,13 @@ export function SkyWindow() {
           onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
         {/* the names are clickable through the canvas; focus is how a keyboard reaches them */}
         <div id="tags" ref={tags} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
-        <div className="head">
+        <div className="head" ref={head}>
           <h1>{space ? 'Sun, Moon and tithi' : `The sky above ${place.name}`}</h1>
           <p id="when">
             {place.name}, {format(place, now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}
             {live ? ' (now)' : ''}
           </p>
+          <SavedNotice saved={saved} place={place} className="saved" />
           {failed && <p role="alert">Could not load the sky numbers. Check your connection.</p>}
         </div>
         {noPicture && <p id="err">The picture could not load here. The numbers and verses still work if the page has a connection.</p>}
@@ -343,7 +373,7 @@ export function SkyWindow() {
         <input type="range" id="time" aria-label="Slide time" min={-half} max={half} step={step}
           value={offset} onChange={e => { setOffset(Number(e.target.value)); setLive(false); }} />
         <div className="ends"><span>{end(-half)}</span><span>{end(half)}</span></div>
-        <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={setVerse} bookRef={book} tip={tip} />
+        <SkyPanel place={place} moment={moment} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} />
         <div className="row place">
           <label htmlFor="place">Standing in</label>
           <select id="place" value={placeIndex} onChange={e => choosePlace(Number(e.target.value))}>
