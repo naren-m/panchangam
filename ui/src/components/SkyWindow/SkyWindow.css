@@ -18,6 +18,7 @@
 .sky-window #tags span[hidden]{display:none}
 .sky-window #tags em{font-style:normal}
 .sky-window #tags .big{font:400 24px/1.1 Spectral,Georgia,serif}
+.sky-window #tags .node{font:500 19px/1.1 Spectral,Georgia,serif}
 .sky-window #tags .dim{opacity:.75;font-weight:500;font-size:13px}
 .sky-window .head{position:absolute;top:calc(env(safe-area-inset-top,0px) + 10px);left:max(16px,env(safe-area-inset-left,0px));right:max(16px,env(safe-area-inset-right,0px));pointer-events:none;text-shadow:0 1px 6px #0008}
 /* each line only as wide as its words, so the picture's names can tell where the title ends */
@@ -29,6 +30,11 @@
 .sky-window .acts button{pointer-events:auto;background:#0b0f16b8;border-color:#ffffff40;color:#fff}
 .sky-window .acts #zoom{background:#fff;border-color:#fff;color:#0b0f16;padding-inline:18px}
 .sky-window .acts [aria-pressed=true]{background:#ffffffd9;color:#0b0f16}
+.sky-window #done{position:absolute;z-index:2;top:calc(env(safe-area-inset-top,0px) + 12px);right:max(16px,env(safe-area-inset-right,0px));background:#0b0f16b8;border-color:#ffffff40;color:#fff}
+.sky-window #hint{position:absolute;top:calc(env(safe-area-inset-top,0px) + 98px);left:max(16px,env(safe-area-inset-left,0px));font-size:14px;color:#ffffffc4;pointer-events:none}
+.sky-window #zb{margin-left:auto;display:flex;gap:8px}
+.sky-window #zb button{width:44px;padding:0;font-size:22px;line-height:1}
+@media(max-width:560px){.sky-window .acts button{font-size:14px;padding-inline:11px}.sky-window .acts #zoom{padding-inline:14px}.sky-window.eclipsing h1{max-width:76%}}
 .sky-window .panel{padding:14px max(5vw,16px,env(safe-area-inset-right,0px)) calc(32px + env(safe-area-inset-bottom,0px)) max(5vw,16px,env(safe-area-inset-left,0px))}
 .sky-window .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .sky-window .row.place{margin-top:20px}
@@ -46,9 +52,12 @@
 .sky-window input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:var(--acc);border:4px solid var(--bg);box-shadow:0 0 0 1px var(--acc)}
 .sky-window .ends{display:flex;justify-content:space-between;font-size:14px;margin-top:-6px;color:var(--soft)}
 .sky-window .tithi{display:grid;grid-template-columns:104px minmax(0,1fr);gap:16px;align-items:center;margin:14px 0 4px}
-.sky-window #face{width:104px;height:104px;border-radius:50%;display:block}
+.sky-window #face,.sky-window #face2{width:104px;height:104px;border-radius:50%;display:block}
 .sky-window #speaks{margin-top:10px}
 .sky-window #why{margin-top:10px}
+.sky-window #eWhy,.sky-window #eHome{margin-top:10px}
+.sky-window #eHome{color:var(--soft)}
+.sky-window h3{font-size:1.17em;font-weight:700;margin:18px 0 4px;color:var(--soft)}
 .sky-window .w{all:unset;cursor:help;text-decoration:underline dotted 1px;text-decoration-color:var(--acc);text-underline-offset:6px}
 .sky-window .w:hover{color:var(--sa)}
 .sky-window .w:focus-visible{outline:2px solid var(--acc);outline-offset:3px;border-radius:3px}
@@ -60,6 +69,17 @@
 .sky-window dl{margin:12px 0 0;display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:2px 14px;border-top:1px solid var(--line);padding-top:12px}
 .sky-window dt{color:var(--soft)}
 .sky-window dd{margin:0;font-weight:500}
+.sky-window .key{margin-top:0;font-size:15px;row-gap:6px}
+.sky-window .key div{display:contents}
+.sky-window .key dt{color:var(--ink);white-space:nowrap}
+.sky-window .key dd{font-weight:400;color:var(--soft)}
+.sky-window .key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px}
+.sky-window .key i.ln{height:3px;border-radius:2px;vertical-align:middle}
+.sky-window #eList{border-top:1px solid var(--line)}
+.sky-window #eList button{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);gap:2px 12px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:9px 6px;align-items:center}
+.sky-window #eList button[aria-pressed=true]{background:var(--fill)}
+.sky-window #eList small{font-size:14px;color:var(--soft);font-weight:400}
+.sky-window #eList small.yes{color:var(--sa)}
 .sky-window #book{margin-top:24px;border-top:1px solid var(--line);padding-top:18px;scroll-margin-top:12px}
 .sky-window #book h2{font-size:24px;line-height:1.1}
 .sky-window .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}

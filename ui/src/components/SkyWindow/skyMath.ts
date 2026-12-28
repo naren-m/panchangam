@@ -87,11 +87,12 @@ export function altaz(v: Vector3, { up, east, north }: Frame) {
   };
 }
 
-/** Camera heading, tilt and field of view that put a body in a stage of this size. */
-export function aimAt({ alt, az }: { alt: number; az: number }, width: number, height: number) {
+/** Camera heading, tilt and field of view that put a body in a stage of this size. An eclipse sits lower in it. */
+export function aimAt({ alt, az }: { alt: number; az: number }, width: number, height: number, eclipse = false) {
   const narrow = width / height < 1 && width < 560;
   const gfov = clamp(alt + (narrow ? 62 : 44), narrow ? 80 : 64, 108);
-  return { yaw: az, pitch: clamp(alt + (narrow ? 18 : 13) - gfov / 2, -12, 40), gfov };
+  const above = eclipse ? (narrow ? 27 : 22) : narrow ? 18 : 13;
+  return { yaw: az, pitch: clamp(alt + above - gfov / 2, -12, eclipse ? 55 : 40), gfov };
 }
 
 export type Rgb = [number, number, number];
@@ -100,13 +101,16 @@ const lerpRgb = (a: number, b: number, t: number): Rgb =>
   [16, 8, 0].map(k => mix((a >> k) & 255, (b >> k) & 255, t) / 255) as Rgb;
 const lerp3 = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
-/** The colours of the day, from the Sun's altitude in degrees. */
-export function skyColours(sunAltitude: number) {
-  const day = smooth(-8, 4, sunAltitude);
-  const dusk = smooth(-18, -4, sunAltitude);
+/**
+ * The colours of the day, from the Sun's altitude in degrees. A covered Sun dims it:
+ * `light` is 1 for the open Sun and 0 for a covered one, `total` how far a total eclipse is on.
+ */
+export function skyColours(sunAltitude: number, light = 1, total = 0) {
+  const day = smooth(-8, 4, sunAltitude) * mix(total > .5 ? 0 : .12, 1, light);
+  const dusk = smooth(-18, -4, sunAltitude) * mix(.42, 1, light);
   return {
     day,
-    night: 1 - smooth(-14, -3, sunAltitude),
+    night: Math.max(1 - smooth(-14, -3, sunAltitude), total * .75),
     top: lerp3(lerpRgb(0x04060c, 0x16233f, dusk), lerpRgb(0x1c558f, 0x1c558f, 1), day),
     low: lerp3(lerpRgb(0x0d1420, 0x57506a, dusk), lerpRgb(0x9dbfd6, 0x9dbfd6, 1), day),
     glow: smooth(-12, -2, sunAltitude) * (1 - smooth(4, 16, sunAltitude)),

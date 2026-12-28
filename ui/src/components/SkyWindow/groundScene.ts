@@ -5,17 +5,19 @@ import {
   BackSide, BufferGeometry, CanvasTexture, Color, ColorManagement, DoubleSide,
   Float32BufferAttribute, Group, Line, LineBasicMaterial, LineSegments, LinearSRGBColorSpace,
   Matrix4, Mesh, MeshBasicMaterial, PerspectiveCamera, PlaneGeometry, Points, Quaternion, Scene,
-  ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, Texture, Vector3, WebGLRenderer,
+  ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, Texture, Vector3, Vector4, WebGLRenderer,
 } from 'three';
 import { LAND } from '../../data/sky/land';
 import { STARS } from '../../data/sky/stars';
 import { ZLINES, ZODIAC_LINES } from '../../data/sky/zodiacLines';
+import { SUN_DRAWN, drawnApart, sunAndMoon } from './eclipseGround';
+import { MOON_RADIUS, RING, drawnMoon, inUmbra, limitOrbit, offsetVector, shadowAt, type EclipseMoment, type Orbit } from './eclipseMath';
 import { maria } from './maria';
 import {
   NAKSHATRAS, R, RASHIS, TILT, altaz, constellationLines, constellationMiddle, constellationStars, dirE, frameAt, mix, nakshatraIndex,
   precession, rashiIndex, placeLabels, skyColours, smooth, type Box, type Hit, type Label, type Place, type SkyMoment,
 } from './skyMath';
-import { createSpaceObjects, spaceNames, type Look } from './spaceScene';
+import { createEclipseObjects, createSpaceObjects, eclipseNames, spaceNames, type Look } from './spaceScene';
 
 function canvas2d(width: number, height: number, paint: (c: CanvasRenderingContext2D) => void) {
   const canvas = document.createElement('canvas');
@@ -74,12 +76,37 @@ const personTexture = () => canvas2d(256, 512, c => {
   L('#14100f', 26, 128, 170, 130, 250); c.fillStyle = '#b08d57'; c.beginPath(); c.arc(130, 206, 11, 0, 7); c.fill();
 });
 
-/** A lit sphere with a soft edge between day and night: the Earth and the Moon. */
+/**
+ * A lit sphere with a soft edge between day and night: the Earth and the Moon.
+ * `kind` 1 is the Moon in the Earth's shadow, 2 the Moon's shadow on the Earth.
+ */
 const lit = (map: Texture, dark: number, soft: number, rim: number) => new ShaderMaterial({
   transparent: true,
-  uniforms: { t: { value: map }, s: { value: new Vector3(1, 0, 0) }, o: { value: 1 }, dk: { value: dark }, da: { value: 1 }, soft: { value: soft }, rim: { value: rim } },
+  uniforms: {
+    t: { value: map }, s: { value: new Vector3(1, 0, 0) }, o: { value: 1 }, dk: { value: dark }, da: { value: 1 }, soft: { value: soft }, rim: { value: rim },
+    kind: { value: 0 }, shC: { value: new Vector3() }, rU: { value: 0 }, rP: { value: 1 }, cop: { value: 0 },
+    // what the dark side is painted with: on the ground, the sky behind the Moon
+    nk: { value: new Vector4(0, 0, 0, 0) },
+  },
   vertexShader: 'varying vec2 v;varying vec3 n,w;void main(){v=uv;n=mat3(modelMatrix)*normal;w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: 'varying vec2 v;varying vec3 n,w;uniform sampler2D t;uniform vec3 s;uniform float o,dk,da,soft,rim;void main(){vec3 N=normalize(n);float d=dot(N,s),l=smoothstep(-soft,soft,d);vec3 c=texture2D(t,v).rgb;vec3 k=c*dk*vec3(.75,.85,1.25);float f=pow(1.-max(dot(N,normalize(cameraPosition-w)),0.),3.);vec3 q=mix(k,c*mix(.8,1.,max(d,0.)),l)+rim*f*vec3(.35,.62,1.)*(.12+.88*smoothstep(-.35,.5,d));gl_FragColor=vec4(q,o*mix(da,1.,l));}',
+  fragmentShader: 'varying vec2 v;varying vec3 n,w;uniform sampler2D t;uniform vec3 s;uniform float o,dk,da,soft,rim,rU,rP,cop;uniform int kind;uniform vec3 shC;uniform vec4 nk;void main(){vec3 N=normalize(n);float d=dot(N,s),l=smoothstep(-soft,soft,d);vec3 c=texture2D(t,v).rgb;vec3 k=c*dk*vec3(.75,.85,1.25);float f=pow(1.-max(dot(N,normalize(cameraPosition-w)),0.),3.);vec3 q=mix(k,c*mix(.8,1.,max(d,0.)),l)+rim*f*vec3(.35,.62,1.)*(.12+.88*smoothstep(-.35,.5,d));if(kind>0&&d>-.12){float r=length(N-s*d-shC);if(kind==1){float p=smoothstep(rP,rU,r),u=1.-smoothstep(rU*.96,rU*1.03,r);q*=1.-.42*p;vec3 e=c*mix(vec3(.10,.07,.06),mix(vec3(.62,.22,.11),vec3(1.05,.5,.27),smoothstep(0.,1.,r/rU)),cop);q=mix(q,e*max(l,.0),u);}else{float p=smoothstep(rP,rU,r);q*=1.-.82*p*sqrt(p);q=mix(q,vec3(.0),1.-smoothstep(rU*.8,rU*1.5,r));}}q=mix(q,nk.rgb,nk.a*(1.-l));gl_FragColor=vec4(q,o*mix(da,1.,l));}',
+});
+
+/** The light round the Sun when it is all covered, with darker rays. */
+const coronaTexture = () => canvas2d(512, 512, c => {
+  const g = c.createRadialGradient(256, 256, 96, 256, 256, 256);
+  g.addColorStop(0, '#ffffffee'); g.addColorStop(.12, '#e8eeffaa'); g.addColorStop(.4, '#cfdcff33'); g.addColorStop(1, '#cfdcff00');
+  c.fillStyle = g;
+  c.fillRect(0, 0, 512, 512);
+  c.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 46; i++) {
+    const a = i * 2.399, w = .03 + .05 * Math.abs(Math.sin(i * 7.1));
+    c.fillStyle = `rgba(0,0,0,${.1 + .16 * Math.abs(Math.sin(i * 3.3))})`;
+    c.beginPath();
+    c.moveTo(256, 256);
+    c.arc(256, 256, 256, a - w, a + w);
+    c.fill();
+  }
 });
 
 function points(values: number[]) {
@@ -102,6 +129,26 @@ export interface GroundView {
   /** Where the camera is going or has arrived. */
   space: boolean;
   look: Look;
+  /** The eclipse view; it stays while the camera flies back from it. */
+  eclipse?: {
+    /** The sky the eclipse things are drawn for. */
+    at: EclipseMoment;
+    /** What is eclipsed; null while time races to it. */
+    body: 'sun' | 'moon' | null;
+    /** How far the eclipse things have come in, and the camera has moved in close. */
+    eT: number;
+    cT: number;
+    /** How far the eclipse from the ground has come in: the Sun and Moon drawn large, and the sky dimmed. */
+    gE: number;
+    /** The person's own turning and zooming; kept within limits as it is drawn. */
+    orbit: Orbit;
+    /** False until the person turns the view: a hint takes some room until then. */
+    turned: boolean;
+    /** True while the eclipse view is open, false on the way back from it. */
+    open: boolean;
+    /** True while the person stands on the ground, or is going there. */
+    ground: boolean;
+  };
 }
 
 export interface GroundScene {
@@ -194,6 +241,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
 
   const space = createSpaceObjects();
   scene.add(space.air);
+  const eclipses = createEclipseObjects();
 
   // Moon and Sun; their centre slides from the person to the Earth
   const sky = new Group();
@@ -219,7 +267,11 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
   const sun = new Mesh(new SphereGeometry(1, 40, 24), new MeshBasicMaterial({ color: 0xfff6e2, transparent: true }));
   sun.renderOrder = 5;
   sky.add(sun);
-  sky.add(space.flat);
+  const coronaMap = coronaTexture();
+  const corona = new Sprite(new SpriteMaterial({ map: coronaMap, transparent: true, depthWrite: false }));
+  corona.renderOrder = 4;
+  sky.add(corona);
+  sky.add(space.flat, eclipses.group);
 
   // horizon and path of the Sun
   const horizon = new Line(
@@ -249,13 +301,20 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       camera.aspect = W / H;
     },
 
-    draw({ place, moment, yaw, pitch, gfov, see, zoom: t, space: going, look: palette }) {
+    draw({ place, moment, yaw, pitch, gfov, see, zoom: t, space: going, look: palette, eclipse }) {
       if (W < 2) return;
       const frame = frameAt(place, moment.gast), { up, east, north } = frame;
       const sunDir = dirE(moment.sun), moonDir = dirE(moment.moon, moment.moonLatitude);
       const sunAlt = altaz(sunDir, frame).alt, moonAlt = altaz(moonDir, frame).alt;
 
-      const colours = skyColours(sunAlt), u = skyMaterial.uniforms;
+      // the eclipse as the place has it; on the way back from it the Sun and Moon are the present ones
+      const gE = eclipse?.gE ?? 0;
+      const sunSeen = eclipse && { ...eclipse.at.sunSeen, ...(!eclipse.open && { at: sunDir }) };
+      const moonSeen = eclipse && { ...eclipse.at.moonSeen, ...(!eclipse.open && { at: moonDir }) };
+      const pair = gE > 0 && sunSeen && moonSeen ? sunAndMoon(sunSeen, moonSeen) : null;
+      const total = pair && sunAlt > -1 ? pair.total : 0;
+      const light = pair && sunAlt > -3 ? 1 - gE * smooth(.7, .998, pair.covered) : 1;
+      const colours = skyColours(sunAlt, light, total * gE), u = skyMaterial.uniforms;
       const domeShown = 1 - smooth(.1, .6, t);
       u.top.value.setRGB(...colours.top);
       u.low.value.setRGB(...colours.low);
@@ -267,7 +326,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       const starsShown = Math.max(colours.night, 1 - domeShown, see ? .9 : 0);
       starMaterial.uniforms.o.value = starsShown;
       const rashi = rashiIndex(moment.moon, moment.ayanamsa);
-      const bright = mix(.26, .8, 1 - smooth(0, .25, t));
+      const bright = mix(.26, .8, (1 - smooth(0, .25, t)) * (1 - gE));
       rashiLines.forEach((mesh, i) => { mesh.material.opacity = (i === rashi ? bright : .26) * starsShown; });
       otherLines.material.opacity = .26 * starsShown;
       starGroup.rotation.y = precession(moment.ms) * R;
@@ -296,7 +355,90 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       halo.scale.setScalar(mix(2.2, 3, t) * k);
       sun.material.opacity = halo.material.opacity = sunShown;
       sun.visible = halo.visible = sunShown > .01;
-      space.update(moment, sunDir, moonDir, centre, t, palette);
+      const newMoon = Math.cos((moment.moon - moment.sun) * R) > 0;
+      corona.visible = total > 0;
+      moonMaterial.uniforms.nk.value.w = 0;
+      if (pair) {
+        // drawn large, with the Moon as far from the Sun as it covers
+        const axis = sunSeen!.at.clone().cross(moonSeen!.at);
+        if (newMoon && pair.apart < 40 && axis.length() > 1e-9) {
+          const at = sunSeen!.at.clone().applyAxisAngle(axis.normalize(), drawnApart(pair.apart, pair.sunRadius) * R);
+          moon.position.lerp(at.multiplyScalar(4.2 * k), gE);
+        }
+        const moonDrawn = newMoon ? SUN_DRAWN * pair.moonRadius / pair.sunRadius : 7.5, sunDrawn = Math.tan(SUN_DRAWN * R);
+        moon.scale.setScalar(mix(moon.scale.x, Math.tan(moonDrawn * R) * 4.2 * k, gE));
+        sun.scale.setScalar(mix(sun.scale.x, sunDrawn * 6 * k, gE));
+        halo.scale.setScalar(mix(halo.scale.x, 6 * k * .62, gE));
+        halo.material.opacity = sunShown * (1 - gE * smooth(.55, 1, pair.covered));
+        corona.position.copy(sun.position);
+        corona.scale.setScalar(sunDrawn * 6 * k * 5.1);
+        corona.material.opacity = total * gE;
+        moon.lookAt(centre);
+        // the Moon's dark side takes the colour of the sky at the Sun's height, or black when total
+        const behind = u.low.value.clone().lerp(u.top.value, smooth(-.12, .65, Math.sin(sunAlt * R)));
+        moonMaterial.uniforms.nk.value.set(
+          mix(behind.r, .01, total), mix(behind.g, .012, total), mix(behind.b, .02, total),
+          newMoon ? gE * (1 - smooth(3, 12, pair.apart)) : 0,
+        );
+        if (newMoon && pair.apart < 6) {
+          moonMaterial.uniforms.da.value = mix(moonMaterial.uniforms.da.value, 1, gE);
+          moonMaterial.uniforms.o.value = Math.max(moonMaterial.uniforms.o.value, sunShown);
+        }
+      }
+      const eT = eclipse?.eT ?? 0, cT = eclipse?.cT ?? 0, eclipsed = eclipse?.body ?? null;
+      space.update(moment, sunDir, moonDir, centre, t, palette, eT);
+
+      // how near the camera is to the eclipse: 1 is the whole picture
+      const spaceFov = 34, tan = Math.tan(spaceFov / 2 * R);
+      const tanV = Math.tan(17 * R), fitted = (w: number, h: number) => Math.max(w / (tanV * W / H), h / tanV);
+      const whole = fitted(11.2, 10.6), close = eclipsed === 'moon' ? fitted(1.95, 1.95) : fitted(1.75, 1.85);
+      const raw = Math.pow(close / whole, cT);
+      const Y = new Vector3(0, 1, 0);
+      // the camera's two places in the eclipse view, as angles from the Sun
+      const aside = dirE(moment.sun + 90);
+      const from = (a: number, e: number) => sunDir.clone().multiplyScalar(Math.cos(a * R) * Math.cos(e * R))
+        .addScaledVector(aside, Math.sin(a * R) * Math.cos(e * R)).addScaledVector(Y, Math.sin(e * R));
+      const toward2 = from(58, 45).lerp(eclipsed === 'moon' ? from(40, 14) : from(30, 16), cT).normalize();
+      if (eclipse) {
+        const elevation = Math.asin(toward2.y) / R;
+        limitOrbit(eclipse.orbit, elevation, raw);
+        const { ua, ue } = eclipse.orbit;
+        if (ua || ue) {
+          const el = (elevation + ue) * R, az = Math.atan2(toward2.z, toward2.x) + ua * R;
+          toward2.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
+        }
+      }
+      const near = raw * Math.exp(-(eclipse?.orbit.uz ?? 0));
+      const shadow = eclipse && shadowAt(eclipse.at);
+      const moonPlace = eclipse && drawnMoon(eclipse.at, shadow!);
+      moonMaterial.uniforms.kind.value = 0;
+      earthMaterial.uniforms.kind.value = 0;
+      if (eclipse && shadow && moonPlace) {
+        eclipses.update(eclipse.at, shadow, moonPlace, { eT, cT, near }, palette);
+        const off = Math.hypot(shadow.ox, shadow.oy);
+        moonMaterial.uniforms.kind.value = (eT > 0 || gE > 0 && eclipse.open) && shadow.syz && off < shadow.rp + .4 ? 1 : 0;
+        moonMaterial.uniforms.shC.value.copy(offsetVector(eclipse.at.sun, shadow.ox, -shadow.oy)).divideScalar(MOON_RADIUS);
+        moonMaterial.uniforms.rU.value = shadow.ru / MOON_RADIUS;
+        moonMaterial.uniforms.rP.value = shadow.rp / MOON_RADIUS;
+        moonMaterial.uniforms.cop.value = smooth(.55, 1, inUmbra(shadow));
+        if (shadow.syz === 0 && off < 1.7 && eT > .5) {
+          earthMaterial.uniforms.kind.value = 2;
+          earthMaterial.uniforms.shC.value.copy(offsetVector(eclipse.at.sun, shadow.ox, shadow.oy));
+          earthMaterial.uniforms.rU.value = .035;
+          earthMaterial.uniforms.rP.value = .55;
+        }
+      } else {
+        eclipses.group.visible = false;
+      }
+      if (eT > 0 && moonPlace) {
+        moon.position.lerp(moonPlace, eT);
+        moon.scale.setScalar(mix(moon.scale.x, MOON_RADIUS, eT));
+        moon.lookAt(centre);
+        sun.position.lerp(sunDir.clone().multiplyScalar(12.5), eT);
+        sun.scale.setScalar(mix(sun.scale.x, 1.25, eT));
+        halo.position.copy(sun.position);
+        halo.scale.setScalar(mix(halo.scale.x, 5.6, eT));
+      }
 
       const onGround = 1 - smooth(0, .25, t);
       horizon.position.copy(up);
@@ -307,30 +449,40 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       horizon.visible = ecliptic.visible = onGround > 0;
 
       // camera: from behind the person to high above the plane of the Sun and Moon
-      const portrait = W / H < 1, spaceFov = 34, fov = mix(gfov, spaceFov, smooth(0, .8, t));
+      const portrait = W / H < 1, fov = mix(gfov, spaceFov, smooth(0, .8, t));
       camera.fov = fov;
       camera.updateProjectionMatrix();
       const heading = north.clone().multiplyScalar(Math.cos(yaw * R)).addScaledVector(east, Math.sin(yaw * R));
       const eye = up.clone().multiplyScalar(1.15).addScaledVector(heading, -.44);
       const forward = heading.clone().multiplyScalar(Math.cos(pitch * R)).addScaledVector(up, Math.sin(pitch * R));
-      const fit = 9.7, tan = Math.tan(spaceFov / 2 * R);
+      const fit = 9.7;
       const distance = Math.max(fit / (tan * W / H), fit / (tan * (H < 560 ? .80 : .84)));
       const above = new Vector3(0, 1, 0).multiplyScalar(Math.cos(12 * R)).addScaledVector(sunDir, -Math.sin(12 * R));
-      const from = eye.clone().normalize();
-      const turn = new Quaternion().setFromUnitVectors(from, above);
-      const toward = from.clone().applyQuaternion(new Quaternion().slerp(turn, smooth(.1, 1, t)));
-      camera.position.copy(toward).multiplyScalar(eye.length() * Math.pow(distance / eye.length(), t));
+      const target3 = new Vector3(), top = sunDir.clone();
+      let far = distance;
+      if (eT > 0) {
+        const lunar = eclipsed === 'moon';
+        target3.copy(sunDir).multiplyScalar(2.9)
+          .lerp(lunar ? sunDir.clone().multiplyScalar(-RING) : new Vector3(), cT).multiplyScalar(eT);
+        above.lerp(toward2, eT).normalize();
+        far = distance * Math.pow(whole * near / distance, eT);
+        top.lerp(Y, eT).normalize();
+      }
+      const start = eye.clone().normalize();
+      const turn = new Quaternion().setFromUnitVectors(start, above);
+      const toward = start.clone().applyQuaternion(new Quaternion().slerp(turn, smooth(.1, 1, t)));
+      camera.position.copy(toward).multiplyScalar(eye.length() * Math.pow(far / eye.length(), t)).addScaledVector(target3, t);
       if (t === 0) camera.position.copy(eye);
-      const look = (position: Vector3, ahead: Vector3, top: Vector3) =>
-        new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(position, position.clone().add(ahead), top));
+      const look = (position: Vector3, ahead: Vector3, upward: Vector3) =>
+        new Quaternion().setFromRotationMatrix(new Matrix4().lookAt(position, position.clone().add(ahead), upward));
       camera.quaternion.copy(look(eye, forward, up))
-        .slerp(look(camera.position, camera.position.clone().negate(), sunDir), smooth(0, .36, t));
+        .slerp(look(camera.position, target3.clone().sub(camera.position), top), smooth(0, .36, t));
       camera.setViewOffset(W, H, 0, Math.round((portrait ? -4 : -H * .01) * t), W, H);
       camera.updateMatrixWorld();
 
       // the person faces the camera and stands on up
       person.position.copy(up);
-      person.scale.setScalar(mix(.2, 1.5, smooth(.15, 1, t)));
+      person.scale.setScalar(mix(.2, mix(1.5, .42, eT), smooth(.15, 1, t)));
       const toCamera = camera.position.clone().sub(person.position);
       const x = up.clone().cross(toCamera).normalize(), z = x.clone().cross(up).normalize();
       person.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, up, z));
@@ -354,13 +506,16 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       }
       const names: Name[] = [];
       hits = [];
+      // the eclipse from the ground has no names on it
+      const onlyEclipse = gE > .5;
+      const inEclipseSpace = Boolean(eclipse?.open && !eclipse.ground);
       const project = (v: Vector3): [number, number] | null => {
         const q = v.clone().project(camera);
         return q.z < 1 && q.z > -1 ? [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H] : null;
       };
       const name = (v: Vector3, text: string, className: string, dy: number, more: Partial<Name> = {}) => {
         const q = project(v);
-        if (q) names.push({ at: () => [[q[0], q[1] + dy]], text, className, rank: 3, ...more });
+        if (q && text) names.push({ at: () => [[q[0], q[1] + dy]], text, className, rank: 3, ...more });
       };
       /** Where a tap reaches `v`; a word's place is its own, not its name's. */
       const target = (v: Vector3, hit: Omit<Hit, 'x' | 'y'>) => {
@@ -372,8 +527,9 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       const moonRadius = radius(moon.scale.x, moonAt.distanceTo(camera.position));
       const sunRadius = radius(sun.scale.x, sunAt.distanceTo(camera.position));
       if (moonShown > .3 && (t < .08 || t > .92)) target(moonAt, { verse: 'moon' });
-      if (moonShown > .3) name(moonAt, 'Moon' + (t < .1 && moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12, { rank: 0 });
-      if (sunShown > .3) name(sunAt, 'Sun' + (t < .1 && sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + (t > .5 ? 10 : 14));
+      // close up on a ring of Sun, the Moon's name would cover it
+      if (moonShown > .3) name(moonAt, onlyEclipse && newMoon || cT > .5 && eclipsed === 'sun' && near < .4 ? '' : 'Moon' + (t < .1 && moonAlt < -1 ? ' (below you)' : ''), '', moonRadius + 12, { rank: 0 });
+      if (sunShown > .3) name(sunAt, onlyEclipse ? '' : 'Sun' + (t < .1 && sunAlt < -1 ? ' (below you)' : ''), '', sunRadius + (t > .5 ? 10 : 14));
       /** A point, then places further and further from it, for a name that has to show. */
       const around = (x: number, y: number): [number, number][] => [
         [x, y], [x, y - 18], [x, y + 18], [x, y - 36], [x, y + 36],
@@ -381,7 +537,17 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
           .map(([i, j]) => [x + i * d, y + j * d] as [number, number])),
       ];
       // the ring names wait until the camera has all but arrived
-      if (t > .92) {
+      if (t > .92 && eclipse && shadow && moonPlace && eT > .9) {
+        const earthRadius = radius(1, camera.position.length());
+        for (const { at, text, className, word, dy } of eclipseNames(eclipse.at, shadow, eclipsed, near, moonPlace, earthRadius)) {
+          const q = project(at);
+          // Rahu and Ketu go before the Sun and Moon too, and move down when something is in the way
+          if (q && className === 'node') {
+            names.push({ at: () => [0, 22, 44, 66].map(down => [q[0], q[1] + dy + down]), text, className, rank: -1, word, anchor: q });
+          } else name(at, text, className, dy);
+          if (text === 'Earth') target(at, { verse: 'you' });
+        }
+      } else if (t > .92 && eT < .1) {
         for (const spaceName of spaceNames(moment, W)) {
           const { at, text, className, word, verse, rank = 3 } = spaceName;
           const q = project(at);
@@ -394,7 +560,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
         }
         target(new Vector3(), { verse: 'you' });
       }
-      if (t < .08) {
+      if (t < .08 && !onlyEclipse) {
         for (const [text, a] of [['North', 0], ['East', 90], ['South', 180], ['West', 270]] as const) {
           name(up.clone().addScaledVector(north, Math.cos(a * R) * 300).addScaledVector(east, Math.sin(a * R) * 300), text, 'dim', 10);
         }
@@ -460,19 +626,24 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       const titleRight = head.offsetLeft + Math.max(0, ...Array.from(head.children, line => (line as HTMLElement).offsetWidth));
       const clear: Box[] = [
         [-Infinity, -Infinity, titleRight, head.offsetTop + head.offsetHeight + 6],
-        [-Infinity, H - (W < 560 && !going ? 112 : 62), going ? 215 : 640, Infinity],
+        [-Infinity, H - (W < 560 && (inEclipseSpace || !going) ? 112 : 62), going && !inEclipseSpace ? 215 : 640, Infinity],
       ];
       const disc = (v: Vector3, r: number) => {
         const q = project(v);
         if (q) clear.push([q[0] - r, q[1] - r, q[0] + r, q[1] + r]);
       };
-      if (moon.visible) disc(moonAt, moonRadius);
-      if (sun.visible) disc(sunAt, sunRadius);
+      if (inEclipseSpace) {
+        // the hint to drag is under the title until the first turn; the shadows' names may lie on the Moon
+        if (!eclipse!.turned) clear.push([-Infinity, -Infinity, 250, 120]);
+      } else {
+        if (moon.visible) disc(moonAt, moonRadius);
+        if (sun.visible) disc(sunAt, sunRadius);
+      }
       if (t < .08) {
         // the child grows with the picture, and raises one arm to the right
         const feet = project(up.clone()), top = project(up.clone().multiplyScalar(1.2));
         if (feet && top) clear.push([top[0] - (feet[1] - top[1]) * .16, top[1], top[0] + (feet[1] - top[1]) * .24, feet[1]]);
-      } else {
+      } else if (!inEclipseSpace) {
         person.updateMatrixWorld();
         const corners = [[-.25, -.03], [.25, -.03], [-.25, .97], [.25, .97]]
           .map(([x, y]) => project(new Vector3(x, y, 0).applyMatrix4(person.matrixWorld)));
@@ -544,7 +715,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
         geometry?.dispose();
         if (material) (material as MeshBasicMaterial).dispose();
       });
-      for (const map of [earthMap, moonMap, haloMap, (person.material as MeshBasicMaterial).map]) map?.dispose();
+      for (const map of [earthMap, moonMap, haloMap, coronaMap, ...eclipses.group.children.map(o => ((o as Mesh).material as MeshBasicMaterial | undefined)?.map), (person.material as MeshBasicMaterial).map]) map?.dispose();
       renderer.dispose();
       tags.replaceChildren();
       ColorManagement.enabled = colorManagement;

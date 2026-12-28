@@ -10,6 +10,7 @@ import { clockText, panelDay, skyNumbers, tithiName, tithiWhy } from './panelTex
 import { MORE_VERSES, PANEL_VERSES, type VerseKey } from './panelVerses';
 import { R, RASHIS, rashiIndex, type Place, type SkyMoment } from './skyMath';
 import type { useTip } from './useTip';
+import { VerseText } from './VerseText';
 
 type Tip = ReturnType<typeof useTip>;
 
@@ -178,17 +179,8 @@ export function SkyPanel({ place, moment, day, now, verse, onVerse, related, onR
           {related && (
             <button ref={back} type="button" className="back" onClick={goBack}>Back to verse {shown.id}</button>
           )}
-          <p className="sa" lang="sa">{text.sanskrit[0]}<br />{text.sanskrit[1]}</p>
-          <p className="mean">{text.meaning}</p>
-          {!related && numbers && <p className="sum">{shown.sum(numbers, place.name)}</p>}
-          <details className="words">
-            <summary>Word by word</summary>
-            {text.words.map(([word, means], i) => <div key={i}><span lang="sa">{word}</span><span>{means}</span></div>)}
-          </details>
-          <p className="note">
-            Verse {text.id}. Meaning not checked yet by a Sanskrit reader.
-            {related ? [...new Set(text.corrections?.map(c => ` ${c.note}`))] : shown.note && ` ${shown.note}`}
-          </p>
+          <VerseText text={text} sum={!related && numbers && shown.sum(numbers, place.name)}
+            note={related ? [...new Set(text.corrections?.map(c => ` ${c.note}`))] : shown.note && ` ${shown.note}`} />
           {/* the button's own verse is credited at the foot of the page */}
           {related && (
             <p className="note">Sanskrit text: <a href={text.source.url}>Sanskrit Wikisource</a>, CC BY-SA 4.0.</p>
