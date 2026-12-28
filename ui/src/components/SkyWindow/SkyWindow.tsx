@@ -7,7 +7,10 @@ import type { Settings } from '../../types/panchangam';
 import { SavedNotice } from '../common/SavedNotice/SavedNotice';
 import { createGroundScene, type GroundScene } from './groundScene';
 import type { VerseKey } from './panelVerses';
-import { PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, sliderTime, toMoment, wordAt, type Place, type SkyMoment } from './skyMath';
+import {
+  PLACES, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, moonAndRashi, skyColours, sliderTime, toMoment, wordAt,
+  type Place, type SkyMoment,
+} from './skyMath';
 import { SkyPanel } from './SkyPanel';
 import { Note, OtherPages } from './SkyWindowLoading';
 import { useLook } from './useLook';
@@ -110,6 +113,7 @@ export function SkyWindow() {
     : [last.current.day, last.current.month].find(sky => sky && momentAt(sky.moments, now));
   const moment = useMemo(() => loaded ?? (lent ? momentAt(lent.moments, now) : null), [loaded, lent, now]);
   const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
+  const message = failed || Boolean(saved);
 
   // With no network and nothing for this moment, go to the time of the last saved sky.
   const stranded = live && !loaded && day.failed && day.settled;
@@ -130,6 +134,7 @@ export function SkyWindow() {
   const stage = useRef<HTMLElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const tags = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   const scene = useRef<GroundScene | null>(null);
   // the scene that already has its one redraw for late fonts
   const redrawnForFonts = useRef<GroundScene | null>(null);
@@ -163,7 +168,7 @@ export function SkyWindow() {
   useEffect(() => {
     let created: GroundScene;
     try {
-      created = createGroundScene(canvas.current!, tags.current!);
+      created = createGroundScene(canvas.current!, tags.current!, head.current!);
     } catch (error) {
       console.error(error);
       setNoPicture(true);
@@ -203,7 +208,8 @@ export function SkyWindow() {
       redrawnForFonts.current = drawn;
       document.fonts?.ready.then(() => { if (scene.current === drawn) draw(); });
     }
-  }, [moment, see, space, place, look, aim, draw]);
+    // a message under the title takes room from the names, so it draws again too
+  }, [moment, see, space, place, look, aim, draw, message]);
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -261,8 +267,15 @@ export function SkyWindow() {
 
   const find = (body: 'sun' | 'moon') => {
     if (!moment) return;
-    aim(body, moment, place, stage.current!.clientWidth, stage.current!.clientHeight);
-    if (altaz(directionOf(body, moment), frameAt(place, moment.gast)).alt < 0) setSee(true);
+    const { clientWidth, clientHeight } = stage.current!;
+    const frame = frameAt(place, moment.gast);
+    const below = altaz(directionOf(body, moment), frame).alt < 0;
+    aim(body, moment, place, clientWidth, clientHeight);
+    // with stars showing, the Moon's constellation comes into view with it
+    if (body === 'moon' && (see || below || skyColours(altaz(dirE(moment.sun), frame).alt).night > .5)) {
+      Object.assign(camera.current, aimAt(altaz(moonAndRashi(moment), frame), clientWidth, clientHeight));
+    }
+    if (below) setSee(true);
     draw();
   };
 
@@ -348,7 +361,7 @@ export function SkyWindow() {
           onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={tap} onPointerCancel={endDrag} />
         {/* the names are clickable through the canvas; focus is how a keyboard reaches them */}
         <div id="tags" ref={tags} onFocus={e => tip.showAt(e.target)} onBlur={tip.hide} />
-        <div className="head">
+        <div className="head" ref={head}>
           <h1>{space ? 'Sun, Moon and tithi' : `The sky above ${place.name}`}</h1>
           <p id="when">
             {place.name}, {format(place, now, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })}

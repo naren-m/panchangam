@@ -3,6 +3,8 @@
 // ecliptic north pole. No Sun or Moon position is computed here; they come
 // from /api/v1/sky-view.
 import { Quaternion, Vector3 } from 'three';
+import { RASHI_TABLE } from '../../data/rashis';
+import { ZLINES, ZODIAC_LINES } from '../../data/sky/zodiacLines';
 import { popularLocations } from '../../services/locationData';
 import type { SkySnapshot } from '../../services/skyViewApi';
 
@@ -39,6 +41,28 @@ export const dirE = (lon: number, lat = 0) =>
 const EPS = 23.436;
 /** Turns the equator frame into the ecliptic frame. */
 export const TILT = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), -EPS * R);
+
+/** A star's J2000 right ascension and declination as a direction in the sky frame of the date. */
+export const starDirection = (ra: number, dec: number, ms: number) => dirE(ra, dec).applyQuaternion(TILT)
+  .applyAxisAngle(new Vector3(0, 1, 0), precession(ms) * R);
+/** How far the equinox has moved since J2000, degrees. */
+export const precession = (ms: number) => .0139666 * (ms - 946728e6) / 31557600000;
+
+/** The stars along one of the star lines, as directions. */
+const lineStars = (line: number, ms: number) => {
+  const flat = ZLINES[line];
+  return Array.from({ length: flat.length / 2 }, (_, i) => starDirection(flat[2 * i], flat[2 * i + 1], ms));
+};
+/** The corners of the star lines of a rashi's constellation, as directions. */
+export const constellationStars = (rashi: number, ms: number) => ZODIAC_LINES[rashi].flatMap(line => lineStars(line, ms));
+/** Directions along the lines of a rashi's constellation, close enough together to measure from. */
+export const constellationLines = (rashi: number, ms: number) => ZODIAC_LINES[rashi].flatMap(line => {
+  const stars = lineStars(line, ms);
+  return stars.slice(1).flatMap((star, i) => [0, .25, .5, .75, 1].map(part => stars[i].clone().lerp(star, part)));
+});
+/** The middle of a rashi's constellation. */
+export const constellationMiddle = (rashi: number, ms: number) =>
+  constellationStars(rashi, ms).reduce((sum, star) => sum.add(star), new Vector3()).normalize();
 
 export interface Frame {
   up: Vector3;
@@ -138,7 +162,7 @@ export function momentAt(moments: SkyMoment[], ms: number): SkyMoment | null {
 }
 
 export const NAKSHATRAS = 'Ashwini,Bharani,Krittika,Rohini,Mrigashira,Ardra,Punarvasu,Pushya,Ashlesha,Magha,Purva Phalguni,Uttara Phalguni,Hasta,Chitra,Swati,Vishakha,Anuradha,Jyeshtha,Mula,Purva Ashadha,Uttara Ashadha,Shravana,Dhanishta,Shatabhisha,Purva Bhadrapada,Uttara Bhadrapada,Revati'.split(',');
-export const RASHIS = 'Mesha,Vrishabha,Mithuna,Karka,Simha,Kanya,Tula,Vrischika,Dhanu,Makara,Kumbha,Meena'.split(',');
+export const RASHIS = RASHI_TABLE.map(rashi => rashi.name);
 
 /** Degrees the Moon is ahead of the Sun, 0 to 360. */
 export const moonFromSun = (sun: number, moon: number) => mod(moon - sun, 360);
@@ -173,6 +197,49 @@ export function dateAt(timeZone: string, ms: number, shift: number): string {
   return new Date(Date.parse(day) + shift * 86_400_000).toISOString().slice(0, 10);
 }
 
+// Where each name in the picture goes, so that names cover neither each other nor what is kept clear.
+
+/** Left, top, right and bottom, in pixels. */
+export type Box = [number, number, number, number];
+
+export interface Label {
+  width: number;
+  height: number;
+  /** The centres to try, the best first. */
+  at: [number, number][];
+  /** Whether a centre is one to use only when no other has room. */
+  avoid?: (x: number, y: number) => boolean;
+  /** A lower rank is placed first, so a higher one gives way when there is no room. */
+  rank: number;
+}
+
+/** The left and top of each label, in the order given; null where there is no room. */
+export function placeLabels(
+  labels: Label[], keepClear: Box[], width: number, height: number,
+): ({ left: number; top: number } | null)[] {
+  const taken = [...keepClear];
+  const placed: ({ left: number; top: number } | null)[] = labels.map(() => null);
+  for (const i of labels.map((_, n) => n).sort((a, b) => labels[a].rank - labels[b].rank)) {
+    const label = labels[i];
+    let spare: { left: number; top: number } | null = null;
+    for (const [x, y] of label.at) {
+      if (x < -20 || x > width + 20 || y < 0 || y > height) continue;
+      const left = clamp(x - label.width / 2, 4, width - label.width - 4);
+      const top = clamp(y - label.height / 2, 4, height - label.height - 4);
+      const right = left + label.width, bottom = top + label.height;
+      if (taken.some(b => left < b[2] && right > b[0] && top < b[3] && bottom > b[1])) continue;
+      spare ??= { left, top };
+      if (label.avoid?.(left + label.width / 2, top + label.height / 2)) continue;
+      placed[i] = { left, top };
+      break;
+    }
+    placed[i] ??= spare;
+    const spot = placed[i];
+    if (spot) taken.push([spot.left - 3, spot.top - 1, spot.left + label.width + 3, spot.top + label.height + 1]);
+  }
+  return placed;
+}
+
 /** Something in the picture that a tap can open: a verse, or a word's meaning. */
 export interface Hit {
   x: number;
@@ -197,3 +264,7 @@ export function hitAt(hits: Hit[], x: number, y: number): Hit | undefined {
 /** The word under a mouse. */
 export const wordAt = (hits: Hit[], x: number, y: number): Hit | undefined =>
   hits.find(hit => hit.word && Math.abs(hit.x - x) < 36 && Math.abs(hit.y - y) < 24);
+
+/** Where "Find the Moon" looks when stars show: between the Moon and its rashi's constellation, so both are in view. */
+export const moonAndRashi = ({ moon, moonLatitude, ayanamsa, ms }: SkyMoment) =>
+  dirE(moon, moonLatitude).add(constellationMiddle(rashiIndex(moon, ayanamsa), ms)).normalize();
