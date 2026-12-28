@@ -1,5 +1,6 @@
 import type { Location } from '../types/panchangam';
 import { popularLocations, US_UK_LOCATION_COUNT } from './locationData';
+import { isBuiltIn, loadZoneLookup } from './placeZone';
 
 interface NominatimAddress {
   city?: string;
@@ -18,13 +19,39 @@ interface NominatimResult {
   address?: NominatimAddress;
 }
 
+/** Without zone_checked (added in #290), the zone may be a guess from an older version. */
+type StoredFavorite = Location & { zone_checked?: boolean };
+
+const isUnchecked = (place: StoredFavorite) => !place.zone_checked && !isBuiltIn(place);
+
 const FAVORITE_COORDINATE_TOLERANCE = 0.001;
 
 class LocationService {
   private readonly FAVORITES_KEY = 'panchangam_favorite_locations';
 
-  // Get user's favorite locations from localStorage
+  /** The favorites, with an empty time zone where it is not known. */
   getFavoriteLocations(): Location[] {
+    return this.storedFavorites().map(({ zone_checked, ...place }) =>
+      zone_checked || isBuiltIn(place) ? place : { ...place, timezone: '' });
+  }
+
+  /** Gives older favorites the zone of their coordinates. One with no known zone stays as it was. */
+  async correctFavorites(): Promise<void> {
+    try {
+      if (!this.storedFavorites().some(isUnchecked)) return;
+      const zoneAt = await loadZoneLookup();
+      // Read after the wait, so that a change from another tab is kept.
+      const corrected = this.storedFavorites().map(place => {
+        const timezone = isUnchecked(place) ? zoneAt(place.latitude, place.longitude) : null;
+        return timezone ? { ...place, timezone, zone_checked: true } : place;
+      });
+      localStorage.setItem(this.FAVORITES_KEY, JSON.stringify(corrected));
+    } catch {
+      return;
+    }
+  }
+
+  private storedFavorites(): StoredFavorite[] {
     try {
       const stored = localStorage.getItem(this.FAVORITES_KEY);
       const parsed = stored ? JSON.parse(stored) : [];
@@ -37,13 +64,13 @@ class LocationService {
   // Add location to favorites
   addToFavorites(location: Location): void {
     try {
-      const favorites = this.getFavoriteLocations();
+      const favorites = this.storedFavorites();
 
       // Check if already exists (prevent duplicates)
       const exists = favorites.some(fav => this.isSameFavoriteLocation(fav, location));
 
       if (!exists) {
-        favorites.unshift(location); // Add to beginning
+        favorites.unshift({ ...location, zone_checked: true }); // Add to beginning
 
         // Limit to 10 favorites
         if (favorites.length > 10) {
@@ -60,7 +87,7 @@ class LocationService {
   // Remove location from favorites
   removeFromFavorites(location: Location): void {
     try {
-      const favorites = this.getFavoriteLocations();
+      const favorites = this.storedFavorites();
       const filtered = favorites.filter(fav => !this.isSameFavoriteLocation(fav, location));
       localStorage.setItem(this.FAVORITES_KEY, JSON.stringify(filtered));
     } catch {
@@ -70,7 +97,7 @@ class LocationService {
 
   // Check if location is in favorites
   isFavorite(location: Location): boolean {
-    const favorites = this.getFavoriteLocations();
+    const favorites = this.storedFavorites();
     return favorites.some(fav => this.isSameFavoriteLocation(fav, location));
   }
 
@@ -232,11 +259,14 @@ class LocationService {
     const encodedQuery = encodeURIComponent(query);
     const url = `https://nominatim.openstreetmap.org/search?q=${encodedQuery}&format=json&limit=10&addressdetails=1`;
 
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'PanchangamApp/1.0 (https://panchangam.app)'
-      }
-    });
+    const [zoneAt, response] = await Promise.all([
+      loadZoneLookup(),
+      fetch(url, {
+        headers: {
+          'User-Agent': 'PanchangamApp/1.0 (https://panchangam.app)'
+        }
+      })
+    ]);
 
     if (!response.ok) {
       throw new Error(`Geocoding API error: ${response.status}`);
@@ -244,13 +274,15 @@ class LocationService {
 
     const data = await response.json() as NominatimResult[];
 
-    return data.map((item) => ({
-      name: this.formatLocationName(item),
-      latitude: parseFloat(item.lat),
-      longitude: parseFloat(item.lon),
-      timezone: this.inferTimezone(parseFloat(item.lat), parseFloat(item.lon)),
-      region: this.extractRegion(item)
-    }));
+    return data.flatMap((item) => {
+      const latitude = parseFloat(item.lat);
+      const longitude = parseFloat(item.lon);
+      const timezone = zoneAt(latitude, longitude);
+      // A place whose zone is not known is left out, because its times would be a guess.
+      return timezone
+        ? [{ name: this.formatLocationName(item), latitude, longitude, timezone, region: this.extractRegion(item) }]
+        : [];
+    });
   }
 
   private formatLocationName(item: NominatimResult): string {
@@ -281,53 +313,6 @@ class LocationService {
   private extractRegion(item: NominatimResult): string {
     const address = item.address || {};
     return address.state || address.region || address.country || 'Unknown';
-  }
-
-  private inferTimezone(latitude: number, longitude: number): string {
-    // Simple timezone inference based on longitude
-    // This is a basic implementation - for production, you'd want a proper timezone API
-
-    // US timezones
-    if (latitude > 25 && latitude < 49 && longitude > -125 && longitude < -66) {
-      if (longitude > -90) return "America/New_York";
-      if (longitude > -105) return "America/Chicago";
-      if (longitude > -120) return "America/Denver";
-      return "America/Los_Angeles";
-    }
-
-    // Alaska
-    if (latitude > 60 && longitude > -170 && longitude < -140) {
-      return "America/Anchorage";
-    }
-
-    // Hawaii
-    if (latitude > 18 && latitude < 23 && longitude > -162 && longitude < -154) {
-      return "Pacific/Honolulu";
-    }
-
-    // India
-    if (latitude > 6 && latitude < 38 && longitude > 68 && longitude < 98) {
-      return "Asia/Kolkata";
-    }
-
-    // Europe (rough approximation)
-    if (latitude > 35 && latitude < 70 && longitude > -10 && longitude < 40) {
-      if (longitude < 15) return "Europe/London";
-      return "Europe/Berlin";
-    }
-
-    // Australia (rough approximation)
-    if (latitude > -45 && latitude < -10 && longitude > 110 && longitude < 155) {
-      return "Australia/Sydney";
-    }
-
-    // Default fallback based on longitude
-    const utcOffset = Math.round(longitude / 15);
-    if (utcOffset >= -12 && utcOffset <= 12) {
-      return `Etc/GMT${utcOffset <= 0 ? '+' : '-'}${Math.abs(utcOffset)}`;
-    }
-
-    return "UTC";
   }
 }
 

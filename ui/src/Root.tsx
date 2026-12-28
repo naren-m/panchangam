@@ -1,5 +1,6 @@
 import { Suspense, lazy, useRef, useSyncExternalStore } from 'react';
 import App from './App.tsx';
+import { SavedPlaceCheck } from './components/LocationPicker/SavedPlaceCheck';
 import { SkyWindowLoading } from './components/SkyWindow/SkyWindowLoading';
 
 const SkyWindow = lazy(() => import('./components/SkyWindow/SkyWindow').then(m => ({ default: m.SkyWindow })));
@@ -19,7 +20,7 @@ export function Root() {
     window.location.hash = '#sky-window';
     window.scrollTo?.(0, 0);
   };
-  if (hash !== '' && hash !== '#sky-window') return <App onBirthSky={openBirthSky} />;
+  if (hash !== '' && hash !== '#sky-window') return <SavedPlaceCheck><App onBirthSky={openBirthSky} /></SavedPlaceCheck>;
   return (
     <Suspense fallback={<SkyWindowLoading />}>
       <SkyWindow openBirth={birth.current} onBirth={id => { birth.current = id; }} />
