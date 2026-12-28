@@ -186,6 +186,43 @@ describe('Read the book page', () => {
       .toEqual(ids.map(id => `book-${id.split('.').map(Number).join('-')}`));
   });
 
+  it('lists the verses that speak of a term, by button and by search, and says a program found them', async () => {
+    render(<BookChapters />);
+    const NOTICE = 'Found by a program. Some may be wrong or missing.';
+    const shown = () => screen.queryAllByRole('listitem').filter(item => item.id).map(item => item.id.slice(5));
+    const button = (name: string) => within(screen.getByRole('group', { name: 'Verses that speak of' })).getByRole('button', { name });
+    const search = (value: string) => fireEvent.change(screen.getByRole('searchbox'), { target: { value } });
+    expect(screen.queryByText(NOTICE)).toBeNull();
+
+    fireEvent.click(button('tithis'));
+    expect(await screen.findByText(/Verses found: \d+/)).toHaveTextContent(`Verses found: ${shown().length}`);
+    expect(shown()).toEqual(expect.arrayContaining(['2-64', '2-66', '14-12', '14-14']));
+    expect(shown()).not.toContain('1-37');
+    expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    expect(button('tithis')).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(button('the Moon'));
+    expect(shown()).toEqual(expect.arrayContaining(['2-66', '10-1', '14-12']));
+    expect(button('tithis')).toHaveAttribute('aria-pressed', 'false');
+
+    // 4.02 has no English, so only the term finds it. Mercury's search word is not in the Sanskrit or the English.
+    for (const [query, id] of [['Moon', '4-2'], ['the moon', '4-2'], ['budha', '9-8']]) {
+      search(query);
+      expect(shown()).toContain(id);
+      expect(screen.getByText(NOTICE)).toBeInTheDocument();
+    }
+    expect(button('the Moon')).toHaveAttribute('aria-pressed', 'false');
+    search('stretch');
+    expect(shown()).toContain('2-64');
+    expect(screen.queryByText(NOTICE)).toBeNull();
+
+    fireEvent.click(button('Mount Meru'));
+    expect(screen.getByRole('searchbox')).toHaveValue('');
+    fireEvent.click(button('Mount Meru'));
+    expect(shown()).toEqual([]);
+    expect(screen.getByRole('button', { name: '1. Average motion' })).toBeInTheDocument();
+  });
+
   it.each(['on load', 'from another view', 'on the book'])('opens a link to verse 12.53 %s', async when => {
     const scrolled: string[] = [];
     Element.prototype.scrollIntoView = function (this: Element) { scrolled.push(this.id); };
