@@ -1,7 +1,7 @@
 {
 "note":"Draft word splits made by a program. Not checked by a Sanskrit reader. Some are wrong, and some words are missing.",
 "pieces":"[piece as it stands in the verse, dictionary form]",
-"tool":"Sanskrit Analyzer 0.1.0, 2026-12-27",
+"tool":"Sanskrit Analyzer, 2026-12-27",
 "text":"First 16 hex digits of the SHA-256 of the verse lines in ui/src/data/suryaSiddhantaBook.json, joined by a newline",
 "missing":[],
 "verses":[
