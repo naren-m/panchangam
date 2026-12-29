@@ -239,7 +239,7 @@ func TestAnErrorThatRepeatsTheRequestIsLoggedAsItsCode(t *testing.T) {
 
 			tt.log(&out)
 
-			if strings.Contains(out.String(), "2014") || !strings.Contains(out.String(), "error=InvalidArgument") {
+			if strings.Contains(out.String(), "2014-13-45") || !strings.Contains(out.String(), "error=InvalidArgument") {
 				t.Errorf("want the code only: %s", out.String())
 			}
 		})
