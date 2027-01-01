@@ -100,12 +100,15 @@ export function aimAt({ alt, az }: { alt: number; az: number }, width: number, h
 
 export type Rgb = [number, number, number];
 
-const lerpRgb = (a: number, b: number, t: number): Rgb =>
-  [16, 8, 0].map(k => mix((a >> k) & 255, (b >> k) & 255, t) / 255) as Rgb;
+const rgb = (colour: number) => [16, 8, 0].map(k => ((colour >> k) & 255) / 255) as Rgb;
 const lerp3 = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
 /** The Sun is up while its centre is above this: refraction plus its radius, as in astronomy/eclipse.go. */
 export const SUN_UP = -.833;
+
+/** The orange and violet of a low Sun. */
+const SUNSET_LOW = rgb(0xc2603f);
+const SUNSET_TOP = rgb(0x2a2757);
 
 /**
  * The colours of the day, from the Sun's altitude in degrees. A covered Sun dims it:
@@ -114,11 +117,15 @@ export const SUN_UP = -.833;
 export function skyColours(sunAltitude: number, light = 1, total = 0) {
   const day = smooth(-8, 4, sunAltitude) * mix(total > .5 ? 0 : .12, 1, light);
   const dusk = smooth(-18, -4, sunAltitude) * mix(.42, 1, light);
+  const sunset = smooth(-9, -1, sunAltitude) * (1 - smooth(3, 14, sunAltitude));
+  // the tint goes on before a covered Sun dims the sky, so an eclipse at sunset is still darker
+  const low = (colour: number) => lerp3(rgb(colour), SUNSET_LOW, sunset * .85);
+  const top = (colour: number) => lerp3(rgb(colour), SUNSET_TOP, sunset * .55);
   return {
     day,
     night: Math.max(1 - smooth(-14, -3, sunAltitude), total * .75),
-    top: lerp3(lerpRgb(0x04060c, 0x16233f, dusk), lerpRgb(0x1c558f, 0x1c558f, 1), day),
-    low: lerp3(lerpRgb(0x0d1420, 0x57506a, dusk), lerpRgb(0x9dbfd6, 0x9dbfd6, 1), day),
+    top: lerp3(lerp3(rgb(0x04060c), top(0x16233f), dusk), top(0x1c558f), day),
+    low: lerp3(lerp3(rgb(0x0d1420), low(0x57506a), dusk), low(0x9dbfd6), day),
     glow: smooth(-12, -2, sunAltitude) * (1 - smooth(4, 16, sunAltitude)),
   };
 }

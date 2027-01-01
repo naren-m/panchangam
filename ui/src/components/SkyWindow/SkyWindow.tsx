@@ -2,26 +2,34 @@
 // docs/prototypes/204-sky-window/index.html. The first page. The eclipse view (#237)
 // is ported from docs/prototypes/eclipse/index.html.
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { useSavedBirthdays } from '../../hooks/useBirthdays';
 import { useDaySky } from '../../hooks/useDaySky';
 import type { SavedPerson } from '../../services/birthdayStorage';
 import type { ComingEclipse } from '../../services/eclipseApi';
 import { lastSavedAt, mergeSpans, type SavedSpan } from '../../services/savedSky';
 import type { Settings } from '../../types/panchangam';
+import { instantsAt } from '../../utils/placeTime';
 import { SavedNotice } from '../common/SavedNotice/SavedNotice';
+import { sunAltitude } from './almanac';
 import { BirthChooser, MoonThatDay } from './BirthPanel';
 import { birthBase, birthSky } from './birthSky';
+import { DayTab } from './DayTab';
 import { eclipseName } from './eclipseMath';
 import { EclipsePanel } from './EclipsePanel';
 import { eclipseClock } from './eclipseText';
 import type { EclipseVerseKey } from './eclipseVerses';
 import { createGroundScene, type GroundScene } from './groundScene';
+import { MonthTab } from './MonthTab';
+import { NowWidget } from './NowWidget';
 import type { VerseKey } from './panelVerses';
+import { rightNow } from './rightNow';
 import {
   NAKSHATRAS, PLACES, SUN_UP, aimAt, altaz, clamp, dateAt, dirE, frameAt, hitAt, mix, momentAt, moonAndRashi, nakshatraIndex, skyColours,
-  sliderTime, toMoment, wordAt, type Place, type SkyMoment,
+  sliderTime, toMoment, wordAt, type Box, type Place, type SkyMoment,
 } from './skyMath';
 import { SkyPanel } from './SkyPanel';
+import { DayPicker, SkyTabs, TabPanel, type Tab } from './SkyTabs';
 import { Note, OtherPages } from './SkyWindowLoading';
 import { calm, useEclipse, type EclipseCamera, type EclipseSky, type Flight } from './useEclipse';
 import { useLook } from './useLook';
@@ -36,6 +44,8 @@ const LOCATE_TIMEOUT_MS = 10_000;
 const MINE = -1;
 /** The list's value for a birth place. */
 const BORN = -2;
+/** From this width the panel is beside the picture, as in SkyWindow.css. */
+const WIDE = 680;
 const HALF_MONTH_MINUTES = 21_600;
 const CAMERA_MOVE_MS = 2600;
 /** For a birth by day: how long the true sky shows, and how long its light takes to fade. */
@@ -94,6 +104,13 @@ interface LoadedSky {
 
 const directionOf = (body: 'sun' | 'moon', m: SkyMoment) =>
   body === 'sun' ? dirE(m.sun) : dirE(m.moon, m.moonLatitude);
+/** Where the widget lies over the picture, if it does: on a phone it comes after it. */
+function widgetBox(widget: HTMLElement | null, stage: HTMLElement): Box | undefined {
+  if (!widget) return undefined;
+  const a = widget.getBoundingClientRect(), b = stage.getBoundingClientRect();
+  return a.top < b.bottom && a.height > 0
+    ? [a.left - b.left - 6, a.top - b.top - 6, a.right - b.left + 6, a.bottom - b.top + 6] : undefined;
+}
 const altitudeOf = (body: 'sun' | 'moon', m: SkyMoment, place: Place) =>
   altaz(directionOf(body, m), frameAt(place, m.gast)).alt;
 
@@ -128,6 +145,7 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   const [verse, setVerse] = useState<VerseKey>('you');
   const [related, setRelated] = useState<string>();
   const [eclipseVerse, setEclipseVerse] = useState<EclipseVerseKey>('when');
+  const [chosenTab, setChosenTab] = useState<Tab>('Sky');
   const { light, look, toggle } = useLook();
   const tip = useTip();
   const book = useRef<HTMLDivElement>(null);
@@ -162,6 +180,7 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   const lent = loaded || noMoment ? undefined
     : [last.current.day, last.current.month].find(sky => sky && momentAt(sky.moments, now));
   const moment = useMemo(() => loaded ?? (lent ? momentAt(lent.moments, now) : null), [loaded, lent, now]);
+  const facts = useMemo(() => rightNow(place, now, loaded, panel.day), [place, now, loaded, panel.day]);
   const saved = mergeSpans([day.saved, monthSky.saved, panel.saved]);
   const message = failed || Boolean(saved);
 
@@ -189,6 +208,7 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   // the scene that already has its one redraw for late fonts
   const redrawnForFonts = useRef<GroundScene | null>(null);
   const acts = useRef<HTMLDivElement>(null);
+  const widget = useRef<HTMLElement>(null);
   const titleLine = useRef<HTMLHeadingElement>(null);
   const camera = useRef<EclipseCamera & { yaw: number; pitch: number; gfov: number; through: number }>(
     { yaw: 0, pitch: 14, gfov: 76, through: 1, zoom: 0, eT: 0, cT: 0, gE: 0, orbit: { ua: 0, ue: 0, uz: 0 } });
@@ -227,6 +247,7 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
       place: eclipsed?.open ? eclipsed.place : at, moment: shown, see: through, space: away, look: colours, ...view,
       // a birth sky's buttons can have lines above them, so names keep off those too
       buttons: drewBirth.current ? acts.current!.offsetHeight + 16 : undefined,
+      widget: widgetBox(widget.current, stage.current!),
       eclipse: eclipsed ? { at: eclipsed.moment, body: eclipsed.body, turned: eclipsed.turned, open: eclipsed.open, ground: eclipsed.ground, eT, cT, gE, orbit } : undefined,
     });
   }, []);
@@ -272,6 +293,9 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   };
   const eclipse = useEclipse({ place, sky, camera, draw, fly, aim: aimAtEclipse });
   const eclipsed = eclipse.view;
+  // the widget and the tabs are about today or a day picked; a birth and an eclipse have words of their own
+  const tabbed = !eclipsed && !birth;
+  const tab = tabbed ? chosenTab : 'Sky';
   /** The eclipse view from space, where a drag turns the whole picture. */
   const eclipseInSpace = () => Boolean(sky.current?.open && !sky.current.ground);
 
@@ -482,7 +506,11 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   const openVerse = (key: VerseKey) => {
     // the eclipse has its own verses, and a tap on its Earth or Moon opens the first
     if (eclipsed) setEclipseVerse('rahu');
-    else chooseVerse(key);
+    else {
+      // the verses are on the Sky tab, which has to be on show before the page can go there
+      flushSync(() => setChosenTab('Sky'));
+      chooseVerse(key);
+    }
     book.current?.scrollIntoView?.({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
   };
 
@@ -596,6 +624,31 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
     setOffset(0);
   };
 
+  /** Shows the sky of a moment, in its tab as before. On a phone the picture is further up, so the page goes there. */
+  const jump = (ms: number) => {
+    stopReveal();
+    setLive(false);
+    setBase(ms);
+    setOffset(0);
+  };
+  const goTo = (ms: number) => {
+    jump(ms);
+    if (window.innerWidth < WIDE) stage.current!.scrollIntoView?.({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+  };
+  // The clock time stays, but a day starts at its sunrise: before that the day on show would be the one before, so noon is shown.
+  const goToDay = (date: string) => {
+    const clock = new Intl.DateTimeFormat('en-GB', { timeZone: place.timezone, ...CLOCK, hour: '2-digit', hourCycle: 'h23' }).format(now);
+    const [same] = instantsAt(place.timezone, date, clock);
+    const early = clock < '12:00' && (same === undefined || sunAltitude(place, same) < SUN_UP);
+    jump(early || same === undefined ? instantsAt(place.timezone, date, '12:00')[0] : same);
+  };
+  const openDay = () => {
+    flushSync(() => setChosenTab('Day'));
+    const day = document.getElementById('tab-Day');
+    day?.focus({ preventScroll: true });
+    day?.scrollIntoView?.({ behavior: calm() ? 'auto' : 'smooth', block: 'start' });
+  };
+
   const choosePlace = (index: number) => {
     if (index === BORN) return;
     if (birth) backToNow();
@@ -654,8 +707,12 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
   const birthClock = birth?.person.birthTime
     && new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', ...CLOCK }).format(Date.parse(`2000-01-01T${birth.person.birthTime}Z`));
 
+  const skyPanel = (
+    <SkyPanel place={place} moment={loaded} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} birth={Boolean(birth)} />
+  );
+
   return (
-    <main className={eclipsed ? 'sky-window eclipsing' : 'sky-window'} data-look={look}>
+    <main className={eclipsed ? 'sky-window eclipsing' : tabbed ? 'sky-window with-now' : 'sky-window'} data-look={look}>
       <link rel="stylesheet" href={FONTS} />
       <section id="stage" ref={stage} aria-label="Sky picture">
         <canvas id="gl" ref={canvas} role="img"
@@ -713,7 +770,9 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
           )}
         </div>
       </section>
+      {tabbed && <NowWidget place={place} now={now} live={live} facts={facts} slim={space} onDay={openDay} widgetRef={widget} />}
       <section className="panel">
+        {tabbed && <SkyTabs tab={tab} onTab={setChosenTab} />}
         {!eclipsed && (
           <div className="row">
             <div className="seg" role="group" aria-label="Slider length" hidden={noMoment}>
@@ -747,9 +806,18 @@ export function SkyWindow({ openBirth, onBirth }: SkyWindowProps = {}) {
             )}
             {eclipsed ? (
               <EclipsePanel view={eclipsed} verse={eclipseVerse} onVerse={setEclipseVerse} onEclipse={pickEclipse} bookRef={book} />
-            ) : (
-              <SkyPanel place={place} moment={loaded} day={panel.day} now={now} verse={verse} onVerse={chooseVerse} related={related} onRelated={setRelated} bookRef={book} tip={tip} birth={Boolean(birth)} />
-            )}
+            ) : tabbed ? (
+              <>
+                <DayPicker date={dateAt(place.timezone, now, 0)} onPick={goToDay} />
+                <TabPanel tab="Sky" chosen={tab}>{skyPanel}</TabPanel>
+                <TabPanel tab="Day" chosen={tab} className="view">
+                  {tab === 'Day' && <DayTab timeZone={place.timezone} facts={facts} onGo={goTo} />}
+                </TabPanel>
+                <TabPanel tab="Month" chosen={tab} className="view">
+                  {tab === 'Month' && <MonthTab timeZone={place.timezone} now={now} facts={facts} onGo={goTo} />}
+                </TabPanel>
+              </>
+            ) : skyPanel}
           </>
         )}
         <div className="row place">

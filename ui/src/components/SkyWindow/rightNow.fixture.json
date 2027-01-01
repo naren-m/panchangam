@@ -1,0 +1,196 @@
+{
+ "days": {
+  "Milpitas 2026-12-30": {
+   "date": "2026-12-30",
+   "timezone": "America/Los_Angeles",
+   "sunrise_time": "07:21:33",
+   "lunar_month": {"amanta": "Margashirsha", "purnimanta": "Pausha", "amanta_full_moon_nakshatra": 6, "purnimanta_full_moon_nakshatra": 8},
+   "events": [
+    {"name": "Rahu Kalam", "time": "12:09:51", "event_type": "RAHU_KALAM"},
+    {"name": "Yamagandam", "time": "08:33:37", "event_type": "YAMAGANDAM"},
+    {"name": "Gulika Kalam", "time": "10:57:46", "event_type": "GULIKA_KALAM"}
+   ],
+   "limb_intervals": [
+    {"kind": "TITHI", "number": 23, "name": "Ashtami", "start": "2026-12-29T23:07:27-08:00", "end": "2026-12-30T23:03:28-08:00"},
+    {"kind": "TITHI", "number": 24, "name": "Navami", "start": "2026-12-30T23:03:28-08:00", "end": "2026-12-31T23:41:02-08:00"}
+   ],
+   "muhurtas": [
+    {"number": 1, "name": "Rudra", "start": "2026-12-30T07:21:33-08:00", "end": "2026-12-30T07:59:59-08:00"},
+    {"number": 2, "name": "Sarpa", "start": "2026-12-30T07:59:59-08:00", "end": "2026-12-30T08:38:25-08:00"},
+    {"number": 3, "name": "Mitra", "start": "2026-12-30T08:38:25-08:00", "end": "2026-12-30T09:16:52-08:00"},
+    {"number": 4, "name": "Pitri", "start": "2026-12-30T09:16:52-08:00", "end": "2026-12-30T09:55:18-08:00"},
+    {"number": 5, "name": "Vasu", "start": "2026-12-30T09:55:18-08:00", "end": "2026-12-30T10:33:45-08:00"},
+    {"number": 6, "name": "Vara", "start": "2026-12-30T10:33:45-08:00", "end": "2026-12-30T11:12:11-08:00"},
+    {"number": 7, "name": "Vishvedeva", "start": "2026-12-30T11:12:11-08:00", "end": "2026-12-30T11:50:37-08:00"},
+    {"number": 8, "name": "Abhijit", "start": "2026-12-30T11:50:37-08:00", "end": "2026-12-30T12:29:04-08:00"},
+    {"number": 9, "name": "Brahma", "start": "2026-12-30T12:29:04-08:00", "end": "2026-12-30T13:07:30-08:00"},
+    {"number": 10, "name": "Indra", "start": "2026-12-30T13:07:30-08:00", "end": "2026-12-30T13:45:57-08:00"},
+    {"number": 11, "name": "Indragni", "start": "2026-12-30T13:45:57-08:00", "end": "2026-12-30T14:24:23-08:00"},
+    {"number": 12, "name": "Daitya", "start": "2026-12-30T14:24:23-08:00", "end": "2026-12-30T15:02:49-08:00"},
+    {"number": 13, "name": "Varuna", "start": "2026-12-30T15:02:49-08:00", "end": "2026-12-30T15:41:16-08:00"},
+    {"number": 14, "name": "Aryaman", "start": "2026-12-30T15:41:16-08:00", "end": "2026-12-30T16:19:42-08:00"},
+    {"number": 15, "name": "Bhaga", "start": "2026-12-30T16:19:42-08:00", "end": "2026-12-30T16:58:09-08:00"},
+    {"number": 16, "name": "Ishvara", "start": "2026-12-30T16:58:09-08:00", "end": "2026-12-30T17:55:43-08:00"},
+    {"number": 17, "name": "Ajapada", "start": "2026-12-30T17:55:43-08:00", "end": "2026-12-30T18:53:18-08:00"},
+    {"number": 18, "name": "Ahirbudhnya", "start": "2026-12-30T18:53:18-08:00", "end": "2026-12-30T19:50:52-08:00"},
+    {"number": 19, "name": "Pushan", "start": "2026-12-30T19:50:52-08:00", "end": "2026-12-30T20:48:27-08:00"},
+    {"number": 20, "name": "Nasatya", "start": "2026-12-30T20:48:27-08:00", "end": "2026-12-30T21:46:01-08:00"},
+    {"number": 21, "name": "Yama", "start": "2026-12-30T21:46:01-08:00", "end": "2026-12-30T22:43:36-08:00"},
+    {"number": 22, "name": "Vahni", "start": "2026-12-30T22:43:36-08:00", "end": "2026-12-30T23:41:10-08:00"},
+    {"number": 23, "name": "Dhata", "start": "2026-12-30T23:41:10-08:00", "end": "2026-12-31T00:38:45-08:00"},
+    {"number": 24, "name": "Shashi", "start": "2026-12-31T00:38:45-08:00", "end": "2026-12-31T01:36:19-08:00"},
+    {"number": 25, "name": "Aditya", "start": "2026-12-31T01:36:19-08:00", "end": "2026-12-31T02:33:54-08:00"},
+    {"number": 26, "name": "Guru", "start": "2026-12-31T02:33:54-08:00", "end": "2026-12-31T03:31:28-08:00"},
+    {"number": 27, "name": "Achyuta", "start": "2026-12-31T03:31:28-08:00", "end": "2026-12-31T04:29:03-08:00"},
+    {"number": 28, "name": "Arka", "start": "2026-12-31T04:29:03-08:00", "end": "2026-12-31T05:26:37-08:00"},
+    {"number": 29, "name": "Tvashta", "start": "2026-12-31T05:26:37-08:00", "end": "2026-12-31T06:24:12-08:00"},
+    {"number": 30, "name": "Vayu", "start": "2026-12-31T06:24:12-08:00", "end": "2026-12-31T07:21:47-08:00"}
+   ]
+  },
+  "Milpitas 2026-12-31": {
+   "date": "2026-12-31",
+   "timezone": "America/Los_Angeles",
+   "sunrise_time": "07:21:47",
+   "lunar_month": {"amanta": "Margashirsha", "purnimanta": "Pausha", "amanta_full_moon_nakshatra": 6, "purnimanta_full_moon_nakshatra": 8},
+   "events": [
+    {"name": "Rahu Kalam", "time": "13:22:28", "event_type": "RAHU_KALAM"},
+    {"name": "Yamagandam", "time": "07:21:47", "event_type": "YAMAGANDAM"},
+    {"name": "Gulika Kalam", "time": "09:46:03", "event_type": "GULIKA_KALAM"}
+   ],
+   "limb_intervals": [
+    {"kind": "TITHI", "number": 24, "name": "Navami", "start": "2026-12-30T23:03:30-08:00", "end": "2026-12-31T23:41:03-08:00"},
+    {"kind": "TITHI", "number": 25, "name": "Dashami", "start": "2026-12-31T23:41:03-08:00", "end": "2027-01-02T00:55:09-08:00"}
+   ],
+   "muhurtas": [
+    {"number": 1, "name": "Rudra", "start": "2026-12-31T07:21:47-08:00", "end": "2026-12-31T08:00:15-08:00"},
+    {"number": 2, "name": "Sarpa", "start": "2026-12-31T08:00:15-08:00", "end": "2026-12-31T08:38:43-08:00"},
+    {"number": 3, "name": "Mitra", "start": "2026-12-31T08:38:43-08:00", "end": "2026-12-31T09:17:12-08:00"},
+    {"number": 4, "name": "Pitri", "start": "2026-12-31T09:17:12-08:00", "end": "2026-12-31T09:55:40-08:00"},
+    {"number": 5, "name": "Vasu", "start": "2026-12-31T09:55:40-08:00", "end": "2026-12-31T10:34:09-08:00"},
+    {"number": 6, "name": "Vara", "start": "2026-12-31T10:34:09-08:00", "end": "2026-12-31T11:12:37-08:00"},
+    {"number": 7, "name": "Vishvedeva", "start": "2026-12-31T11:12:37-08:00", "end": "2026-12-31T11:51:05-08:00"},
+    {"number": 8, "name": "Abhijit", "start": "2026-12-31T11:51:05-08:00", "end": "2026-12-31T12:29:34-08:00"},
+    {"number": 9, "name": "Brahma", "start": "2026-12-31T12:29:34-08:00", "end": "2026-12-31T13:08:02-08:00"},
+    {"number": 10, "name": "Indra", "start": "2026-12-31T13:08:02-08:00", "end": "2026-12-31T13:46:31-08:00"},
+    {"number": 11, "name": "Indragni", "start": "2026-12-31T13:46:31-08:00", "end": "2026-12-31T14:24:59-08:00"},
+    {"number": 12, "name": "Daitya", "start": "2026-12-31T14:24:59-08:00", "end": "2026-12-31T15:03:27-08:00"},
+    {"number": 13, "name": "Varuna", "start": "2026-12-31T15:03:27-08:00", "end": "2026-12-31T15:41:56-08:00"},
+    {"number": 14, "name": "Aryaman", "start": "2026-12-31T15:41:56-08:00", "end": "2026-12-31T16:20:24-08:00"},
+    {"number": 15, "name": "Bhaga", "start": "2026-12-31T16:20:24-08:00", "end": "2026-12-31T16:58:53-08:00"},
+    {"number": 16, "name": "Ishvara", "start": "2026-12-31T16:58:53-08:00", "end": "2026-12-31T17:56:25-08:00"},
+    {"number": 17, "name": "Ajapada", "start": "2026-12-31T17:56:25-08:00", "end": "2026-12-31T18:53:57-08:00"},
+    {"number": 18, "name": "Ahirbudhnya", "start": "2026-12-31T18:53:57-08:00", "end": "2026-12-31T19:51:30-08:00"},
+    {"number": 19, "name": "Pushan", "start": "2026-12-31T19:51:30-08:00", "end": "2026-12-31T20:49:02-08:00"},
+    {"number": 20, "name": "Nasatya", "start": "2026-12-31T20:49:02-08:00", "end": "2026-12-31T21:46:34-08:00"},
+    {"number": 21, "name": "Yama", "start": "2026-12-31T21:46:34-08:00", "end": "2026-12-31T22:44:07-08:00"},
+    {"number": 22, "name": "Vahni", "start": "2026-12-31T22:44:07-08:00", "end": "2026-12-31T23:41:39-08:00"},
+    {"number": 23, "name": "Dhata", "start": "2026-12-31T23:41:39-08:00", "end": "2027-01-01T00:39:11-08:00"},
+    {"number": 24, "name": "Shashi", "start": "2027-01-01T00:39:11-08:00", "end": "2027-01-01T01:36:44-08:00"},
+    {"number": 25, "name": "Aditya", "start": "2027-01-01T01:36:44-08:00", "end": "2027-01-01T02:34:16-08:00"},
+    {"number": 26, "name": "Guru", "start": "2027-01-01T02:34:16-08:00", "end": "2027-01-01T03:31:48-08:00"},
+    {"number": 27, "name": "Achyuta", "start": "2027-01-01T03:31:48-08:00", "end": "2027-01-01T04:29:21-08:00"},
+    {"number": 28, "name": "Arka", "start": "2027-01-01T04:29:21-08:00", "end": "2027-01-01T05:26:53-08:00"},
+    {"number": 29, "name": "Tvashta", "start": "2027-01-01T05:26:53-08:00", "end": "2027-01-01T06:24:25-08:00"},
+    {"number": 30, "name": "Vayu", "start": "2027-01-01T06:24:25-08:00", "end": "2027-01-01T07:21:58-08:00"}
+   ]
+  },
+  "Milpitas 2027-01-07": {
+   "date": "2027-01-07",
+   "timezone": "America/Los_Angeles",
+   "sunrise_time": "07:22:26",
+   "lunar_month": {"amanta": "Margashirsha", "purnimanta": "Pausha", "amanta_full_moon_nakshatra": 6, "purnimanta_full_moon_nakshatra": 8},
+   "events": [
+    {"name": "Rahu Kalam", "time": "13:26:19", "event_type": "RAHU_KALAM"},
+    {"name": "Yamagandam", "time": "07:22:26", "event_type": "YAMAGANDAM"},
+    {"name": "Gulika Kalam", "time": "09:47:59", "event_type": "GULIKA_KALAM"}
+   ],
+   "limb_intervals": [
+    {"kind": "TITHI", "number": 30, "name": "Amavasya", "start": "2027-01-06T09:44:53-08:00", "end": "2027-01-07T12:24:31-08:00"},
+    {"kind": "TITHI", "number": 1, "name": "Pratipada", "start": "2027-01-07T12:24:31-08:00", "end": "2027-01-08T15:04:07-08:00"}
+   ],
+   "muhurtas": [
+    {"number": 1, "name": "Rudra", "start": "2027-01-07T07:22:26-08:00", "end": "2027-01-07T08:01:14-08:00"},
+    {"number": 2, "name": "Sarpa", "start": "2027-01-07T08:01:14-08:00", "end": "2027-01-07T08:40:03-08:00"},
+    {"number": 3, "name": "Mitra", "start": "2027-01-07T08:40:03-08:00", "end": "2027-01-07T09:18:52-08:00"},
+    {"number": 4, "name": "Pitri", "start": "2027-01-07T09:18:52-08:00", "end": "2027-01-07T09:57:41-08:00"},
+    {"number": 5, "name": "Vasu", "start": "2027-01-07T09:57:41-08:00", "end": "2027-01-07T10:36:30-08:00"},
+    {"number": 6, "name": "Vara", "start": "2027-01-07T10:36:30-08:00", "end": "2027-01-07T11:15:19-08:00"},
+    {"number": 7, "name": "Vishvedeva", "start": "2027-01-07T11:15:19-08:00", "end": "2027-01-07T11:54:08-08:00"},
+    {"number": 8, "name": "Abhijit", "start": "2027-01-07T11:54:08-08:00", "end": "2027-01-07T12:32:56-08:00"},
+    {"number": 9, "name": "Brahma", "start": "2027-01-07T12:32:56-08:00", "end": "2027-01-07T13:11:45-08:00"},
+    {"number": 10, "name": "Indra", "start": "2027-01-07T13:11:45-08:00", "end": "2027-01-07T13:50:34-08:00"},
+    {"number": 11, "name": "Indragni", "start": "2027-01-07T13:50:34-08:00", "end": "2027-01-07T14:29:23-08:00"},
+    {"number": 12, "name": "Daitya", "start": "2027-01-07T14:29:23-08:00", "end": "2027-01-07T15:08:12-08:00"},
+    {"number": 13, "name": "Varuna", "start": "2027-01-07T15:08:12-08:00", "end": "2027-01-07T15:47:01-08:00"},
+    {"number": 14, "name": "Aryaman", "start": "2027-01-07T15:47:01-08:00", "end": "2027-01-07T16:25:50-08:00"},
+    {"number": 15, "name": "Bhaga", "start": "2027-01-07T16:25:50-08:00", "end": "2027-01-07T17:04:39-08:00"},
+    {"number": 16, "name": "Ishvara", "start": "2027-01-07T17:04:39-08:00", "end": "2027-01-07T18:01:49-08:00"},
+    {"number": 17, "name": "Ajapada", "start": "2027-01-07T18:01:49-08:00", "end": "2027-01-07T18:59:00-08:00"},
+    {"number": 18, "name": "Ahirbudhnya", "start": "2027-01-07T18:59:00-08:00", "end": "2027-01-07T19:56:11-08:00"},
+    {"number": 19, "name": "Pushan", "start": "2027-01-07T19:56:11-08:00", "end": "2027-01-07T20:53:22-08:00"},
+    {"number": 20, "name": "Nasatya", "start": "2027-01-07T20:53:22-08:00", "end": "2027-01-07T21:50:33-08:00"},
+    {"number": 21, "name": "Yama", "start": "2027-01-07T21:50:33-08:00", "end": "2027-01-07T22:47:44-08:00"},
+    {"number": 22, "name": "Vahni", "start": "2027-01-07T22:47:44-08:00", "end": "2027-01-07T23:44:55-08:00"},
+    {"number": 23, "name": "Dhata", "start": "2027-01-07T23:44:55-08:00", "end": "2027-01-08T00:42:06-08:00"},
+    {"number": 24, "name": "Shashi", "start": "2027-01-08T00:42:06-08:00", "end": "2027-01-08T01:39:17-08:00"},
+    {"number": 25, "name": "Aditya", "start": "2027-01-08T01:39:17-08:00", "end": "2027-01-08T02:36:28-08:00"},
+    {"number": 26, "name": "Guru", "start": "2027-01-08T02:36:28-08:00", "end": "2027-01-08T03:33:39-08:00"},
+    {"number": 27, "name": "Achyuta", "start": "2027-01-08T03:33:39-08:00", "end": "2027-01-08T04:30:50-08:00"},
+    {"number": 28, "name": "Arka", "start": "2027-01-08T04:30:50-08:00", "end": "2027-01-08T05:28:01-08:00"},
+    {"number": 29, "name": "Tvashta", "start": "2027-01-08T05:28:01-08:00", "end": "2027-01-08T06:25:12-08:00"},
+    {"number": 30, "name": "Vayu", "start": "2027-01-08T06:25:12-08:00", "end": "2027-01-08T07:22:23-08:00"}
+   ]
+  },
+  "Bangalore 2027-01-01": {
+   "date": "2027-01-01",
+   "timezone": "Asia/Kolkata",
+   "sunrise_time": "06:41:35",
+   "lunar_month": {"amanta": "Margashirsha", "purnimanta": "Pausha", "amanta_full_moon_nakshatra": 6, "purnimanta_full_moon_nakshatra": 8},
+   "events": [
+    {"name": "Rahu Kalam", "time": "10:57:31", "event_type": "RAHU_KALAM"},
+    {"name": "Yamagandam", "time": "15:13:27", "event_type": "YAMAGANDAM"},
+    {"name": "Gulika Kalam", "time": "08:06:53", "event_type": "GULIKA_KALAM"}
+   ],
+   "limb_intervals": [
+    {"kind": "TITHI", "number": 24, "name": "Navami", "start": "2026-12-31T12:33:29+05:30", "end": "2027-01-01T13:11:03+05:30"},
+    {"kind": "TITHI", "number": 25, "name": "Dashami", "start": "2027-01-01T13:11:03+05:30", "end": "2027-01-02T14:25:09+05:30"}
+   ],
+   "muhurtas": [
+    {"number": 1, "name": "Rudra", "start": "2027-01-01T06:41:35+05:30", "end": "2027-01-01T07:27:05+05:30"},
+    {"number": 2, "name": "Sarpa", "start": "2027-01-01T07:27:05+05:30", "end": "2027-01-01T08:12:35+05:30"},
+    {"number": 3, "name": "Mitra", "start": "2027-01-01T08:12:35+05:30", "end": "2027-01-01T08:58:05+05:30"},
+    {"number": 4, "name": "Pitri", "start": "2027-01-01T08:58:05+05:30", "end": "2027-01-01T09:43:35+05:30"},
+    {"number": 5, "name": "Vasu", "start": "2027-01-01T09:43:35+05:30", "end": "2027-01-01T10:29:05+05:30"},
+    {"number": 6, "name": "Vara", "start": "2027-01-01T10:29:05+05:30", "end": "2027-01-01T11:14:35+05:30"},
+    {"number": 7, "name": "Vishvedeva", "start": "2027-01-01T11:14:35+05:30", "end": "2027-01-01T12:00:05+05:30"},
+    {"number": 8, "name": "Abhijit", "start": "2027-01-01T12:00:05+05:30", "end": "2027-01-01T12:45:35+05:30"},
+    {"number": 9, "name": "Brahma", "start": "2027-01-01T12:45:35+05:30", "end": "2027-01-01T13:31:05+05:30"},
+    {"number": 10, "name": "Indra", "start": "2027-01-01T13:31:05+05:30", "end": "2027-01-01T14:16:35+05:30"},
+    {"number": 11, "name": "Indragni", "start": "2027-01-01T14:16:35+05:30", "end": "2027-01-01T15:02:05+05:30"},
+    {"number": 12, "name": "Daitya", "start": "2027-01-01T15:02:05+05:30", "end": "2027-01-01T15:47:35+05:30"},
+    {"number": 13, "name": "Varuna", "start": "2027-01-01T15:47:35+05:30", "end": "2027-01-01T16:33:05+05:30"},
+    {"number": 14, "name": "Aryaman", "start": "2027-01-01T16:33:05+05:30", "end": "2027-01-01T17:18:35+05:30"},
+    {"number": 15, "name": "Bhaga", "start": "2027-01-01T17:18:35+05:30", "end": "2027-01-01T18:04:05+05:30"},
+    {"number": 16, "name": "Ishvara", "start": "2027-01-01T18:04:05+05:30", "end": "2027-01-01T18:54:36+05:30"},
+    {"number": 17, "name": "Ajapada", "start": "2027-01-01T18:54:36+05:30", "end": "2027-01-01T19:45:08+05:30"},
+    {"number": 18, "name": "Ahirbudhnya", "start": "2027-01-01T19:45:08+05:30", "end": "2027-01-01T20:35:39+05:30"},
+    {"number": 19, "name": "Pushan", "start": "2027-01-01T20:35:39+05:30", "end": "2027-01-01T21:26:11+05:30"},
+    {"number": 20, "name": "Nasatya", "start": "2027-01-01T21:26:11+05:30", "end": "2027-01-01T22:16:42+05:30"},
+    {"number": 21, "name": "Yama", "start": "2027-01-01T22:16:42+05:30", "end": "2027-01-01T23:07:14+05:30"},
+    {"number": 22, "name": "Vahni", "start": "2027-01-01T23:07:14+05:30", "end": "2027-01-01T23:57:45+05:30"},
+    {"number": 23, "name": "Dhata", "start": "2027-01-01T23:57:45+05:30", "end": "2027-01-02T00:48:17+05:30"},
+    {"number": 24, "name": "Shashi", "start": "2027-01-02T00:48:17+05:30", "end": "2027-01-02T01:38:48+05:30"},
+    {"number": 25, "name": "Aditya", "start": "2027-01-02T01:38:48+05:30", "end": "2027-01-02T02:29:20+05:30"},
+    {"number": 26, "name": "Guru", "start": "2027-01-02T02:29:20+05:30", "end": "2027-01-02T03:19:51+05:30"},
+    {"number": 27, "name": "Achyuta", "start": "2027-01-02T03:19:51+05:30", "end": "2027-01-02T04:10:23+05:30"},
+    {"number": 28, "name": "Arka", "start": "2027-01-02T04:10:23+05:30", "end": "2027-01-02T05:00:54+05:30"},
+    {"number": 29, "name": "Tvashta", "start": "2027-01-02T05:00:54+05:30", "end": "2027-01-02T05:51:26+05:30"},
+    {"number": 30, "name": "Vayu", "start": "2027-01-02T05:51:26+05:30", "end": "2027-01-02T06:41:58+05:30"}
+   ]
+  }
+ },
+ "skies": {
+  "Milpitas": {"timestamp": "2027-01-01T06:30:00Z", "local_sidereal_time": 76.28949553659186, "ayanamsa": {"name": "Lahiri", "degrees": 24.229951365125572}, "lagna": {"sidereal_longitude": 144.55908044301734, "sign": 5}, "nodes": {"rahu": {"sidereal_longitude": 298.5968030899959}}, "bodies": [{"id": "sun", "ecliptic_coords": {"longitude": 280.60062701636025, "latitude": 0, "distance": 0.9833229818005255}}, {"id": "moon", "ecliptic_coords": {"longitude": 208.03072089560965, "latitude": -4.746058493536483, "distance": 0.002625851819348672}}]},
+  "Bangalore": {"timestamp": "2027-01-01T06:30:00Z", "local_sidereal_time": 275.7836955366656, "ayanamsa": {"name": "Lahiri", "degrees": 24.229951365125572}, "lagna": {"sidereal_longitude": 342.7662220752907, "sign": 12}, "nodes": {"rahu": {"sidereal_longitude": 298.5968030899959}}, "bodies": [{"id": "sun", "ecliptic_coords": {"longitude": 280.60062701636025, "latitude": 0, "distance": 0.9833229818005255}}, {"id": "moon", "ecliptic_coords": {"longitude": 208.03072089560965, "latitude": -4.746058493536483, "distance": 0.002625851819348672}}]}
+ }
+}

@@ -36,8 +36,8 @@ describe('directions', () => {
 describe('sky colours', () => {
   it.each([
     ['high Sun', 30, '1c558f', '9dbfd6', 0, 0],
-    ['Sun just up: the glow', 1, expect.any(String), expect.any(String), 1, 0],
-    ['dusk', -8, '121d35', '48445b', expect.any(Number), expect.any(Number)],
+    ['Sun just up: the orange sunset', 1, expect.any(String), 'bb6c53', 1, 0],
+    ['dusk', -8, '131d35', '4b455a', expect.any(Number), expect.any(Number)],
     ['night', -30, '04060c', '0d1420', 0, 1],
   ])('%s', (_, sunAltitude, top, low, glow, night) => {
     const colours = skyColours(sunAltitude);
