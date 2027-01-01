@@ -98,6 +98,66 @@ afterEach(() => {
   document.body.removeAttribute('style');
 });
 
+describe('the widget and the tabs (#301)', () => {
+  const when = () => document.querySelector('#when')!.textContent;
+  const tab = (name: string) => screen.getByRole('tab', { name });
+  const widget = () => screen.queryByRole('complementary', { name: 'Right now' });
+
+  it('are added to the page: the Sky tab is on show, and the space view makes the widget small', async () => {
+    reducedMotion(true);
+    answerAsAsked();
+    render(<SkyWindow />);
+    await waitFor(() => expect(view()?.zoom).toBe(0));
+    expect(tab('Sky')).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('What the Surya Siddhanta says')).toBeVisible();
+    expect(widget()).not.toHaveClass('slim');
+    fireEvent.click(button('Pull back to space'));
+    expect(view().zoom).toBe(1);
+    expect(widget()).toHaveClass('slim');
+    fireEvent.click(button('Back to the ground'));
+    expect(view().zoom).toBe(0);
+    expect(widget()).not.toHaveClass('slim');
+  });
+
+  it('opens the day, goes to the sankranti, and a tap on the picture still opens its verse', async () => {
+    answerAsAsked();
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    vi.stubGlobal('innerWidth', 390);
+    render(<SkyWindow />);
+    await waitFor(() => expect(webgl.views.length).toBeGreaterThan(0));
+    fireEvent.click(button('What to do today'));
+    expect(tab('Day')).toHaveFocus();
+    expect(screen.getByRole('heading', { name: 'Dinakarma' })).toBeVisible();
+    fireEvent.click(tab('Month'));
+    fireEvent.click(screen.getByRole('button', { name: /See the sky at that moment/ }));
+    expect(when()).toMatch(/Jan 14, 2027/);
+    expect(scrolled.mock.instances.pop()).toBe(document.querySelector('#stage'));
+    expect(button('Now')).toBeEnabled();
+
+    webgl.hits = [{ x: 100, y: 100, verse: 'moon' }];
+    const canvas = document.querySelector('canvas#gl')!;
+    (canvas as HTMLCanvasElement).setPointerCapture = () => {};
+    for (const type of ['pointerdown', 'pointerup']) {
+      fireEvent(canvas, Object.assign(new MouseEvent(type, { bubbles: true, clientX: 100, clientY: 100 }), { pointerId: 1 }));
+    }
+    expect(tab('Sky')).toHaveAttribute('aria-selected', 'true');
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
+  });
+
+  it.each([
+    ['keeps the clock time', '2026-12-26T19:50:00Z', 'Sun, Nov 8, 2026, 11:50 AM'],
+    ['shows noon when the day would not have started yet', '2026-12-26T10:00:00Z', 'Sun, Nov 8, 2026, 12:00 PM'],
+  ])('going to a day %s', async (_, now, shown) => {
+    vi.setSystemTime(Date.parse(now));
+    answerAsAsked();
+    render(<SkyWindow />);
+    await waitFor(() => expect(widget()).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Go to a day'), { target: { value: '2026-11-08' } });
+    expect(when()).toBe(`Milpitas, ${shown}`);
+  });
+});
+
 describe('SkyWindow', () => {
   it('draws the API sky, and the buttons find, see through and return to now', async () => {
     let fontsArrive = () => {};
@@ -152,7 +212,7 @@ describe('SkyWindow', () => {
     expect(button('Now')).toBeDisabled();
     fireEvent.change(screen.getByRole('slider', { name: 'Slide time' }), { target: { value: '30' } });
     expect(view().moment.ms).toBe(NOW + 30 * 60_000);
-    expect(screen.getByText(/12:20 PM$/)).toBeInTheDocument();
+    expect(screen.getByText(/12:20 PM$/, { selector: '#when' })).toBeInTheDocument();
     fireEvent.click(button('Now'));
     expect(screen.getByText(/11:50 AM \(now\)/)).toBeInTheDocument();
 
@@ -1049,7 +1109,7 @@ describe('SkyWindow', () => {
     lost = offline;
     view = await open();
     await waitFor(() => expect(notice()).toHaveTextContent(/Saved Dec 26, 2026/));
-    expect(screen.getByText(/^Milpitas, Sat, Dec 26, 2026/)).not.toHaveTextContent('(now)');
+    expect(screen.getByText(/^Milpitas, Sat, Dec 26, 2026/, { selector: '#when' })).not.toHaveTextContent('(now)');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     lost = { sky: false, month: false, days: false };
     await act(async () => { fireEvent.click(button('Now')); });

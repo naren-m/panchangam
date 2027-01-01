@@ -128,6 +128,8 @@ export interface GroundView {
   through?: number;
   /** The height of the buttons' part of the picture, where names must not go. */
   buttons?: number;
+  /** Where the "right now" widget lies over the picture: names keep off it too. */
+  widget?: Box;
   /** How far the camera has pulled back: 0 on the ground, 1 in space. */
   zoom: number;
   /** Where the camera is going or has arrived. */
@@ -305,7 +307,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       camera.aspect = W / H;
     },
 
-    draw({ place, moment, yaw, pitch, gfov, see, through = 1, buttons, zoom: t, space: going, look: palette, eclipse }) {
+    draw({ place, moment, yaw, pitch, gfov, see, through = 1, buttons, widget, zoom: t, space: going, look: palette, eclipse }) {
       if (W < 2) return;
       const frame = frameAt(place, moment.gast), { up, east, north } = frame;
       const seeing = see ? through : 0;
@@ -632,6 +634,7 @@ export function createGroundScene(canvas: HTMLCanvasElement, tags: HTMLElement, 
       const clear: Box[] = [
         [-Infinity, -Infinity, titleRight, head.offsetTop + head.offsetHeight + 6],
         [-Infinity, H - (buttons ?? (W < 560 && (inEclipseSpace || !going) ? 112 : 62)), going && !inEclipseSpace ? 215 : 640, Infinity],
+        ...(widget ? [widget] : []),
       ];
       const disc = (v: Vector3, r: number) => {
         const q = project(v);

@@ -1,0 +1,101 @@
+{
+ "source": {"text": "Ashtanga Hridayam, Sutrasthana", "edition": "SARIT, from the Das and Emmerick e-text", "licence": "CC BY-SA 3.0", "url": "https://sarit.indology.info/astangahrdayasamhita.xml?view=div", "changes": "Put into Devanagari; the meanings are ours and not checked yet."},
+ "day": {
+  "Brahma Muhurta": [
+   {"verse": "2.1ab", "deva": "ब्राह्मे मुहूर्त उत्तिष्ठेत् स्वस्थो रक्षार्थम् आयुषः", "meaning": "A healthy person gets up in Brahma muhurta, to protect their life."}
+  ],
+  "Usha": [
+   {"verse": "2.1cd", "deva": "शरीरचिन्तां निर्वर्त्य कृतशौचविधिस् ततः", "meaning": "Look over the body, then use the toilet and wash."},
+   {"verse": "2.3cd", "deva": "भक्षयेद् दन्तपवनं दन्तमांसान्य् अबाधयन्", "meaning": "Clean the teeth with a soft twig, without hurting the gums."},
+   {"verse": "2.2ab", "deva": "अर्कन्यग्रोधखदिरकरञ्जककुभादिजम्", "meaning": "Twigs to use: arka, banyan, khadira, karanja, arjuna and the like.", "treatment": true}
+  ],
+  "Pratah": [
+   {"verse": "2.5ab", "deva": "सौवीरम् अञ्जनं नित्यं हितम् अक्ष्णोस् ततो भजेत्", "meaning": "Put mild collyrium on the eyes every day.", "treatment": true},
+   {"verse": "2.6cd", "deva": "ततो नावनगण्डूषधूमताम्बूलभाग् भवेत्", "meaning": "Then nasal drops, gargling, smoke and betel.", "treatment": true},
+   {"verse": "2.8ab", "deva": "अभ्यङ्गम् आचरेन् नित्यं स जराश्रमवातहा", "meaning": "Oil massage every day eases age, tiredness and vata.", "treatment": true},
+   {"verse": "2.9ab", "deva": "शिरःश्रवणपादेषु तं विशेषेण शीलयेत्", "meaning": "Give most care to the head, ears and feet."},
+   {"verse": "2.10ab", "deva": "लाघवं कर्मसामर्थ्यं दीप्तो ऽग्निर् मेदसः क्षयः", "meaning": "Exercise brings lightness, fitness for work and good digestion."},
+   {"verse": "2.11cd", "deva": "अर्धशक्त्या निषेव्यस् तु बलिभिः स्निग्धभोजिभिः", "meaning": "Strong people should use only half their strength."},
+   {"verse": "2.12ab", "deva": "शीतकाले वसन्ते च मन्दम् एव ततो ऽन्यदा", "meaning": "That is for winter and spring; go gently in other seasons."},
+   {"verse": "2.15ab", "deva": "उद्वर्तनं कफहरं मेदसः प्रविलायनम्", "meaning": "Rub the body down with dry powder."},
+   {"verse": "2.16ab", "deva": "दीपनं वृष्यम् आयुष्यं स्नानम् ऊर्जाबलप्रदम्", "meaning": "Bathing brings appetite, long life, energy and strength."},
+   {"verse": "2.17ab", "deva": "उष्णाम्बुनाधःकायस्य परिषेको बलावहः", "meaning": "Warm water on the body strengthens; the next line says not on the head."}
+  ],
+  "Madhyahna": [
+   {"verse": "2.19ab", "deva": "जीर्णे हितं मितं चाद्यान् न वेगान् ईरयेद् बलात्", "meaning": "Eat once the last meal is digested, food that suits you, in measure. Do not force or hold natural urges."}
+  ],
+  "All day": [
+   {"verse": "2.20cd", "deva": "सुखं च न विना धर्मात् तस्माद् धर्मपरो भवेत्", "meaning": "There is no happiness without dharma, so live by dharma."},
+   {"verse": "2.23cd", "deva": "आत्मवत् सततं पश्येद् अपि कीटपिपीलिकम्", "meaning": "Always see even insects and ants as yourself."},
+   {"verse": "2.24ab", "deva": "अर्चयेद् देवगोविप्रवृद्धवैद्यनृपातिथीन्", "meaning": "Honour gods, cows, the learned, elders, doctors, the king and guests."},
+   {"verse": "2.26ab", "deva": "काले हितं मितं ब्रूयाद् अविसंवादि पेशलम्", "meaning": "Speak at the right time, kindly, briefly and truthfully."}
+  ],
+  "Sandhya (dawn and dusk)": [
+   {"verse": "2.42cd", "deva": "सन्ध्यास्व् अभ्यवहारस्त्रीस्वप्नाध्ययनचिन्तनम्", "meaning": "At the sandhyas avoid eating, sex, sleep, study and worrying."}
+  ],
+  "Night": [
+   {"verse": "2.33ab", "deva": "निशि चात्ययिके कार्ये दण्डी मौली सहायवान्", "meaning": "Go out at night only if urgent, with a stick, head cover and a companion."},
+   {"verse": "2.47ab", "deva": "नक्तन्दिनानि मे यान्ति कथम्भूतस्य सम्प्रति", "meaning": "Each day ask: how am I spending these days and nights?"},
+   {"verse": "2.47+1cd", "deva": "देवान् ऋषीन् गुरून् स्मृत्वा ततः शयनम् आचरेत्", "meaning": "At night, when a yama has passed, remember the gods, rishis and teachers, then sleep."}
+  ]
+ },
+ "seasons": {
+  "Shishira": [
+   {"verse": "3.17ab", "deva": "अयम् एव विधिः कार्यः शिशिरे ऽपि विशेषतः", "meaning": "Do as in Hemanta, only more so; it is colder and drier."}
+  ],
+  "Vasanta": [
+   {"verse": "3.18ab", "deva": "कफश् चितो हि शिशिरे वसन्ते ऽर्कांशुतापितः", "meaning": "Kapha stored in winter melts in the sun and causes illness."},
+   {"verse": "3.19ab", "deva": "तीक्ष्णैर् वमननस्याद्यैर् लघुरूक्षैश् च भोजनैः", "meaning": "Clear it with strong vomiting and nasal drugs, and light, dry food.", "treatment": true},
+   {"verse": "3.19cd", "deva": "व्यायामोद्वर्तनाघातैर् जित्वा श्लेष्माणम् उल्बणम्", "meaning": "Exercise and dry rubs bring kapha down."},
+   {"verse": "3.20cd", "deva": "पुराणयवगोधूमक्षौद्रजाङ्गलशूल्यभुक्", "meaning": "Eat old barley and wheat, honey and roasted meat.", "treatment": true},
+   {"verse": "3.25cd", "deva": "गोष्ठीकथाभिश् चित्राभिर् मध्याह्नं गमयेत् सुखी", "meaning": "Spend midday happily in flowering groves, telling stories."},
+   {"verse": "3.26ab", "deva": "गुरुशीतदिवास्वप्नस्निग्धाम्लमधुरांस् त्यजेत्", "meaning": "Avoid heavy, cold, oily, sour and sweet food, and sleeping by day."}
+  ],
+  "Grishma": [
+   {"verse": "3.27cd", "deva": "अतो ऽस्मिन् पटुकट्वम्लव्यायामार्ककरांस् त्यजेत्", "meaning": "Avoid salty, hot and sour food, hard exercise and sun."},
+   {"verse": "3.28ab", "deva": "भजेन् मधुरम् एवान्नं लघु स्निग्धं हिमं द्रवम्", "meaning": "Eat sweet, light, moist, cool and liquid food."},
+   {"verse": "3.28cd", "deva": "सुशीततोयसिक्ताङ्गो लिह्यात् सक्तून् सशर्करान्", "meaning": "Bathe in cool water, then eat barley meal with sugar."},
+   {"verse": "3.29ab", "deva": "मद्यं न पेयं पेयं वा स्वल्पं सुबहुवारि वा", "meaning": "Do not drink alcohol, or only a little with much water.", "treatment": true},
+   {"verse": "3.36cd", "deva": "मध्यन्दिने ऽर्कतापार्तः स्वप्याद् धारागृहे ऽथवा", "meaning": "Rest at midday in a cool place."},
+   {"verse": "3.37cd", "deva": "निशाकरकराकीर्णे सौधपृष्ठे निशासु च", "meaning": "At night, be on a moonlit terrace."}
+  ],
+  "Varsha": [
+   {"verse": "3.42ab", "deva": "आदानग्लानवपुषाम् अग्निः सन्नो ऽपि सीदति", "meaning": "Digestion, already weak, sinks further."},
+   {"verse": "3.45ab", "deva": "आस्थापनं शुद्धतनुर् जीर्णं धान्यं रसान् कृतान्", "meaning": "Cleansing enema, then old grain and spiced broths.", "treatment": true},
+   {"verse": "3.46cd", "deva": "दिव्यं कौपं शृतं चाम्भो भोजनं त्व् अतिदुर्दिने", "meaning": "Drink rain water, well water or boiled water.", "treatment": true},
+   {"verse": "3.47cd", "deva": "अपादचारी सुरभिः सततं धूपिताम्बरः", "meaning": "Do not walk barefoot; keep clothes scented and aired."},
+   {"verse": "3.48ab", "deva": "हर्म्यपृष्ठे वसेद् बाष्पशीतसीकरवर्जिते", "meaning": "Live upstairs, away from damp, cold and spray."},
+   {"verse": "3.48cd", "deva": "नदीजलोदमन्थाहःस्वप्नायासातपांश् त्यजेत्", "meaning": "Avoid river water, day sleep, hard effort and strong sun."}
+  ],
+  "Sharad": [
+   {"verse": "3.49cd", "deva": "तप्तानां सञ्चितं वृष्टौ पित्तं शरदि कुप्यति", "meaning": "Pitta stored in the rains flares up."},
+   {"verse": "3.50ab", "deva": "तज्जयाय घृतं तिक्तं विरेको रक्तमोक्षणम्", "meaning": "Bitter ghee, purging and bloodletting.", "treatment": true},
+   {"verse": "3.50cd", "deva": "तिक्तं स्वादु कषायं च क्षुधितो ऽन्नं भजेल् लघु", "meaning": "When hungry, eat light food: bitter, sweet and astringent."},
+   {"verse": "3.51ab", "deva": "शालिमुद्गसिताधात्रीपटोलमधुजाङ्गलम्", "meaning": "Rice, mung, sugar, amla, pointed gourd, honey and wild meat.", "treatment": true},
+   {"verse": "3.52cd", "deva": "शुचि हंसोदकं नाम निर्मलं मलजिज् जलम्", "meaning": "Drink hamsodaka, clear water warmed by sun and cooled by moon."},
+   {"verse": "3.54ab", "deva": "सौधेषु सौधधवलां चन्द्रिकां रजनीमुखे", "meaning": "Enjoy the moonlight in the early evening."},
+   {"verse": "3.55ab", "deva": "तीक्ष्णमद्यदिवास्वप्नपुरोवातान् परित्यजेत्", "meaning": "Avoid strong drink, day sleep and the east wind."}
+  ],
+  "Hemanta": [
+   {"verse": "3.7cd", "deva": "बलिनः शीतसंरोधाद् धेमन्ते प्रबलो ऽनलः", "meaning": "Cold holds the heat in, so digestion is strongest."},
+   {"verse": "3.8cd", "deva": "अतो हिमे ऽस्मिन् सेवेत स्वाद्वम्ललवणान् रसान्", "meaning": "Eat sweet, sour and salty food."},
+   {"verse": "3.9ab", "deva": "दैर्घ्यान् निशानाम् एतर्हि प्रातर् एव बुभुक्षितः", "meaning": "Nights are long, so you wake hungry; eat early."},
+   {"verse": "3.10ab", "deva": "वातघ्नतैलैर् अभ्यङ्गं मूर्ध्नि तैलं विमर्दनम्", "meaning": "Oil massage for body and head."},
+   {"verse": "3.11cd", "deva": "कुङ्कुमेन सदर्पेण प्रदिग्धो ऽगुरुधूपितः", "meaning": "After a bath, wear saffron and agaru fragrance."},
+   {"verse": "3.12ab", "deva": "रसान् स्निग्धान् पलं पुष्टं गौडम् अच्छसुरां सुराम्", "meaning": "Rich meat broths, meat from well-fed animals, and liquor.", "treatment": true},
+   {"verse": "3.12cd", "deva": "गोधूमपिष्टमाषेक्षुक्षीरोत्थविकृतीः शुभाः", "meaning": "Foods of wheat, flour, urad, sugarcane and milk.", "treatment": true},
+   {"verse": "3.13ab", "deva": "नवम् अन्नं वसां तैलं शौचकार्ये सुखोदकम्", "meaning": "New grain, animal fat and oil; warm water for washing.", "treatment": true},
+   {"verse": "3.14cd", "deva": "युक्त्यार्ककिरणान् स्वेदं पादत्राणं च सर्वदा", "meaning": "Take sun and warmth sensibly, and always wear shoes."}
+  ]
+ },
+ "seasonRule": [
+  {"verse": "3.1ab", "deva": "मासैर् द्विसङ्ख्यैर् माघाद्यैः क्रमात् षड् ऋतवः स्मृताः", "meaning": "The seasons are two months each, counted from Magha."},
+  {"verse": "3.1cd", "deva": "शिशिरो ऽथ वसन्तश् च ग्रीष्मो वर्षाशरद्धिमाः", "meaning": "Shishira, Vasanta, Grishma, Varsha, Sharad, Hemanta."}
+ ],
+ "rituSandhi": [
+  {"verse": "3.58ab", "deva": "ऋत्वोर् अन्त्यादिसप्ताहाव् ऋतुसन्धिर् इति स्मृतः", "meaning": "The last week of one season and the first week of the next are the ritu-sandhi."},
+  {"verse": "3.58cd", "deva": "तत्र पूर्वो विधिस् त्याज्यः सेवनीयो ऽपरः क्रमात्", "meaning": "In it, leave the old routine and take up the new one step by step."},
+  {"verse": "3.58 (extra half-line)", "deva": "असात्म्यजा हि रोगाः स्युः सहसा त्यागशीलनात्", "meaning": "Stopping or starting suddenly brings illness."}
+ ],
+ "namedMonths": {"verse": "13.33cd", "deva": "श्रावणे कार्त्तिके चैत्रे मासि साधारणे क्रमात्", "meaning": "Shravana, Kartika and Chaitra, the mild months, in turn. The text names them as the time for clearing the doshas, which is a treatment.", "treatment": true}
+}

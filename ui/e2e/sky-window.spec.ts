@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 
 // The sky window as the first page (#211). The API is answered here, so no Go service is needed.
 const NOW = Date.parse('2026-12-26T19:50:00Z');
@@ -183,3 +184,43 @@ test('#sky-window still opens the sky window, and Back returns to it from the ca
   await page.goBack();
   await expect(title(page)).toHaveText('The sky above Milpitas');
 });
+
+// The "right now" widget and the Day and Month tabs (#301), on a day as the app's own API answered it.
+for (const [width, height] of [[1280, 800], [390, 844]]) {
+  test(`the widget, the tabs and the space view at ${width} px`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page);
+    const { days } = JSON.parse(readFileSync(new URL('../src/components/SkyWindow/rightNow.fixture.json', import.meta.url), 'utf8'));
+    await page.route('**/api/v1/panchangam*', route => route.fulfill({ json: {
+      tithi: '', nakshatra: '', yoga: '', karana: '', sunset_time: '16:58:53', ...days['Milpitas 2026-12-31'],
+    } }));
+    await page.clock.setFixedTime(Date.parse('2026-12-31T20:00:00Z'));
+    await page.reload();
+
+    const widget = page.getByRole('complementary', { name: 'Right now' });
+    await expect(widget).toContainText('Madhyahna');
+    await expect(widget).toContainText('Abhijit Muhurta');
+    await expect(widget).toContainText('Parabhava, Shaka 1948');
+    // over the picture's corner on a wide screen, under the picture on a phone
+    const [card, stage] = [await widget.boundingBox(), await page.locator('#stage').boundingBox()];
+    if (width > 680) expect(card!.x + card!.width).toBeLessThan(stage!.x + stage!.width);
+    else expect(card!.y).toBeGreaterThanOrEqual(stage!.y + stage!.height);
+
+    await page.getByRole('button', { name: 'What to do today' }).click();
+    await page.getByRole('button', { name: /Rahu Kalam/ }).click();
+    await expect(page.locator('#when')).toContainText('1:23 PM');
+    await page.getByRole('tab', { name: 'Month' }).click();
+    await expect(page.getByRole('heading', { name: 'Margashirsha' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+
+    await page.getByRole('button', { name: 'Pull back to space' }).click();
+    await expect(title(page)).toHaveText('Sun, Moon and tithi');
+    await expect(widget.getByText('What to do today')).toBeHidden();
+    await page.getByRole('button', { name: 'Back to the ground' }).click();
+    await expect(title(page)).toHaveText('The sky above Milpitas');
+    expect(errors).toEqual([]);
+  });
+}
